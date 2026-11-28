@@ -818,6 +818,7 @@ impl Runner {
                 // Filed as spam: counted for the wake-up, read by the agent itself; never held, never a card here.
                 if m.labels.iter().any(|l| l == "SPAM") {
                     *state.spam.entry(m.account.clone()).or_default() += 1;
+                    state.spam_since.get_or_insert_with(jiff::Timestamp::now);
                     continue;
                 }
                 // A message that's already gone (Gmail took back a follow-up nudge) isn't mail.
@@ -1316,6 +1317,9 @@ impl Runner {
                 }
                 Err(e) => tracing::info!(error = %e, "the triage agent isn't reachable for its wake-up"),
             }
+            return;
+        }
+        if state.spam_alone_waits(&self.cfg, jiff::Timestamp::now()) {
             return;
         }
         let Some(mut text) = state

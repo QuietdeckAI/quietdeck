@@ -19,6 +19,9 @@ use super::tools::{Tools, render};
 /// Pages read per account per check: a long sleep catches up over a few checks.
 const MAX_PAGES: usize = 10;
 
+/// How long new spam with nothing else new waits before it wakes the agent on its own.
+pub const SPAM_ALONE_WAITS: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
+
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MailState {
     /// The last history ID read, per account.
@@ -65,6 +68,9 @@ pub struct MailState {
     /// (Nathan, 27 Nov).
     #[serde(default)]
     pub spam: BTreeMap<String, u64>,
+    /// When the first of `spam` arrived: spam alone waits up to [`SPAM_ALONE_WAITS`] for company.
+    #[serde(default)]
+    pub spam_since: Option<Timestamp>,
     /// Support conversations (Intercom) waiting on a reply since the last wake-up, by ID, oldest first.
     #[serde(default)]
     pub intercom: Vec<String>,
@@ -152,6 +158,7 @@ impl MailState {
         self.urgent.clear();
         self.sent.clear();
         self.spam.clear();
+        self.spam_since = None;
         self.intercom.clear();
         self.handled.clear();
         self.mail_text.clear();
@@ -318,6 +325,18 @@ impl MailState {
     }
 
     /// "2 Personal, 1 Work" in config order, or None.
+    /// Only spam waits, and its first arrived less than [`SPAM_ALONE_WAITS`] ago: the wake-up waits for more, so a burst
+    /// of spam is one round, not one each (triage, 29 Nov: three wake-ups in 20 minutes for the same spam).
+    pub fn spam_alone_waits(&self, cfg: &RunnerConfig, now: Timestamp) -> bool {
+        self.spam_counts(cfg).is_some()
+            && self.mail_counts(cfg).is_none()
+            && self.message_counts().is_none()
+            && self.intercom_line(cfg).is_none()
+            && self.sent.is_empty()
+            && self.urgent.is_empty()
+            && self.spam_since.is_some_and(|t| now.duration_since(t) < SPAM_ALONE_WAITS)
+    }
+
     /// New spam per account ("3 Personal"), when there is any.
     pub fn spam_counts(&self, cfg: &RunnerConfig) -> Option<String> {
         let parts: Vec<String> = cfg

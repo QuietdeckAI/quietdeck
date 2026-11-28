@@ -981,6 +981,47 @@ async fn while_the_person_reads_only_what_the_deck_lets_through_wakes_the_agent(
 }
 
 #[tokio::test]
+async fn spam_alone_waits_half_an_hour_for_company() {
+    let head = Arc::new(StdMutex::new(100u64));
+    let added: Added = Arc::default();
+    let (url, _) = executor(feed(head.clone(), added.clone())).await;
+    let dir = tempfile::tempdir().unwrap();
+    let agent = Arc::new(FakeAgent::default());
+    let cfg = config(&url, "");
+    let tools = ConfiguredTools::new(Some((cfg.executor.clone().unwrap(), "t".into())));
+    let runner =
+        Runner::new(cfg, Arc::new(FakeDeck::default()), Arc::new(tools), agent.clone(), dir.path().to_path_buf());
+    runner.check_mail().await; // first run: starts from now
+
+    added.lock().unwrap().push((101, "s1", "SPAM"));
+    *head.lock().unwrap() = 101;
+    runner.check_mail().await;
+    added.lock().unwrap().push((102, "s2", "SPAM"));
+    *head.lock().unwrap() = 102;
+    runner.check_mail().await;
+    assert!(agent.told.lock().unwrap().is_empty(), "spam alone waits");
+
+    // Real mail takes the spam along at once.
+    added.lock().unwrap().push((103, "a", "INBOX"));
+    *head.lock().unwrap() = 103;
+    runner.check_mail().await;
+    let told = agent.told.lock().unwrap().clone();
+    assert_eq!(told.len(), 1);
+    assert!(told[0].1.starts_with("New mail: 1 Personal. New in spam: 2 Personal"), "{}", told[0].1);
+
+    // Spam alone goes once it has waited half an hour.
+    added.lock().unwrap().push((104, "s3", "SPAM"));
+    *head.lock().unwrap() = 104;
+    runner.check_mail().await;
+    assert_eq!(agent.told.lock().unwrap().len(), 1);
+    runner.mail.lock().await.spam_since = Some(jiff::Timestamp::now() - jiff::SignedDuration::from_mins(31));
+    runner.check_mail().await;
+    let told = agent.told.lock().unwrap().clone();
+    assert_eq!(told.len(), 2);
+    assert!(told[1].1.starts_with("New in spam: 1 Personal"), "{}", told[1].1);
+}
+
+#[tokio::test]
 async fn while_the_person_is_asleep_nothing_wakes_the_agent_and_waking_sends_the_catch_up() {
     let head = Arc::new(StdMutex::new(100u64));
     let added: Added = Arc::default();
