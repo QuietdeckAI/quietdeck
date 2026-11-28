@@ -219,6 +219,13 @@ pub async fn set(state: &AppState, me: &SessionRef, doc: &Document, mut req: Rep
     crate::documents::may_write(doc, me)?;
     // An item's Default written flush left is moved inside its item, so the Inbox never draws it as a group's.
     req.markdown = quietdeck_types::report::item_defaults_indented(&req.markdown);
+    // Tabs are named in backticks: "the ci tab" becomes "`ci`" for each running session's tab.
+    let tabs: Vec<(String,)> =
+        sqlx::query_as("SELECT DISTINCT tab FROM sessions WHERE running = 1 AND closed_at IS NULL AND tab IS NOT NULL")
+            .fetch_all(&state.db)
+            .await?;
+    let tabs: Vec<String> = tabs.into_iter().map(|t| t.0).collect();
+    req.markdown = quietdeck_types::report::tabs_in_backticks(&req.markdown, &tabs);
     let (ids, mut problems) = default_cards(&req.markdown);
     if !ids.is_empty() {
         let list = ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
@@ -234,6 +241,7 @@ pub async fn set(state: &AppState, me: &SessionRef, doc: &Document, mut req: Rep
     }
     if doc.kind == DocumentKind::Inbox {
         problems.extend(archive_all_problems(&state.db, &req.markdown).await?);
+        problems.extend(mixed_default_problems(&state.db, &req.markdown).await?);
         problems.extend(finished_problem(&state.db, &ids).await?);
     }
     if !problems.is_empty() {
@@ -448,6 +456,53 @@ async fn archive_all_problems(db: &Db, markdown: &str) -> AppResult<Vec<String>>
         }
     }
     Ok(problems)
+}
+
+/// One Default per action: a Default whose cards do different things (forward to different tabs, or a forward and a
+/// reply) can't say each in its one line, and the person can't change one without the other (triage's report 28, 28
+/// Nov 2026: two forwards to `ci` and `talira infra` under one "Forward and archive").
+async fn mixed_default_problems(db: &Db, markdown: &str) -> AppResult<Vec<String>> {
+    let mut problems = vec![];
+    for (key, ids) in default_keys(markdown) {
+        if key == "archive-all" || ids.len() < 2 {
+            continue;
+        }
+        let list = ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+        let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT id, input FROM cards WHERE id IN ({list}) ORDER BY id"
+        )))
+        .fetch_all(db)
+        .await?;
+        let does: Vec<(i64, String)> = rows.iter().map(|(id, input)| (*id, card_does(input))).collect();
+        if does.windows(2).any(|w| w[0].1 != w[1].1) {
+            let each: Vec<String> = does.iter().map(|(id, d)| format!("c_{id} {d}")).collect();
+            problems.push(format!(
+                "the Default {key} names cards that do different things ({}): give each action its own Default, \
+                 inside its own item",
+                each.join("; ")
+            ));
+        }
+    }
+    Ok(problems)
+}
+
+/// What a card's actions do, for comparing cards: each action's type, and where a forward goes ("forward to ci@agents,
+/// archive").
+fn card_does(input: &str) -> String {
+    let input: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
+    input["actions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let kind = a["type"].as_str().unwrap_or("?");
+            match (a["to"]["tab"].as_str(), a["to"]["node"].as_str()) {
+                (Some(tab), Some(node)) if kind == "forward" => format!("forward to {tab}@{node}"),
+                _ => kind.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `quietdeck report done`: nothing on the report waits for the person any more, so the Inbox shows "All done." (its
@@ -1419,6 +1474,31 @@ mod tests {
         )
         .await
         .unwrap();
+
+        // Two forwards to different tabs under one Default: one Default per action.
+        let mut other = card("t5");
+        other.actions.insert(
+            0,
+            serde_json::from_value(serde_json::json!({"type": "forward", "to": {"node": "n", "tab": "talira infra"},
+                "text": "see thread t5"}))
+            .unwrap(),
+        );
+        let fwd2 = crate::store::cards::add(&state.db, &me(), &other, quietdeck_types::card::CardState::Open, None)
+            .await
+            .unwrap()
+            .card
+            .id;
+        let md = format!("- Two alerts.\n  <Default cards=\"c_{fwd} c_{fwd2}\">Forward and archive</Default>");
+        let refused = super::set(
+            &state,
+            &me(),
+            &inbox(&state.db).await.unwrap(),
+            ReportSet { markdown: md, base: Some(3), new: false, change: None },
+        )
+        .await
+        .unwrap_err();
+        assert!(refused.to_string().contains("do different things"), "{refused}");
+        assert!(refused.to_string().contains("forward to talira infra@n"), "{refused}");
     }
 
     #[tokio::test]

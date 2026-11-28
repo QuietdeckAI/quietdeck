@@ -529,35 +529,78 @@ pub fn sent_asks(markdown: &str) -> Vec<SentAsk> {
 /// A `<Default>` written flush left right after a numbered item (with or without a blank line between) belongs to
 /// that item: it's indented to the item's text, with no blank line, so the Inbox draws it inside the item. Written the
 /// other way it renders as a group's Default, flush left with a gap above (the triage agent did that on 27 Nov 2026,
-/// and every item's panel moved). Bulleted lists are left alone: a flush-left Default after one is a group's.
-/// Everything else is unchanged, and running it twice changes nothing more.
+/// and every item's panel moved). The same goes for a bullet that stands alone (no other bullet since the last
+/// heading, paragraph or Default: triage on 28 Nov), except `archive-all`; after a list of several bullets, a
+/// flush-left Default is the group's. Everything else is unchanged, and running it twice changes nothing more.
 pub fn item_defaults_indented(markdown: &str) -> String {
     let lines: Vec<&str> = markdown.split('\n').collect();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
-    // The open numbered item's text indent ("1. " is 3), while its lines continue.
+    // The open item's text indent ("1. " is 3, "- " is 2), while its lines continue.
     let mut item: Option<usize> = None;
+    // Bullets since the last heading, paragraph or Default.
+    let mut bullets = 0usize;
     for line in lines {
         let trimmed = line.trim_start();
         let indent = line.len() - trimmed.len();
-        if indent == 0
-            && trimmed.starts_with("<Default")
-            && let Some(width) = item
-        {
-            while out.last().is_some_and(|l| l.trim().is_empty()) {
-                out.pop();
+        if indent == 0 && trimmed.starts_with("<Default") {
+            let group = trimmed.contains("id=\"archive-all\"");
+            if let Some(width) = item.filter(|_| !group) {
+                while out.last().is_some_and(|l| l.trim().is_empty()) {
+                    out.pop();
+                }
+                out.push(format!("{}{line}", " ".repeat(width)));
+            } else {
+                out.push(line.to_string());
             }
-            out.push(format!("{}{line}", " ".repeat(width)));
+            item = None;
+            bullets = 0;
             continue;
         }
         if indent == 0 && !trimmed.is_empty() {
-            item = numbered_item_width(trimmed);
+            if let Some(width) = numbered_item_width(trimmed) {
+                item = Some(width);
+            } else if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
+                bullets += 1;
+                item = (bullets == 1).then_some(2);
+            } else {
+                item = None;
+                bullets = 0;
+            }
         } else if indent > 0 && trimmed.starts_with("<Default") {
-            // The item has its own Default already: a flush one after it is a group's.
+            // The item has its own Default already: a flush one after it is a group's, and the next bullet starts
+            // afresh.
             item = None;
+            bullets = 0;
         }
         out.push(line.to_string());
     }
     out.join("\n")
+}
+
+/// "the ci tab" → "`ci`", for each running session's tab name, outside code spans: the Inbox names tabs in backticks
+/// (Nathan corrected triage's plain "the ci tab" on 28 Nov 2026). Longer names go first, so "talira infra" wins over
+/// "talira".
+pub fn tabs_in_backticks(markdown: &str, tabs: &[String]) -> String {
+    let mut tabs: Vec<&String> = tabs.iter().filter(|t| !t.trim().is_empty() && !t.contains('`')).collect();
+    tabs.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    markdown
+        .split('`')
+        .enumerate()
+        .map(|(i, part)| {
+            // Odd parts are inside code spans.
+            if i % 2 == 1 {
+                return part.to_string();
+            }
+            let mut part = part.to_string();
+            for tab in &tabs {
+                for the in ["the ", "The "] {
+                    part = part.replace(&format!("{the}{tab} tab"), &format!("`{tab}`"));
+                }
+            }
+            part
+        })
+        .collect::<Vec<_>>()
+        .join("`")
 }
 
 /// `"12. text"` → Some(4), the indent of the item's text; anything else → None.
@@ -632,6 +675,38 @@ mod tests {
              10. **Renovate:** two PRs.\n    <Default cards=\"c_2\">Archive</Default>\n"
         );
         assert_eq!(item_defaults_indented(&fixed), fixed, "running it again changes nothing");
+    }
+
+    #[test]
+    fn a_flush_default_after_a_lone_bullet_moves_inside_it() {
+        // Triage's report 28 (28 Nov 2026): each bullet's Default flush left with a blank line above.
+        let written = "# Inbox\n\n- **main is red:** CI failed.\n\n<Default id=\"ci\" cards=\"c_441\">Forward</Default>\n\n\
+                       - **Talira:** three issues.\n  more.\n\n<Default cards=\"c_442\">Forward</Default>\n\n\
+                       # Archive\n\n- one\n\n<Default id=\"archive-all\" cards=\"c_3\">Archive all</Default>\n";
+        let fixed = item_defaults_indented(written);
+        assert_eq!(
+            fixed,
+            "# Inbox\n\n- **main is red:** CI failed.\n  <Default id=\"ci\" cards=\"c_441\">Forward</Default>\n\n\
+             - **Talira:** three issues.\n  more.\n  <Default cards=\"c_442\">Forward</Default>\n\n\
+             # Archive\n\n- one\n\n<Default id=\"archive-all\" cards=\"c_3\">Archive all</Default>\n"
+        );
+        assert_eq!(item_defaults_indented(&fixed), fixed, "running it again changes nothing");
+        // After an item that has its own Default, the next lone bullet's flush Default is its own too.
+        let next = "- a\n  <Default cards=\"c_1\">x</Default>\n\n- b\n\n<Default cards=\"c_2\">y</Default>\n";
+        assert_eq!(
+            item_defaults_indented(next),
+            "- a\n  <Default cards=\"c_1\">x</Default>\n\n- b\n  <Default cards=\"c_2\">y</Default>\n"
+        );
+    }
+
+    #[test]
+    fn tab_names_go_in_backticks() {
+        let tabs = vec!["ci".to_string(), "talira".to_string(), "talira infra".to_string()];
+        assert_eq!(
+            tabs_in_backticks("Forward to the ci tab. The talira infra tab owns it; `the ci tab` stays.", &tabs),
+            "Forward to `ci`. `talira infra` owns it; `the ci tab` stays."
+        );
+        assert_eq!(tabs_in_backticks("the circle tab", &tabs), "the circle tab");
     }
 
     #[test]
