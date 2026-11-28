@@ -7,8 +7,9 @@
 //! triage agent), ignored sessions and parked ones, except when blocked on a prompt. A session with an entry on Work
 //! that starts working again is named too, once per change, so the overseer sees what was answered in its tab. Every three hours without
 //! another wake-up it asks for a refresh (tasks due today, stale entries). While Fleetlayer presence says the person is
-//! away or asleep, sessions that merely went idle wait and no refresh goes (nobody reads it then); blocked prompts and
-//! sessions on Work still count, and the first refresh after they return covers what finished meanwhile.
+//! away or asleep, sessions that merely went idle wait and no refresh goes (nobody reads it then); blocked prompts
+//! still count, and sessions on Work going idle, at most once an hour each (not starting work again: that isn't the
+//! person's answer then). The first refresh after they return covers what finished meanwhile.
 //!
 //! `/healthz/overseer` fails while the watch has stopped ticking, or while the last wake-up couldn't be delivered for
 //! ten minutes, so an uptime checker sees a watch that's up but no longer reaching its agent.
@@ -29,6 +30,9 @@ const TICK: Duration = Duration::from_secs(30);
 const SETTLE_MS: i64 = 2 * 60 * 1000;
 /// At most once per session in this window.
 const PER_SESSION_MS: i64 = 5 * 60 * 1000;
+/// While the person is away or asleep: at most once per session in this window (a session on Work that runs its own
+/// CI watchers flips idle and working all night).
+const AWAY_PER_SESSION_MS: i64 = 3600 * 1000;
 /// Idle longer than this: no longer a change worth a look (the overseer's own rounds cover what was already there).
 const STALE_IDLE_MS: i64 = 6 * 3600 * 1000;
 /// Blocked longer than this: left alone too, though the Work tab still shows its prompt.
@@ -146,7 +150,7 @@ async fn record_error(db: &Db, error: &str) -> anyhow::Result<()> {
 }
 
 /// The sessions the writer `tab@node` should hear about now. While the person is `away`, an idle session counts only
-/// when it has an entry on Work.
+/// when it has an entry on Work, at most once an hour, and starting work again doesn't count.
 pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away: bool) -> anyhow::Result<Vec<Change>> {
     let rows: Vec<(String, String, String, String, i64)> = sqlx::query_as(
         "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at FROM sessions s \
@@ -168,7 +172,7 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
     .bind(STALE_MS)
     .bind(node)
     .bind(tab)
-    .bind(PER_SESSION_MS)
+    .bind(if away { AWAY_PER_SESSION_MS } else { PER_SESSION_MS })
     .bind(STALE_IDLE_MS)
     .fetch_all(&state.db)
     .await?;
@@ -180,7 +184,9 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
     if away {
         rows.retain(|(n, _, t, status, _)| status == "blocked" || on_work.contains(&format!("{t}@{n}")));
     }
-    if !on_work.is_empty() {
+    // While the person is away or asleep, a session starting work again isn't their answer (presence turns
+    // semi_present when they look at their phone).
+    if !on_work.is_empty() && !away {
         let resumed: Vec<(String, String, String, String, i64)> = sqlx::query_as(
             "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at FROM sessions s \
              WHERE s.running = 1 AND s.tab IS NOT NULL AND s.closed_at IS NULL AND s.status = 'working' \
@@ -433,11 +439,7 @@ mod tests {
         let first = changes_for(&state, "laptop", "overseer", now, false).await.unwrap();
         assert_eq!(first.iter().map(|c| c.session_id.as_str()).collect::<Vec<_>>(), ["s1"]);
         let away = changes_for(&state, "laptop", "overseer", now, true).await.unwrap();
-        assert_eq!(
-            away.iter().map(|c| c.session_id.as_str()).collect::<Vec<_>>(),
-            ["s1"],
-            "sessions on Work count while away"
-        );
+        assert!(away.is_empty(), "starting work again isn't the person's answer while they're away: {away:?}");
         assert!(message(&first, now).contains("`security@laptop` started working again"), "{}", message(&first, now));
         sqlx::query("INSERT INTO overseer_told (node, session_id, status, status_changed_at, told_at) VALUES ('laptop', 's1', 'working', ?, ?)")
             .bind(now - 60_000)
@@ -446,6 +448,16 @@ mod tests {
             .await
             .unwrap();
         assert!(changes_for(&state, "laptop", "overseer", now, false).await.unwrap().is_empty(), "once per change");
+        // It goes idle 10 minutes after it was named: named again now, but while the person is away, once an hour.
+        session(&state, "s1", "security", "idle", now - 3 * 60_000).await;
+        sqlx::query("UPDATE overseer_told SET told_at = ? WHERE session_id = 's1'")
+            .bind(now - 10 * 60_000)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert!(changes_for(&state, "laptop", "overseer", now, true).await.unwrap().is_empty(), "once an hour");
+        let back = changes_for(&state, "laptop", "overseer", now, false).await.unwrap();
+        assert_eq!(back.iter().map(|c| c.session_id.as_str()).collect::<Vec<_>>(), ["s1"]);
     }
 
     #[tokio::test]
