@@ -61,7 +61,12 @@ fn message(e: &Event) -> Option<IncomingMessage> {
         source: "matrix".into(),
         channel_name: text("room").unwrap_or_else(|| room_id.clone()),
         channel: room_id,
-        external_id: text("eventId")?,
+        // The node's reader keeps an undecryptable copy apart, so a decrypted one later is still new.
+        external_id: if e.kind == "matrix.undecryptable" {
+            format!("{}:undecryptable", text("eventId")?)
+        } else {
+            text("eventId")?
+        },
         sender: text("sender")?,
         body: text("text").unwrap_or_default(),
         sent_at: jiff::Timestamp::from_millisecond(e.at).unwrap_or_else(|_| jiff::Timestamp::now()),
@@ -143,8 +148,16 @@ async fn set_cursor(state: &AppState, value: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Stores one answer's room messages, grouped by the node that read them. Returns how many were new.
-async fn store(state: &AppState, events: &[Event]) -> anyhow::Result<u32> {
+/// How many room messages one answer had, and how many of them the deck didn't have yet (the rest came first from the
+/// node's own reader).
+#[derive(Debug, Default, PartialEq)]
+pub struct Stored {
+    pub read: u32,
+    pub new: u32,
+}
+
+/// Stores one answer's room messages, grouped by the node that read them.
+async fn store(state: &AppState, events: &[Event]) -> anyhow::Result<Stored> {
     let mut by_node: Vec<(String, Vec<IncomingMessage>)> = Vec::new();
     let mut statuses = false;
     for e in events {
@@ -160,26 +173,27 @@ async fn store(state: &AppState, events: &[Event]) -> anyhow::Result<u32> {
             None => by_node.push((node, vec![m])),
         }
     }
-    let mut new = 0;
+    let mut stored = Stored::default();
     for (node, ms) in by_node {
+        stored.read += ms.len() as u32;
         for chunk in ms.chunks(quietdeck_types::message::MAX_INGEST) {
-            new += crate::messages::ingest(state, &node, chunk.to_vec()).await?.new;
+            stored.new += crate::messages::ingest(state, &node, chunk.to_vec()).await?.new;
         }
     }
     if statuses {
         state.changed(crate::events::Changed::Sessions);
     }
-    Ok(new)
+    Ok(stored)
 }
 
 /// One read: waits up to [`WAIT_SECS`] for events after the kept cursor. `None` when the control plane has no feed.
-pub async fn read_once(state: &AppState, client: &Client, channels: &str) -> anyhow::Result<Option<u32>> {
+pub async fn read_once(state: &AppState, client: &Client, channels: &str) -> anyhow::Result<Option<Stored>> {
     let after = cursor(state).await?.unwrap_or_else(|| "latest".into());
     let Some(feed) = client.events_after(&after, channels, WAIT_SECS).await? else { return Ok(None) };
     let Some(next) = feed.next else { return Ok(None) };
-    let new = store(state, &feed.events).await?;
+    let stored = store(state, &feed.events).await?;
     set_cursor(state, next).await?;
-    Ok(Some(new))
+    Ok(Some(stored))
 }
 
 /// The channels to read: the status channel and the rooms.
@@ -202,9 +216,10 @@ pub async fn ticker(state: AppState, rooms: Option<String>) {
             _ = crate::state::until_stopping(state.stopping.clone()) => return,
         };
         let pause = match read {
-            Ok(Some(n)) => {
-                if n > 0 {
-                    tracing::info!(new = n, "room messages from Fleetlayer");
+            Ok(Some(s)) => {
+                // Logged when they were all already kept too: while the node's reader still runs, it often wins.
+                if s.read > 0 {
+                    tracing::info!(read = s.read, new = s.new, "room messages from Fleetlayer");
                 }
                 if failing || absent {
                     tracing::info!("reading Fleetlayer's event log again");
@@ -262,6 +277,9 @@ mod tests {
         let other: Event =
             serde_json::from_value(serde_json::json!({"id": 5, "kind": "alertmanager.firing", "at": 0})).unwrap();
         assert!(message(&other).is_none(), "only room messages");
+        let mut undecryptable = room_event(6, "$e2");
+        undecryptable.kind = "matrix.undecryptable".into();
+        assert_eq!(message(&undecryptable).unwrap().external_id, "$e2:undecryptable", "as the node's reader keeps it");
     }
 
     fn status_event(id: i64, kind: &str, changed_at: &str) -> Event {
@@ -327,8 +345,15 @@ mod tests {
     #[tokio::test]
     async fn a_message_read_twice_is_kept_once_and_the_cursor_is_kept() {
         let state = AppState::for_tests().await;
-        assert_eq!(store(&state, &[room_event(4, "$e1"), room_event(5, "$e2")]).await.unwrap(), 2);
-        assert_eq!(store(&state, &[room_event(5, "$e2")]).await.unwrap(), 0, "the same event from the node's reader");
+        assert_eq!(
+            store(&state, &[room_event(4, "$e1"), room_event(5, "$e2")]).await.unwrap(),
+            Stored { read: 2, new: 2 }
+        );
+        assert_eq!(
+            store(&state, &[room_event(5, "$e2")]).await.unwrap(),
+            Stored { read: 1, new: 0 },
+            "the same event from the node's reader"
+        );
         assert!(cursor(&state).await.unwrap().is_none());
         set_cursor(&state, 5).await.unwrap();
         assert_eq!(cursor(&state).await.unwrap().as_deref(), Some("5"));
