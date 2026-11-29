@@ -36,7 +36,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.12.0";
+pub const API_VERSION: &str = "1.13.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -211,6 +211,7 @@ pub const OPERATIONS: &[Doc] = &[
     op("post", "/cards", "add_card", "cards", "Post a card, or a new version of the open card for the same thread"),
     op("get", "/cards/{id}", "get_card", "cards", "One card"),
     op("post", "/cards/{id}/resolve", "resolve_card", "cards", "The agent's recheck found the card needs nothing more"),
+    op("post", "/cards/{id}/dismiss", "dismiss_card", "cards", "The owner sets a card aside without acting on it"),
     op("post", "/cards/{id}/decide", "decide", "decisions", "Decide one card: approve, adjust, reject or later"),
     op("post", "/cards/{id}/retry", "retry", "decisions", "Retry a card whose actions failed"),
     op("post", "/decisions/approve-all", "approve_all", "decisions", "Approve a list of cards, each at the version on screen"),

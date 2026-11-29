@@ -12,7 +12,7 @@ use quietdeck_types::card::{ActionRecord, ActionReport, Card, CardAdded, CardInp
 use quietdeck_types::decision::{ApproveAll, Approving, Decide, Inbox, ReportReceipt, StopResult, UndoBatch};
 use quietdeck_types::directory::{NodeRow, SessionRow, SessionStart, SessionStarted, SessionTarget, WhoHas};
 use quietdeck_types::node::Delivered;
-use quietdeck_types::relay::MsgSend;
+use quietdeck_types::relay::{DeliveryKind, MsgSend};
 use quietdeck_types::rules::{MatchRequest, MatchResult, Rule, RuleInput, RuleStatusChange, RulesView};
 use quietdeck_types::timeline::{Comment, CommentAdd, History, TimelineAdd, TimelineEntry};
 use schemars::JsonSchema;
@@ -40,6 +40,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/cards", get(list_cards).post(add_card))
         .api_route("/cards/{id}", get(get_card))
         .api_route("/cards/{id}/resolve", post(resolve_card))
+        .api_route("/cards/{id}/dismiss", post(dismiss_card))
         .api_route("/sessions", get(list_sessions))
         .api_route("/sessions/search", get(search_sessions))
         .api_route("/sessions/show", get(show_session))
@@ -728,6 +729,24 @@ async fn resolve_card(
     garde::Validate::validate(&how).map_err(bad)?;
     let card = cards::resolve(&state.db, id, &how).await?;
     state.changed(Changed::Cards);
+    Ok(Json(card))
+}
+
+/// The owner sets a proposal aside without acting on it (one the agent left off the page): it's resolved, and the
+/// agent that posted it hears so.
+async fn dismiss_card(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Path(Id { id }): Path<Id>,
+) -> AppResult<Json<Card>> {
+    let how = CardResolution::HandledElsewhere { note: "He dismissed it without acting on it.".into() };
+    let card = cards::resolve(&state.db, id, &how).await?;
+    state.changed(Changed::Cards);
+    let text = format!(
+        "From the deck: he dismissed card c_{id} without acting on it (it wasn't on the page). It's resolved: drop it \
+         from the document, and don't post it again unless something changes."
+    );
+    let _ = crate::relay::send(&state.db, &state.hub, &card.posted_by.address(), DeliveryKind::Deck, text).await;
     Ok(Json(card))
 }
 

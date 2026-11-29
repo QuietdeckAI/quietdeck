@@ -54,6 +54,85 @@ pub async fn ticker(state: AppState) {
     }
 }
 
+/// Whether a session is known to have ended: the deck has seen it, and no session of it (by ID, else by tab on its
+/// node) is running. One the deck has never seen isn't known to have ended (its node may not have reported yet).
+async fn has_ended(db: &Db, to: &quietdeck_types::action::SessionRef) -> anyhow::Result<bool> {
+    let (seen, running): (i64, i64) = match &to.session_id {
+        Some(id) => {
+            sqlx::query_as(
+                "SELECT COUNT(*), COALESCE(SUM(running AND closed_at IS NULL), 0) FROM sessions \
+                 WHERE node = ? AND session_id = ?",
+            )
+            .bind(&to.node)
+            .bind(id)
+            .fetch_one(db)
+            .await?
+        }
+        None => {
+            sqlx::query_as(
+                "SELECT COUNT(*), COALESCE(SUM(running AND closed_at IS NULL), 0) FROM sessions \
+                 WHERE node = ? AND tab = ?",
+            )
+            .bind(&to.node)
+            .bind(&to.tab)
+            .fetch_one(db)
+            .await?
+        }
+    };
+    Ok(seen > 0 && running == 0)
+}
+
+/// Open cards that only close sessions which have already ended are resolved, so a stale proposal never lingers on
+/// Work (Nathan, 29 Nov 2026: an old close card for an ended session sat in "1 proposal isn't on the page yet").
+/// The card's writer hears of each. Returns how many.
+pub async fn resolve_ended_closes(state: &AppState) -> anyhow::Result<usize> {
+    use quietdeck_types::action::{Action, SessionOp};
+    let ids: Vec<(i64,)> = sqlx::query_as(
+        "SELECT DISTINCT c.id FROM cards c JOIN actions a ON a.card_id = c.id AND a.card_version = c.version \
+         WHERE c.state IN ('open', 'failed', 'handed_off') AND a.type = 'session' ORDER BY c.id",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let mut resolved = 0;
+    for (id,) in ids {
+        let Some(card) = crate::store::cards::get(&state.db, id).await? else { continue };
+        let closes: Vec<_> = card
+            .input
+            .actions
+            .iter()
+            .map(|a| match a {
+                Action::Session { op: SessionOp::Close, to, .. } => Some(to),
+                _ => None,
+            })
+            .collect();
+        if closes.is_empty() || closes.iter().any(Option::is_none) {
+            continue;
+        }
+        let mut ended = true;
+        for to in closes.iter().flatten() {
+            ended &= has_ended(&state.db, to).await?;
+        }
+        if !ended {
+            continue;
+        }
+        let note = "Its session had already ended, so there was nothing to close.".to_string();
+        let how = quietdeck_types::card::CardResolution::HandledElsewhere { note };
+        if crate::store::cards::resolve(&state.db, id, &how).await.is_err() {
+            continue;
+        }
+        resolved += 1;
+        let to = card.posted_by.address();
+        let text = format!(
+            "From the deck: close card c_{id} is resolved, because its session had already ended. Drop it from Work."
+        );
+        let _ = crate::relay::send(&state.db, &state.hub, &to, DeliveryKind::Deck, text).await;
+    }
+    if resolved > 0 {
+        state.changed(quietdeck_types::api::Changed::Cards);
+    }
+    Ok(resolved)
+}
+
 /// A session the overseer should look at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Change {
@@ -72,6 +151,9 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<()> {
     .bind(now)
     .execute(&state.db)
     .await?;
+    if let Err(e) = resolve_ended_closes(state).await {
+        tracing::warn!(error = %e, "resolving close cards for sessions that have ended");
+    }
     // Seen working since it was named: its next idle is new work.
     sqlx::query(
         "UPDATE overseer_told SET worked = 1 WHERE worked = 0 AND EXISTS (SELECT 1 FROM sessions s \
@@ -342,6 +424,46 @@ mod tests {
         .execute(&state.db)
         .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_close_card_for_a_session_that_has_ended_resolves_itself() {
+        let state = AppState::for_tests().await;
+        let me =
+            quietdeck_types::action::SessionRef { node: "laptop".into(), tab: "overseer".into(), session_id: None };
+        let close = |thread: &str, tab: &str| -> quietdeck_types::card::CardInput {
+            serde_json::from_value(json!({
+                "account": "work", "thread_key": thread, "subject": "s", "summary": "x", "section": "archive_list",
+                "reason": "r", "actions": [{"type": "session", "op": "close", "to": {"node": "laptop", "tab": tab}}]}))
+            .unwrap()
+        };
+        let add = |input| {
+            let (state, me) = (state.clone(), me.clone());
+            async move {
+                crate::store::cards::add(&state.db, &me, &input, quietdeck_types::card::CardState::Open, None)
+                    .await
+                    .unwrap()
+                    .card
+                    .id
+            }
+        };
+        session(&state, "s1", "old", "done", now_ms()).await;
+        let old = add(close("t1", "old")).await;
+        let unseen = add(close("t2", "never seen")).await;
+        // Still running: the proposal stands.
+        assert_eq!(resolve_ended_closes(&state).await.unwrap(), 0);
+        sqlx::query("UPDATE sessions SET running = 0, closed_at = 1 WHERE session_id = 's1'")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(resolve_ended_closes(&state).await.unwrap(), 1);
+        let state_of = |id| {
+            let db = state.db.clone();
+            async move { crate::store::cards::get(&db, id).await.unwrap().unwrap().state }
+        };
+        assert_eq!(state_of(old).await, quietdeck_types::card::CardState::HandledElsewhere);
+        // A session the deck has never seen isn't known to have ended.
+        assert_eq!(state_of(unseen).await, quietdeck_types::card::CardState::Open);
     }
 
     #[tokio::test]
