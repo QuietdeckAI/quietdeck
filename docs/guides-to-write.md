@@ -320,3 +320,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   (waiting won't clear a draft). `POST /report/answers/retype` types a failed answer in again (within a day; again only if that try wasn't typed in either).
   Rule for anything that retries against Fleetlayer: back off per target, not per item. Now: `pending_says` in
   `crates/quietdeck-server/src/reports.rs`, migration 0027 (29 November, the quietdeck tab, found by the overseer).
+- **Approve All must never sweep up an action that's hard to undo.** On 29 Nov a press of Work's Approve All approved
+  every Default on the page, and three of those were session cards the overseer had left there. One of them closed the
+  security session, which Nathan never closes. Approve All's 3-second undo window is too short to read what it took. Fix:
+  Approve All on Work skips any card that closes a session ("closing a session needs its own ✓"), and the overseer
+  never puts a close card for a long-running session in a Default. Found from the deck's hourly backup: one batch of
+  three decisions, then "Cleared the FYI list" 8 ms later, which is Approve All's footprint. Now: `ops::approve_report`
+  (29 November, the quietdeck tab, found by the overseer).

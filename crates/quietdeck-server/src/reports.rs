@@ -1596,6 +1596,11 @@ mod tests {
         let open = quietdeck_types::card::CardState::Open;
         let mail = crate::store::cards::add(&state.db, &me(), &input("t1"), open, None).await.unwrap().card;
         let session = crate::store::cards::add(&state.db, &overseer, &input("t2"), open, None).await.unwrap().card;
+        let close_input: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
+            "account": "work", "thread_key": "t3", "subject": "s", "summary": "x", "section": "actions", "reason": "r",
+            "actions": [{"type": "session", "op": "close", "to": {"node": "mac", "tab": "security"}}]}))
+        .unwrap();
+        let close = crate::store::cards::add(&state.db, &overseer, &close_input, open, None).await.unwrap().card;
         let inbox_doc = inbox(&state.db).await.unwrap();
         super::set(
             &state,
@@ -1617,9 +1622,10 @@ mod tests {
             .is_err()
         );
         let md = format!(
-            "# Needs you\n\n1. **enterprise:** wrap it up?\n   <Default cards=\"c_{}\">Wrap up session</Default>\n\n\
+            "# Needs you\n\n1. **enterprise:** wrap it up?\n   <Default cards=\"c_{}\">Wrap up session</Default>\n\
+             2. **security:** close it?\n   <Default cards=\"c_{}\">Close the session</Default>\n\n\
              ## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n",
-            session.id
+            session.id, close.id
         );
         let w = super::set(&state, &overseer, &work, ReportSet { markdown: md, base: None, new: false, change: None })
             .await
@@ -1636,7 +1642,9 @@ mod tests {
         let req =
             quietdeck_types::decision::ApproveReport { report_id: w.id, report_version: w.version, timeline: vec![] };
         let a = crate::ops::approve_report(&state, req).await.unwrap();
+        // Closing a session is left for its own ✓, never swept up by Approve All.
         assert_eq!(a.cards, vec![session.id]);
+        assert_eq!(a.skipped.iter().map(|s| s.card_id).collect::<Vec<_>>(), vec![close.id]);
         let w = current(&state.db, work.id).await.unwrap().unwrap();
         assert!(!w.markdown.contains("`ci` finished"), "{}", w.markdown);
         assert!(
