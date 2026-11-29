@@ -339,4 +339,8 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   seven-container flap gave about twenty wake-ups. Fix: the runner waits five seconds after the deck says messages
   arrived, so a burst is one wake-up (`runner::MESSAGES_SETTLE`); the raw channel delivery to triage is Fleetlayer's
   to drop, since the runner's nudge is the one that holds while the person reads and batches overnight. Rule: one
-  room, one path to an agent (30 November, the quietdeck tab, reported by triage).
+  room, one path to an agent (30 November, the quietdeck tab, reported by triage). Before the fallback went, the path
+  got an end-to-end check: Alertmanager's Watchdog goes to #alert-heartbeat, the deck reads it like an alert
+  (QUIETDECK_ALERT_HEARTBEAT_CHANNEL) and pushes a Gatus heartbeat with `/healthz/runners`' verdict, which now
+  includes the event log being unreadable and the runner's wake-ups not reaching triage (c45b071; homeserver's Gatus
+  Cron Jobs / Alert Path, 65-minute window).
