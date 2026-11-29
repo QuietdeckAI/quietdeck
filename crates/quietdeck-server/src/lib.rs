@@ -177,6 +177,10 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         (None, Some(_)) => tracing::warn!("QUIETDECK_FLEETLAYER_DELEGATE_TOKEN needs QUIETDECK_FLEETLAYER_URL"),
         _ => {}
     }
+    if let Some(owner) = env.fleetlayer_signin_owner.as_deref().map(str::trim).filter(|o| o.starts_with("p_")) {
+        let _ = reports::OWNER_PERSON.set(owner.to_string());
+    }
+    tokio::spawn(reports::pending_says_ticker(state.clone()));
     ready.store(true, Ordering::SeqCst);
 
     let health = {

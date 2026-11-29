@@ -674,24 +674,52 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
         Some(ask) => {
             // His own words first, typed into the session as his through Fleetlayer, so it acts on them as his
             // (a message, however marked, reaches it as another session's). The deck's note with the question follows.
-            let said = say_as_person(person, &ask.session, value).await;
-            let body = to_session(ask, value, said.is_ok());
-            match crate::relay::send(&state.db, &state.hub, &ask.session, DeliveryKind::Deck, body).await {
-                Ok(_) if said.is_ok() => format!(
-                    "\n\nThe deck typed his answer into {} as his own words, with a note of the question: don't \
+            let person = owner_person(&state.db, person).await;
+            let said = say_as_person(person.as_deref(), &ask.session, value).await;
+            // Busy (working, or something typed in its input line): typed in as soon as it's idle, never downgraded
+            // to a message it may not act on (Nathan's first live answer, 29 Nov 2026, went to a working session).
+            if let (Err(e), Some(person), Some(line)) = (&said, &person, crate::fleetlayer::say_line(value))
+                && is_busy(e)
+            {
+                sqlx::query(
+                    "INSERT INTO pending_says (to_session, person, line, note_said, note_fallback, writer, created_at, \
+                     error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(&ask.session)
+                .bind(person)
+                .bind(&line)
+                .bind(to_session(ask, value, true))
+                .bind(to_session(ask, value, false))
+                .bind(to.address())
+                .bind(now_ms())
+                .bind(e)
+                .execute(&state.db)
+                .await?;
+                format!(
+                    "\n\n{} is busy, so the deck will type his answer in as his own words as soon as it's idle (within \
+                     30 minutes, else it sends it as its own message and tells you): don't pass it on.",
+                    ask.session
+                )
+            } else {
+                let body = to_session(ask, value, said.is_ok());
+                match crate::relay::send(&state.db, &state.hub, &ask.session, DeliveryKind::Deck, body).await {
+                    Ok(_) if said.is_ok() => format!(
+                        "\n\nThe deck typed his answer into {} as his own words, with a note of the question: don't \
                      pass it on. Follow up there only on what it does next.",
-                    ask.session
-                ),
-                Ok(_) => format!(
-                    "\n\nThe deck has given his answer to {} itself, as his own words: don't pass it on. Follow up \
-                     there only on what it does next.",
-                    ask.session
-                ),
-                Err(e) => format!(
-                    "\n\nThe deck couldn't give his answer to {} itself ({e}): pass it on when the session is back, \
+                        ask.session
+                    ),
+                    Ok(_) => format!(
+                        "\n\nThe deck has given his answer to {} itself, as a message from the deck (it couldn't type it \
+                     in as his: {}): don't pass it on. Follow up there only on what it does next.",
+                        ask.session,
+                        said.as_ref().err().map(String::as_str).unwrap_or("")
+                    ),
+                    Err(e) => format!(
+                        "\n\nThe deck couldn't give his answer to {} itself ({e}): pass it on when the session is back, \
                      saying it's his answer from the Work tab.",
-                    ask.session
-                ),
+                        ask.session
+                    ),
+                }
             }
         }
         None => String::new(),
@@ -793,6 +821,87 @@ fn to_session(ask: &quietdeck_types::report::SessionAsk, value: &str, said: bool
          in this tab, say so here and wait for him.\n\nThe question, as he saw it: \"{}\"{options}\nHis answer: {value}",
         ask.text
     )
+}
+
+/// The owner's person ID at Fleetlayer's sign-in: this browser's, else the one their last sign-in through Fleetlayer
+/// recorded (a deck has one owner, and a passkey session carries none), else `QUIETDECK_FLEETLAYER_SIGNIN_OWNER` when
+/// it's an ID.
+async fn owner_person(db: &Db, person: Option<&str>) -> Option<String> {
+    if let Some(p) = person {
+        return Some(p.to_string());
+    }
+    let last: Option<(String,)> = sqlx::query_as(
+        "SELECT signin_sub FROM auth_sessions WHERE signin_sub IS NOT NULL ORDER BY last_seen_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    last.map(|l| l.0).or_else(|| OWNER_PERSON.get().cloned())
+}
+
+/// `QUIETDECK_FLEETLAYER_SIGNIN_OWNER`, when it's a person ID (`p_…`) rather than a handle.
+pub static OWNER_PERSON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Fleetlayer's say refused because the session is working or has something in its input line.
+fn is_busy(error: &str) -> bool {
+    error.starts_with("409")
+}
+
+/// How long an answer waits for a busy session before the deck sends it as its own message.
+const SAY_WAITS_MS: i64 = 30 * 60_000;
+
+/// Types waiting answers into sessions that have gone idle, every 15 seconds.
+pub async fn pending_says_ticker(state: AppState) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        if let Err(e) = pending_says(&state, now_ms()).await {
+            tracing::warn!(error = %e, "typing waiting answers in");
+        }
+    }
+}
+
+type PendingSay = (i64, String, String, String, String, String, String, i64);
+
+pub async fn pending_says(state: &AppState, now: i64) -> AppResult<()> {
+    let rows: Vec<PendingSay> = sqlx::query_as(
+        "SELECT id, to_session, person, line, note_said, note_fallback, writer, created_at FROM pending_says ORDER BY id",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for (id, to, person, line, note_said, note_fallback, writer, created_at) in rows {
+        let said = match crate::fleetlayer::SAYER.get() {
+            Some(sayer) => sayer.say(&person, &to, &line).await,
+            None => Err("no delegate token".into()),
+        };
+        let (note, tell_writer) = match &said {
+            Ok(()) => (note_said, None),
+            Err(e) if is_busy(e) && now - created_at < SAY_WAITS_MS => {
+                sqlx::query("UPDATE pending_says SET error = ? WHERE id = ?")
+                    .bind(e)
+                    .bind(id)
+                    .execute(&state.db)
+                    .await?;
+                continue;
+            }
+            Err(e) => (
+                note_fallback,
+                Some(format!(
+                    "From the deck: it couldn't type his Work answer (\"{line}\") into {to} as his own words ({e}), so \
+                     it sent it as its own message. Show that on Work if the session doesn't act on it."
+                )),
+            ),
+        };
+        tracing::info!(%to, typed = said.is_ok(), "a waiting Work answer went to its session");
+        if let Err(e) = crate::relay::send(&state.db, &state.hub, &to, DeliveryKind::Deck, note).await {
+            tracing::warn!(%to, error = %e, "the note with a waiting Work answer");
+        }
+        if let Some(text) = tell_writer {
+            let _ = crate::relay::send(&state.db, &state.hub, &writer, DeliveryKind::Deck, text).await;
+        }
+        sqlx::query("DELETE FROM pending_says WHERE id = ?").bind(id).execute(&state.db).await?;
+    }
+    Ok(())
 }
 
 /// His answer typed into the session as his own words, when the deck has a delegate token and he signed in through
@@ -1499,6 +1608,39 @@ mod tests {
         .unwrap_err();
         assert!(refused.to_string().contains("do different things"), "{refused}");
         assert!(refused.to_string().contains("forward to talira infra@n"), "{refused}");
+    }
+
+    #[tokio::test]
+    async fn the_owners_person_comes_from_their_last_fleetlayer_sign_in_and_waiting_answers_never_stay_stuck() {
+        let state = AppState::for_tests().await;
+        assert_eq!(owner_person(&state.db, Some("p_here")).await.as_deref(), Some("p_here"));
+        sqlx::query("INSERT OR IGNORE INTO users (id, name, tailscale_login) VALUES (1, 'owner', 'owner')")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO auth_sessions (token_hash, user_id, device, created_at, last_seen_at, verified_at, signin_sub) \
+             VALUES ('h', 1, 'phone', 0, 5, 0, 'p_nathan')",
+        )
+        .execute(&state.db)
+        .await
+        .unwrap();
+        // A passkey session carries no person: the owner's last sign-in through Fleetlayer names them.
+        assert_eq!(owner_person(&state.db, None).await.as_deref(), Some("p_nathan"));
+
+        // Without a delegate token, a waiting answer goes as the deck's message at once, and the row goes.
+        sqlx::query(
+            "INSERT INTO pending_says (to_session, person, line, note_said, note_fallback, writer, created_at) \
+             VALUES ('planning@mac', 'p_nathan', 'Yes, do it', 'said', 'fallback', 'overseer@agents', ?)",
+        )
+        .bind(now_ms())
+        .execute(&state.db)
+        .await
+        .unwrap();
+        pending_says(&state, now_ms()).await.unwrap();
+        let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM pending_says").fetch_one(&state.db).await.unwrap();
+        assert_eq!(left, 0);
+        assert!(is_busy("409: planning@mac is working") && !is_busy("403: person:nathan may not attach"));
     }
 
     #[tokio::test]
