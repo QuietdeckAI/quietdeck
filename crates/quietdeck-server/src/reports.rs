@@ -670,6 +670,13 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
         _ => None,
     }
     .filter(|ask| ask.session != to.address());
+    if let Some(ask) = &direct {
+        sqlx::query("UPDATE report_answers SET ask = ? WHERE id = ?")
+            .bind(serde_json::to_string(ask).unwrap_or_default())
+            .bind(id.0)
+            .execute(&state.db)
+            .await?;
+    }
     let direct_note = match &direct {
         Some(ask) => {
             // His own words first, typed into the session as his through Fleetlayer, so it acts on them as his
@@ -1013,18 +1020,19 @@ pub async fn pending_says(state: &AppState, now: i64) -> AppResult<()> {
 
 /// Types one of his Work answers into its session again as his own words, when typing it in failed and the deck sent
 /// it as its own message instead (one the session may rightly not act on). Within a day of it, only to the session its
-/// question names in the document as it is now, and not again once it's been typed in (or while it waits to be).
+/// question named (in the document now, else as stored with the answer), and not again once it's been typed in (or
+/// while it waits to be).
 /// Returns where it goes.
 pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResult<String> {
-    let row: Option<(i64, String, String, String, i64, Option<i64>)> = sqlx::query_as(
-        "SELECT a.report_id, a.control, a.kind, a.value, a.answered_at, a.retyped_at FROM report_answers a \
+    let row: Option<RetypeRow> = sqlx::query_as(
+        "SELECT a.report_id, a.control, a.kind, a.value, a.answered_at, a.retyped_at, a.ask FROM report_answers a \
          JOIN reports r ON r.id = a.report_id WHERE a.id = ? AND r.document_id = ?",
     )
     .bind(answer_id)
     .bind(doc.id)
     .fetch_optional(&state.db)
     .await?;
-    let Some((report_id, control, kind, value, answered_at, retyped_at)) = row else {
+    let Some((report_id, control, kind, value, answered_at, retyped_at, stored)) = row else {
         return Err(AppError::NotFound(format!("no answer {answer_id} on {}", doc.slug)));
     };
     if kind != "choice" {
@@ -1040,9 +1048,14 @@ pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResu
     let Some(r) = open_row_by_id(&state.db, report_id).await? else {
         return Err(AppError::Conflict("that answer's report is closed: ask him again".into()));
     };
-    let ask = quietdeck_types::report::session_ask(&r.markdown, &control).ok_or_else(|| {
-        AppError::Conflict(format!("the document no longer has the question [{control}] for a session: put it back"))
-    })?;
+    // The question as the document has it now, else as it was when he answered (the writer may have taken it off).
+    let ask = quietdeck_types::report::session_ask(&r.markdown, &control)
+        .or_else(|| stored.and_then(|j| serde_json::from_str(&j).ok()))
+        .ok_or_else(|| {
+            AppError::Conflict(format!(
+                "the document no longer has the question [{control}] for a session: put it back"
+            ))
+        })?;
     let line =
         crate::fleetlayer::say_line(&value).ok_or_else(|| AppError::BadRequest("not one line of text".into()))?;
     let person = owner_person(&state.db, None)
@@ -1068,6 +1081,9 @@ pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResu
 }
 
 const RETYPE_WITHIN_MS: i64 = 24 * 3_600_000;
+
+/// An answer to retype: its report, control, kind, words, when, when retyped, and the question as stored.
+type RetypeRow = (i64, String, String, String, i64, Option<i64>, Option<String>);
 
 /// His answer typed into the session as his own words, when the deck has a delegate token and he signed in through
 /// Fleetlayer. Why not, otherwise: the deck then sends it as its own message.
@@ -1990,6 +2006,23 @@ mod tests {
         assert_eq!(count().await, 0);
         // It was never typed in (no delegate token here), so once what stopped it is fixed it can be retyped again.
         assert_eq!(retype(&state, &work, answer).await.unwrap(), "spec@mac");
+
+        // The writer took the question off the page: the question stored with the answer still names the session.
+        let set = ReportSet { markdown: "1. Nothing waits.".into(), base: Some(r.version), new: false, change: None };
+        super::set(&state, &me(), &work, set).await.unwrap();
+        let stored = serde_json::to_string(&ask).unwrap();
+        let (gone,): (i64,) = sqlx::query_as(
+            "INSERT INTO report_answers (report_id, report_version, control, kind, about, value, answered_at, ask) \
+             VALUES (?, 1, 'push', 'choice', 'Push it?', 'Push it', ?, ?) RETURNING id",
+        )
+        .bind(r.id)
+        .bind(now_ms())
+        .bind(&stored)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM pending_says").execute(&state.db).await.unwrap();
+        assert_eq!(retype(&state, &work, gone).await.unwrap(), "spec@mac");
     }
 
     #[tokio::test]

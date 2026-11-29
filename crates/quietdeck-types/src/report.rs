@@ -457,7 +457,7 @@ pub fn ask_keys(markdown: &str) -> Vec<(String, bool)> {
 
 /// An `<Ask>` about one session (`session="<tab>@<node>"`): its text and options as the person saw them, so the deck
 /// can hand his answer to that session itself.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionAsk {
     pub text: String,
     pub options: Vec<String>,
