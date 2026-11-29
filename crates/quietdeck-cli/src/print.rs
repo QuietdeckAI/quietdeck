@@ -283,7 +283,11 @@ pub fn rules(v: &quietdeck_types::rules::RulesView) -> String {
             if types.is_empty() { "nothing".into() } else { types.join(", ") }
         ));
     }
-    lines.push(format!("Automatic resumes and new sessions: at most {} a day.", v.session_starts_per_day));
+    lines.push(if v.session_starts_per_day == u32::MAX {
+        "Automatic resumes and new sessions: no daily cap.".into()
+    } else {
+        format!("Automatic resumes and new sessions: at most {} a day.", v.session_starts_per_day)
+    });
     lines.join("\n")
 }
 

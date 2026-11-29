@@ -126,6 +126,20 @@ pub struct DeckConfig {
     /// as `triage` when that isn't set.
     pub leases: RetiredLeasesConfig,
     pub projects: BTreeMap<String, ProjectConfig>,
+    /// Automatic resumes and new sessions allowed in any 24 hours; `null` for no cap (a fleet whose Fleetlayer
+    /// decides them). 3 when left out.
+    pub session_starts_per_day: SessionStartCap,
+}
+
+/// `session_starts_per_day`: a number, or `null` for none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct SessionStartCap(pub Option<u32>);
+
+impl Default for SessionStartCap {
+    fn default() -> Self {
+        SessionStartCap(Some(crate::rules::SESSION_STARTS_PER_DAY))
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -222,6 +222,7 @@ The deck reads it when it starts. A missing file means every default. An example
 | `leases` | map | | Retired: leases moved to Fleetlayer. Still read, with a warning in the log: `leases.fallback` counts as `triage` when that isn't set, and `heavy_build_slots` is ignored. |
 | `projects.<name>.dirs` | list of paths | `[]` | The working directories in this project. `~` works. A session belongs to the project with the longest matching directory. |
 | `projects.<name>.accounts` | list of strings | `[]` | Accounts in this project, for actions on no session. |
+| `session_starts_per_day` | number or `null` | `3` | Automatic resumes and new sessions (`resume`, `new_session` under a rule) allowed in any 24 hours. `null` for no cap, when Fleetlayer decides them (its `session.start` grant and policy limits, [With Fleetlayer](guides/with-fleetlayer.md#automatic-starts-by-the-runner)). |
 | `projects.<name>.automatic` | list of action types | `[]` | The action types the project's policy lets run automatically, under a rule you granted. Adding `reply` works but logs a warning ([Automatic actions](getting-started.md#automatic-actions-rules-and-policies)). |
 
 Action types are `archive`, `mark_read`, `not_spam`, `close_conversation`, `label`, `forward`, `draft`, `reply`,

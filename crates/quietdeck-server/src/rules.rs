@@ -1,6 +1,7 @@
 //! `rules match`: may a card be carried out without the person? The deck checks strict criteria itself; for fuzzy
 //! rules the agent judged the match, and the deck checks the grant, the sender's domain, the template and the
-//! projects' policies. Automatic resumes and new sessions are capped at a few a day.
+//! projects' policies. Automatic resumes and new sessions are capped at a few a day, unless deck.yaml's
+//! `session_starts_per_day` is `null`.
 
 use quietdeck_types::action::{Action, ActionType};
 use quietdeck_types::card::CardInput;
@@ -11,8 +12,13 @@ use crate::db::Db;
 use crate::error::AppResult;
 use crate::store::{rules, sessions};
 
-/// Automatic resumes and `new_session` actions allowed in any 24 hours.
+/// Automatic resumes and `new_session` actions allowed in any 24 hours, when deck.yaml doesn't say.
 pub const SESSION_STARTS_PER_DAY: u32 = 3;
+
+/// The cap as the Rules screen and `quietdeck rules list` show it: `u32::MAX` for none.
+pub fn starts_per_day_shown(config: &DeckConfig) -> u32 {
+    config.session_starts_per_day.0.unwrap_or(u32::MAX)
+}
 
 /// A domain, or a subdomain of it.
 fn domain_matches(domain: &str, allowed: &str) -> bool {
@@ -168,12 +174,12 @@ pub async fn check(db: &Db, config: &DeckConfig, card: &CardInput, grant_id: i64
     }
     let starts =
         card.actions.iter().filter(|a| matches!(a.action_type(), ActionType::Resume | ActionType::NewSession)).count();
-    if starts > 0 {
+    if starts > 0
+        && let Some(cap) = config.session_starts_per_day.0
+    {
         let used = rules::session_starts_in_last_day(db).await?;
-        if used as usize + starts > SESSION_STARTS_PER_DAY as usize {
-            return deny(format!(
-                "at most {SESSION_STARTS_PER_DAY} automatic resumes and new sessions a day, and that's used up"
-            ));
+        if used as usize + starts > cap as usize {
+            return deny(format!("at most {cap} automatic resumes and new sessions a day, and that's used up"));
         }
     }
     let reason = match rule.mode {
@@ -368,6 +374,17 @@ mod tests {
         }
         let r = post(&state, start(3), g).await.auto.unwrap();
         assert!(r.reason.contains("at most 3 automatic resumes and new sessions a day"), "{}", r.reason);
+        assert_eq!(ops::rules_view(&state).await.unwrap().session_starts_per_day, 3);
+
+        // `session_starts_per_day: null`: Fleetlayer decides, the deck doesn't count.
+        let config: crate::config::DeckConfig =
+            yaml_serde::from_str(&format!("{CONFIG}\nsession_starts_per_day: null\n")).unwrap();
+        assert_eq!(config.session_starts_per_day.0, None);
+        let mut uncapped = state.clone();
+        uncapped.config = Arc::new(config);
+        let r = post(&uncapped, start(4), g).await.auto.unwrap();
+        assert!(r.allow, "{}", r.reason);
+        assert_eq!(ops::rules_view(&uncapped).await.unwrap().session_starts_per_day, u32::MAX);
     }
 
     #[tokio::test]

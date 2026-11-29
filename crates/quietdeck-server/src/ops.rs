@@ -117,7 +117,7 @@ pub async fn rules_view(state: &AppState) -> AppResult<RulesView> {
     Ok(RulesView {
         rules: rules::list(&state.db).await?,
         policies,
-        session_starts_per_day: crate::rules::SESSION_STARTS_PER_DAY,
+        session_starts_per_day: crate::rules::starts_per_day_shown(&state.config),
     })
 }
 

@@ -149,8 +149,9 @@ export function RulesScreen() {
             )}
           </ul>
           <p className="mt-3 text-sm text-neutral">
-            Automatic resumes and new sessions: at most{" "}
-            {view.data.session_starts_per_day} a day.
+            {view.data.session_starts_per_day === 4294967295
+              ? "Automatic resumes and new sessions: no daily cap."
+              : `Automatic resumes and new sessions: at most ${view.data.session_starts_per_day} a day.`}
           </p>
         </section>
       )}

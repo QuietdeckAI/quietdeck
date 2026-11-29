@@ -237,9 +237,10 @@ limits:
   - { who: "plugin:runner@agents", starts_per_day: 3 }
 ```
 
-A start Fleetlayer refuses (a limit reached, an approval declined) fails the action with Fleetlayer's words, and the
-runner doesn't try another way. Without the grant, or on an older Fleetlayer node, the runner asks the deck as before,
-and the deck keeps its own cap of 3 automatic starts a day. The cap holds only if the runner's node runs as a Unix user
+Leave the limit out for no cap. A start Fleetlayer refuses (a limit reached, an approval declined) fails the action
+with Fleetlayer's words, and the runner doesn't try another way. Without the grant, or on an older Fleetlayer node, the
+runner asks the deck as before. The deck also counts automatic starts when a rule approves them, at most 3 a day; set
+`session_starts_per_day: null` in deck.yaml once Fleetlayer decides them, or another number for another cap. The cap holds only if the runner's node runs as a Unix user
 other than the agents': a call on Fleetlayer's node socket is decided as that machine's own user and isn't counted.
 
 ## Moving a session: handoffs
