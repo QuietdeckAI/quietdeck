@@ -1,6 +1,7 @@
 //! `/healthz/runners`: whether each runner is doing its job, for an uptime checker (Gatus). It fails (503) when a
-//! runner isn't connected, hasn't read every mailbox lately, or has left an approved action waiting, and says which
-//! and since when, so the alert explains itself. Times and node names only: no subjects, addresses or mail text.
+//! runner isn't connected, hasn't read every mailbox lately, has left an approved action waiting, or can't hear its
+//! rooms (Fleetlayer's event log unreadable for five minutes), and says which and since when, so the alert explains
+//! itself. Times and node names only: no subjects, addresses or mail text.
 
 use axum::Json;
 use axum::extract::State;
@@ -73,6 +74,10 @@ pub async fn report(state: &AppState, now: i64) -> anyhow::Result<(bool, Value)>
         }
         // Its wake-ups follow the person's presence: a watch that keeps failing leaves it on its fixed quiet hours.
         if let Some(p) = crate::presence::problem(now) {
+            problems.push(p);
+        }
+        // Its alerts rooms come through Fleetlayer's event log: one that can't be read leaves the agent deaf to them.
+        if let Some(p) = crate::fleetlayer_events::problem(now) {
             problems.push(p);
         }
         // The oldest approved action waiting on any of its agents' cards.

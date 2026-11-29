@@ -25,6 +25,27 @@ const CURSOR: &str = "fleetlayer.events_cursor";
 pub const WAIT_SECS: u64 = 30;
 /// After a failure, or while the control plane has no feed.
 const RETRY: Duration = Duration::from_secs(60);
+/// How long reading may keep failing before `/healthz/runners` says so: alerts rooms reach triage only this way once
+/// Fleetlayer's channel fallback to triage is gone.
+const PROBLEM_AFTER_MS: i64 = 5 * 60_000;
+
+/// Since when (epoch ms) and why the feed can't be read; None while it reads.
+static PROBLEM: std::sync::Mutex<Option<(i64, String)>> = std::sync::Mutex::new(None);
+
+fn set_problem(why: Option<String>) {
+    let mut p = PROBLEM.lock().expect("feed lock");
+    match why {
+        None => *p = None,
+        Some(why) => *p = Some((p.as_ref().map_or_else(crate::db::now_ms, |(since, _)| *since), why)),
+    }
+}
+
+/// The feed's problem once it has lasted [`PROBLEM_AFTER_MS`] at `now` (epoch ms).
+pub fn problem(now: i64) -> Option<String> {
+    let p = PROBLEM.lock().expect("feed lock").clone()?;
+    (now - p.0 >= PROBLEM_AFTER_MS)
+        .then(|| format!("Fleetlayer's event log (status and rooms): {} (for {} min)", p.1, (now - p.0) / 60_000))
+}
 
 /// One answer of the feed.
 #[derive(Debug, Deserialize)]
@@ -225,6 +246,7 @@ pub async fn ticker(state: AppState, rooms: Option<String>) {
                     tracing::info!("reading Fleetlayer's event log again");
                 }
                 (failing, absent) = (false, false);
+                set_problem(None);
                 None
             }
             Ok(None) => {
@@ -232,6 +254,7 @@ pub async fn ticker(state: AppState, rooms: Option<String>) {
                     tracing::info!("Fleetlayer's control plane has no event feed yet; asking every minute");
                 }
                 absent = true;
+                set_problem(Some("the control plane has no event feed".into()));
                 Some(RETRY)
             }
             Err(e) => {
@@ -239,6 +262,7 @@ pub async fn ticker(state: AppState, rooms: Option<String>) {
                     tracing::warn!(error = %e, "can't read Fleetlayer's event log; trying again every minute");
                 }
                 failing = true;
+                set_problem(Some(format!("can't read it: {e}")));
                 Some(RETRY)
             }
         };
@@ -254,6 +278,18 @@ pub async fn ticker(state: AppState, rooms: Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_feed_that_keeps_failing_is_a_problem_after_five_minutes() {
+        set_problem(Some("can't read it: 401".into()));
+        let now = crate::db::now_ms();
+        assert_eq!(problem(now), None, "not at first");
+        set_problem(Some("can't read it: 502".into()));
+        let later = problem(now + PROBLEM_AFTER_MS + 1).expect("after five minutes");
+        assert!(later.contains("502") && later.contains("for 5 min"), "{later}");
+        set_problem(None);
+        assert_eq!(problem(now + PROBLEM_AFTER_MS + 1), None, "a read that works clears it");
+    }
 
     fn room_event(id: i64, event_id: &str) -> Event {
         serde_json::from_value(serde_json::json!({
