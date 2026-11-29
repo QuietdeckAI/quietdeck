@@ -3291,8 +3291,8 @@ export interface components {
             to: string;
         };
         /**
-         * @description Type one of his answers into its session again as his own words, after typing it in failed (once per answer,
-         *     within two hours of it).
+         * @description Type one of his answers into its session again as his own words, after typing it in failed (within a day of it,
+         *     and not again once it's been typed in).
          */
         ReportRetype: {
             /** Format: int64 */
@@ -6411,8 +6411,8 @@ export interface operations {
             cookie?: never;
         };
         /**
-         * @description Type one of his answers into its session again as his own words, after typing it in failed (once per answer,
-         *     within two hours of it).
+         * @description Type one of his answers into its session again as his own words, after typing it in failed (within a day of it,
+         *     and not again once it's been typed in).
          */
         requestBody: {
             content: {

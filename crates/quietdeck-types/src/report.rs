@@ -239,8 +239,8 @@ pub struct ReportAnswerAdd {
     pub cards: Option<String>,
 }
 
-/// Type one of his answers into its session again as his own words, after typing it in failed (once per answer,
-/// within two hours of it).
+/// Type one of his answers into its session again as his own words, after typing it in failed (within a day of it,
+/// and not again once it's been typed in).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export)]
 pub struct ReportRetype {

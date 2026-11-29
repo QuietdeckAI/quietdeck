@@ -681,7 +681,8 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
             if let (Err(e), Some(person), Some(line)) = (&said, &person, crate::fleetlayer::say_line(value))
                 && say_refusal(e) != Refusal::Final
             {
-                let wait = Wait { ask, value, person, line: &line, writer: &to.address(), fallback: true };
+                let writer = to.address();
+                let wait = Wait { ask, value, person, line: &line, writer: &writer, fallback: true, answer_id: None };
                 queue_say(&state.db, &wait, e, now_ms()).await?;
                 let why = match say_refusal(e) {
                     Refusal::Typing => "its input line has text in it (someone may have left a draft there)",
@@ -844,7 +845,8 @@ pub static OWNER_PERSON: std::sync::OnceLock<String> = std::sync::OnceLock::new(
 /// Why Fleetlayer's say refused, for what the deck does next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Refusal {
-    /// Working, waiting on a prompt, state unknown, or Fleetlayer's limit on acts a minute: try again later.
+    /// Working, waiting on a prompt, state unknown, Fleetlayer's limit on acts a minute, or its node restarting: try
+    /// again later.
     Busy,
     /// Its input line has text in it: waiting alone may not fix that, so the writer hears of it (and the deck keeps
     /// trying).
@@ -856,9 +858,12 @@ enum Refusal {
 fn say_refusal(error: &str) -> Refusal {
     // Fleetlayer's limit on acts a minute: 403 "… acted on 10 times in the last minute" until its 429 (29 Nov 2026).
     let limited = error.starts_with("429") || (error.starts_with("403") && error.contains("in the last minute"));
+    // The session's node restarting (its link closed mid-call), or Fleetlayer itself not answering: a moment's wait.
+    let unreachable =
+        error.contains("connection closed before an answer") || error.starts_with("Fleetlayer didn't answer");
     if error.starts_with("409") && (error.contains("input line") || error.contains("empty prompt")) {
         Refusal::Typing
-    } else if error.starts_with("409") || limited {
+    } else if error.starts_with("409") || limited || unreachable {
         Refusal::Busy
     } else {
         Refusal::Final
@@ -880,6 +885,8 @@ struct Wait<'a> {
     writer: &'a str,
     /// Send it as the deck's own message if it can't be typed in (not when that message went already).
     fallback: bool,
+    /// The answer, when it's being retyped: if it's never typed in, it may be retyped again.
+    answer_id: Option<i64>,
 }
 
 /// Queues an answer to be typed in once the session can take it; the same answer already waiting isn't queued twice.
@@ -894,7 +901,7 @@ async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()
     }
     sqlx::query(
         "INSERT INTO pending_says (to_session, person, line, note_said, note_fallback, writer, created_at, error, \
-         next_at, told_writer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         next_at, told_writer, answer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&w.ask.session)
     .bind(w.person)
@@ -906,6 +913,7 @@ async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()
     .bind(error)
     .bind(if error.is_empty() { now } else { now + SAY_RETRY_MS })
     .bind(say_refusal(error) == Refusal::Typing)
+    .bind(w.answer_id)
     .execute(db)
     .await?;
     Ok(())
@@ -921,18 +929,18 @@ pub async fn pending_says_ticker(state: AppState) {
     }
 }
 
-type PendingSay = (i64, String, String, String, String, String, String, i64, bool);
+type PendingSay = (i64, String, String, String, String, String, String, i64, bool, Option<i64>);
 
 pub async fn pending_says(state: &AppState, now: i64) -> AppResult<()> {
     let rows: Vec<PendingSay> = sqlx::query_as(
-        "SELECT id, to_session, person, line, note_said, note_fallback, writer, created_at, told_writer \
+        "SELECT id, to_session, person, line, note_said, note_fallback, writer, created_at, told_writer, answer_id \
          FROM pending_says WHERE next_at <= ? ORDER BY id",
     )
     .bind(now)
     .fetch_all(&state.db)
     .await?;
     let mut tried = std::collections::HashSet::new();
-    for (id, to, person, line, note_said, note_fallback, writer, created_at, told_writer) in rows {
+    for (id, to, person, line, note_said, note_fallback, writer, created_at, told_writer, answer_id) in rows {
         if !tried.insert(to.clone()) {
             continue;
         }
@@ -960,13 +968,22 @@ pub async fn pending_says(state: &AppState, now: i64) -> AppResult<()> {
                 }
                 continue;
             }
-            Err(e) if note_fallback.is_empty() => (
-                String::new(),
-                Some(format!(
-                    "From the deck: it couldn't type his Work answer (\"{line}\") into {to} again as his own words \
-                     ({e}). The session has the deck's message with it from before. Show that on Work."
-                )),
-            ),
+            Err(e) if note_fallback.is_empty() => {
+                if let Some(answer) = answer_id {
+                    sqlx::query("UPDATE report_answers SET retyped_at = NULL WHERE id = ?")
+                        .bind(answer)
+                        .execute(&state.db)
+                        .await?;
+                }
+                (
+                    String::new(),
+                    Some(format!(
+                        "From the deck: it couldn't type his Work answer (\"{line}\") into {to} again as his own words \
+                         ({e}). The session has the deck's message with it from before. Show that on Work; once \
+                         what stopped it is fixed, retype it again (`POST /report/answers/retype`)."
+                    )),
+                )
+            }
             Err(e) => (
                 note_fallback,
                 Some(format!(
@@ -990,8 +1007,9 @@ pub async fn pending_says(state: &AppState, now: i64) -> AppResult<()> {
 }
 
 /// Types one of his Work answers into its session again as his own words, when typing it in failed and the deck sent
-/// it as its own message instead (one the session may rightly not act on). Once per answer, within two hours of it,
-/// and only to the session its question names in the document as it is now. Returns where it goes.
+/// it as its own message instead (one the session may rightly not act on). Within a day of it, only to the session its
+/// question names in the document as it is now, and not again once it's been typed in (or while it waits to be).
+/// Returns where it goes.
 pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResult<String> {
     let row: Option<(i64, String, String, String, i64, Option<i64>)> = sqlx::query_as(
         "SELECT a.report_id, a.control, a.kind, a.value, a.answered_at, a.retyped_at FROM report_answers a \
@@ -1008,11 +1026,11 @@ pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResu
         return Err(AppError::BadRequest("only an answer to a question is typed in".into()));
     }
     if retyped_at.is_some() {
-        return Err(AppError::Conflict("that answer was typed in again already".into()));
+        return Err(AppError::Conflict("that answer was typed in again already, or is waiting to be".into()));
     }
     let now = now_ms();
     if now - answered_at > RETYPE_WITHIN_MS {
-        return Err(AppError::Conflict("that answer is over two hours old: ask him again".into()));
+        return Err(AppError::Conflict("that answer is over a day old: ask him again".into()));
     }
     let Some(r) = open_row_by_id(&state.db, report_id).await? else {
         return Err(AppError::Conflict("that answer's report is closed: ask him again".into()));
@@ -1026,7 +1044,15 @@ pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResu
         .await
         .ok_or_else(|| AppError::Conflict("he hasn't signed in through Fleetlayer".into()))?;
     let writer = SessionRef { node: r.posted_node, tab: r.posted_tab, session_id: None }.address();
-    let wait = Wait { ask: &ask, value: &value, person: &person, line: &line, writer: &writer, fallback: false };
+    let wait = Wait {
+        ask: &ask,
+        value: &value,
+        person: &person,
+        line: &line,
+        writer: &writer,
+        fallback: false,
+        answer_id: Some(answer_id),
+    };
     queue_say(&state.db, &wait, "", now).await?;
     sqlx::query("UPDATE report_answers SET retyped_at = ? WHERE id = ?")
         .bind(now)
@@ -1036,7 +1062,7 @@ pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResu
     Ok(ask.session)
 }
 
-const RETYPE_WITHIN_MS: i64 = 2 * 3_600_000;
+const RETYPE_WITHIN_MS: i64 = 24 * 3_600_000;
 
 /// His answer typed into the session as his own words, when the deck has a delegate token and he signed in through
 /// Fleetlayer. Why not, otherwise: the deck then sends it as its own message.
@@ -1784,6 +1810,7 @@ mod tests {
             Refusal::Typing
         );
         assert_eq!(say_refusal("429: planning@mac was acted on 10 times: wait a little"), Refusal::Busy);
+        assert_eq!(say_refusal("400: the connection closed before an answer came"), Refusal::Busy);
         assert_eq!(say_refusal("403: person:nathan may not attach"), Refusal::Final);
     }
 
@@ -1806,8 +1833,15 @@ mod tests {
             text: "Push it?".into(),
             options: vec!["Push it".into()],
         };
-        let wait =
-            Wait { ask: &ask, value: "Push it", person: "p_nathan", line: "Push it", writer: "o@a", fallback: true };
+        let wait = Wait {
+            ask: &ask,
+            value: "Push it",
+            person: "p_nathan",
+            line: "Push it",
+            writer: "o@a",
+            fallback: true,
+            answer_id: None,
+        };
         let now = now_ms();
         let limited = "403: spec@mac was acted on 10 times in the last minute: wait a little";
         queue_say(&state.db, &wait, limited, now).await.unwrap();
@@ -1845,6 +1879,8 @@ mod tests {
         assert!(again.to_string().contains("already"), "{again}");
         pending_says(&state, now_ms()).await.unwrap();
         assert_eq!(count().await, 0);
+        // It was never typed in (no delegate token here), so once what stopped it is fixed it can be retyped again.
+        assert_eq!(retype(&state, &work, answer).await.unwrap(), "spec@mac");
     }
 
     #[tokio::test]

@@ -317,6 +317,6 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   answer every 15 seconds on its own, so Nathan's "Push it" got 403 "acted on 10 times in the last minute" and fell
   back to a plain message the session wouldn't act on. Fix: treat a rate-limit refusal like busy, try each session at
   most once a minute, never queue the same answer twice, and tell the writer when the input line has text in it
-  (waiting won't clear a draft). `POST /report/answers/retype` types a failed answer in again, once, within two hours.
+  (waiting won't clear a draft). `POST /report/answers/retype` types a failed answer in again (within a day; again only if that try wasn't typed in either).
   Rule for anything that retries against Fleetlayer: back off per target, not per item. Now: `pending_says` in
   `crates/quietdeck-server/src/reports.rs`, migration 0027 (29 November, the quietdeck tab, found by the overseer).

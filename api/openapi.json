@@ -4462,7 +4462,7 @@
         "type": "object"
       },
       "ReportRetype": {
-        "description": "Type one of his answers into its session again as his own words, after typing it in failed (once per answer,\nwithin two hours of it).",
+        "description": "Type one of his answers into its session again as his own words, after typing it in failed (within a day of it,\nand not again once it's been typed in).",
         "properties": {
           "answer_id": {
             "format": "int64",
@@ -10154,7 +10154,7 @@
               }
             }
           },
-          "description": "Type one of his answers into its session again as his own words, after typing it in failed (once per answer,\nwithin two hours of it).",
+          "description": "Type one of his answers into its session again as his own words, after typing it in failed (within a day of it,\nand not again once it's been typed in).",
           "required": true
         },
         "responses": {
