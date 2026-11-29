@@ -305,3 +305,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   for their messages alone; everything else still waits for the catch-up. When you pause an agent for the person's
   night, list the rooms that must still get through. Now: `runner.wake_overnight` and `QUIETDECK_FLEETLAYER_PRESENCE`
   in `docs/configuration.md`, a9b1c8b and a378efd (29 November, the quietdeck tab, found by homeserver).
+- **A person's answer typed in as theirs is refused until they own the node.** The deck's say route (delegate token,
+  `Fleetlayer-Person`) failed on its first live use with 403 "person:nathan may not attach …: people may do only what
+  they own", because no node on the control plane had an owner. The deck fell back to its own message without saying
+  why. Fix: each node a person's sessions run on is owned by that person on the control plane (homeserver c42c6a41,
+  `scripts/setup/fleetlayer-control-state.sh`); the deck's fdb842b waits for a busy session, uses the owner's last
+  Fleetlayer sign-in ID, and puts any refusal's reason in the writer's note. Verified 29 Nov: audit 7271–7273,
+  "From the Work tab: Yes, restart them" as a typed prompt (the quietdeck tab, with homeserver).
