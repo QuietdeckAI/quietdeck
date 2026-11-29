@@ -36,7 +36,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.11.0";
+pub const API_VERSION: &str = "1.12.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -291,6 +291,14 @@ pub const OPERATIONS: &[Doc] = &[
     ),
     ui("report", "post", "/report/answers", "report_answer", "report", "The owner answers a question in the report"),
     ui("report", "post", "/report/answers/take", "report_answers_take", "report", "The triage agent takes the answers"),
+    ui(
+        "report",
+        "post",
+        "/report/answers/retype",
+        "report_answer_retype",
+        "report",
+        "Type one of the owner's answers into its session again, after typing it in failed",
+    ),
     ui("report", "post", "/report/chat", "report_chat", "report", "The owner writes to the triage agent from the report"),
     ui("report", "post", "/report/replies", "report_reply", "report", "The triage agent replies in the report"),
     ui("report", "post", "/chat/reply", "chat_reply", "report", "The triage agent replies in the report's chat"),

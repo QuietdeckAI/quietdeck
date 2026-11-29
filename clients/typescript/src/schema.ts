@@ -1213,6 +1213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/report/answers/retype": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Type one of the owner's answers into its session again, after typing it in failed */
+        post: operations["report_answer_retype"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/report/answers/take": {
         parameters: {
             query?: never;
@@ -3272,6 +3289,18 @@ export interface components {
              *     (`c_12`).
              */
             to: string;
+        };
+        /**
+         * @description Type one of his answers into its session again as his own words, after typing it in failed (once per answer,
+         *     within two hours of it).
+         */
+        ReportRetype: {
+            /** Format: int64 */
+            answer_id: number;
+        };
+        /** @description Where a retyped answer goes: the deck types it in within a minute, or as soon as the session can take it. */
+        ReportRetyped: {
+            session: string;
         };
         /** @description `quietdeck report set`: the whole report, as the agent wants it now. */
         ReportSet: {
@@ -6359,6 +6388,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    report_answer_retype: {
+        parameters: {
+            query?: {
+                doc?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Type one of his answers into its session again as his own words, after typing it in failed (once per answer,
+         *     within two hours of it).
+         */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRetype"];
+            };
+        };
+        responses: {
+            /** @description Where a retyped answer goes: the deck types it in within a minute, or as soon as the session can take it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRetyped"];
                 };
             };
             /** @description An error, with its message. */

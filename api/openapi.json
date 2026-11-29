@@ -4461,6 +4461,31 @@
         ],
         "type": "object"
       },
+      "ReportRetype": {
+        "description": "Type one of his answers into its session again as his own words, after typing it in failed (once per answer,\nwithin two hours of it).",
+        "properties": {
+          "answer_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answer_id"
+        ],
+        "type": "object"
+      },
+      "ReportRetyped": {
+        "description": "Where a retyped answer goes: the deck types it in within a minute, or as soon as the session can take it.",
+        "properties": {
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
       "ReportSet": {
         "additionalProperties": false,
         "description": "`quietdeck report set`: the whole report, as the agent wants it now.",
@@ -6445,7 +6470,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.11.0"
+    "version": "1.12.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -10102,6 +10127,64 @@
           }
         ],
         "summary": "The owner answers a question in the report",
+        "tags": [
+          "report"
+        ],
+        "x-quietdeck-ui": "report"
+      }
+    },
+    "/api/v1/report/answers/retype": {
+      "post": {
+        "operationId": "report_answer_retype",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "doc",
+            "schema": {
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRetype"
+              }
+            }
+          },
+          "description": "Type one of his answers into its session again as his own words, after typing it in failed (once per answer,\nwithin two hours of it).",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRetyped"
+                }
+              }
+            },
+            "description": "Where a retyped answer goes: the deck types it in within a minute, or as soon as the session can take it."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Type one of the owner's answers into its session again, after typing it in failed",
         "tags": [
           "report"
         ],

@@ -103,6 +103,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/hooks/{id}", delete(hooks_delete))
         .api_route("/report/answers", post(report_answer))
         .api_route("/report/answers/take", post(report_answers_take))
+        .api_route("/report/answers/retype", post(report_answer_retype))
         .api_route("/report/chat", post(report_chat))
         .api_route("/report/replies", post(report_reply))
         .api_route("/report/snapshots/{id}", get(report_snapshot))
@@ -461,6 +462,17 @@ async fn report_answer(
     Json(a): Json<quietdeck_types::report::ReportAnswerAdd>,
 ) -> AppResult<Json<quietdeck_types::report::Report>> {
     Ok(Json(crate::reports::answer(&state, a, owner.person.as_deref()).await?))
+}
+
+async fn report_answer_retype(
+    State(state): State<AppState>,
+    Agent(me): Agent,
+    Query(q): Query<DocQuery>,
+    Json(req): Json<quietdeck_types::report::ReportRetype>,
+) -> AppResult<Json<quietdeck_types::report::ReportRetyped>> {
+    let doc = crate::documents::resolve(&state.db, q.doc.as_deref(), Some(&me)).await?;
+    let session = crate::reports::retype(&state, &doc, req.answer_id).await?;
+    Ok(Json(quietdeck_types::report::ReportRetyped { session }))
 }
 
 async fn report_answers_take(

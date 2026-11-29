@@ -239,6 +239,21 @@ pub struct ReportAnswerAdd {
     pub cards: Option<String>,
 }
 
+/// Type one of his answers into its session again as his own words, after typing it in failed (once per answer,
+/// within two hours of it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct ReportRetype {
+    pub answer_id: i64,
+}
+
+/// Where a retyped answer goes: the deck types it in within a minute, or as soon as the session can take it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct ReportRetyped {
+    pub session: String,
+}
+
 /// `quietdeck chat reply`: the agent's answer to the person's chat in the Inbox, shown as a toast.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export)]
