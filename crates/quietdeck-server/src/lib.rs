@@ -181,6 +181,7 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         let _ = reports::OWNER_PERSON.set(owner.to_string());
     }
     tokio::spawn(reports::pending_says_ticker(state.clone()));
+    tokio::spawn(reports::nudge_ticker(state.clone()));
     ready.store(true, Ordering::SeqCst);
 
     let health = {

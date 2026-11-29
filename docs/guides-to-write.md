@@ -327,3 +327,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   never puts a close card for a long-running session in a Default. Found from the deck's hourly backup: one batch of
   three decisions, then "Cleared the FYI list" 8 ms later, which is Approve All's footprint. Now: `ops::approve_report`
   (29 November, the quietdeck tab, found by the overseer).
+- **A message refused during a deploy must be retried, not left waiting.** Nathan's Inbox chat message to triage
+  went at 10:22:53 on 29 Nov, 10 seconds after a new deck pod started and before it had seen triage's session. The
+  deck called triage "offline" and left the message for `quietdeck report answers`, which triage never ran because
+  nothing told it to. The page said "it gets this when it's next online", but triage was online the whole time. Fix:
+  the deck retries every minute to tell the agent its messages are waiting, until it gets through. Rule: anything
+  that queues for later needs something that retries or tells the recipient. Now: `reports::nudge_waiting_answers`,
+  migration 0029 (29 November, the quietdeck tab, reported through triage, logs from homeserver pve).
