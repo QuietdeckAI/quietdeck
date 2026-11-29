@@ -20,5 +20,5 @@ npm run check    # fails on broken internal links
 - **The homepage** is `src/pages/index.astro`, and its Markdown twin for agents is `src/homepage.md`: change both.
 - **Not deployed yet.** `wrangler.jsonc` is ready for Cloudflare Workers (static assets), as Fleetlayer's site does it,
   but there's no deploy job until the domain and its token are set up.
-- **Wording:** Quietdeck is "source-available" or "Fair Source" (FSL-1.1-ALv2), never "open source".
+- **Wording:** Quietdeck is open source under the Apache License 2.0.
 - No analytics, trackers or third-party scripts; fonts are self-hosted.

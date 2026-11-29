@@ -4,9 +4,8 @@
 sessions, the timeline, webhooks and sign-in. Every route is under `/api/v1`. Use it to build your own frontend, a
 client library or a tool that works with a deck.
 
-- **Licence:** this folder (the spec, this README and the lint config) is licensed under the Apache License 2.0
-  (`LICENSE`), not under the Functional Source License that covers the rest of Quietdeck. A frontend or client built
-  from the spec can use any licence.
+- **Licence:** the Apache License 2.0 (`LICENSE`), like the rest of Quietdeck. A frontend or client built from the
+  spec can use any licence.
 - **A live copy:** every deck serves the spec it runs at `/api/v1/openapi.json`.
 - **Generated, not hand-written:** `crates/quietdeck-server/src/openapi.rs` builds the spec from the handlers' own
   request and response types (with [aide](https://github.com/tamasfe/aide) and the types' schemars derives). Its test

@@ -12,8 +12,7 @@ the spec it runs at `/api/v1/openapi.json`, so a client can check what its deck 
 ## Licence
 
 The spec is licensed under the [Apache License 2.0](https://github.com/QuietdeckAI/quietdeck/blob/main/api/LICENSE),
-separately from the Functional Source License that covers the rest of Quietdeck. A frontend or client you build from
-it can use any licence, open or closed.
+like the rest of Quietdeck. A frontend or client you build from it can use any licence, open or closed.
 
 ## Versions and compatibility
 

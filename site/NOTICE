@@ -7,4 +7,4 @@ the site's name in llms.txt), scripts/check-links.mjs (a comment), src/styles/to
 palette and fonts), src/assets/mark.svg and public/favicon.svg (Quietdeck's icon), src/pages/index.astro and
 src/homepage.md (Quietdeck's homepage), wrangler.jsonc and README.md. Each changed file says so at its top.
 
-The rest of Quietdeck is under its own licence, FSL-1.1-ALv2 (../LICENSE.md).
+The rest of Quietdeck is under the same licence, the Apache License, Version 2.0 (../LICENSE).

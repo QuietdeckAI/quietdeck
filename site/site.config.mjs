@@ -7,7 +7,7 @@ export const site = {
   url: "https://quietdeck.ai",
   title: "Quietdeck",
   summary:
-    "Quietdeck turns your inbox into one page you clear in a single pass: an AI agent sorts every email into decisions and things to archive, drafts replies, and proposes which AI session should do the work. Nothing happens until you approve it. Start with Quietdeck solo on your own computer, with your Gmail and Claude Code. Source-available (Fair Source, FSL-1.1-ALv2), self-hosted.",
+    "Quietdeck turns your inbox into one page you clear in a single pass: an AI agent sorts every email into decisions and things to archive, drafts replies, and proposes which AI session should do the work. Nothing happens until you approve it. Start with Quietdeck solo on your own computer, with your Gmail and Claude Code. Open source (Apache 2.0), self-hosted.",
   // Working files that stay in the repo only. An entry ending in "/" leaves out a whole folder.
   unpublished: ["guides-to-write", "drafts/"],
 };

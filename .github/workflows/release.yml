@@ -56,7 +56,7 @@ jobs:
           for b in quietdeck-solo quietdeck; do
             cp "target/${{ matrix.target }}/release/$b" "dist/$name/"
           done
-          cp LICENSE.md README.md "dist/$name/"
+          cp LICENSE NOTICE README.md "dist/$name/"
           cp NOTICE "dist/$name/" 2>/dev/null || true
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - uses: actions/attest-build-provenance@v2

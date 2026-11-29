@@ -1,7 +1,7 @@
 # Quietdeck
 
-Quietdeck is source-available under FSL-1.1-ALv2 (`LICENSE.md`): each release becomes Apache 2.0 two years after
-it's published. Call it "source-available" or "Fair Source", never "open source".
+Quietdeck is open source under the Apache License 2.0 (`LICENSE`, since 30 November 2026; it was FSL-1.1-ALv2
+before). Keep `NOTICE` up to date when you adapt code from another project.
 
 ## Code from other projects
 

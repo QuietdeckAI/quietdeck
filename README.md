@@ -25,5 +25,5 @@ See [AGENTS.md](AGENTS.md): Rust builds run on a build server (`scripts/on-dev`)
 
 ## Licence
 
-Source-available under the [Functional Source License, Version 1.1, ALv2 Future License](LICENSE.md) (Fair Source):
-each release becomes Apache 2.0 two years after it's published.
+Open source under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for the parts adapted from
+Fleetlayer.
