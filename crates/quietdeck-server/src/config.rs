@@ -58,6 +58,17 @@ pub struct Env {
     /// stores their messages as the node's own Matrix reader does, which can then be turned off.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_ROOM_CHANNELS")]
     pub fleetlayer_room_channels: Option<String>,
+    /// A Fleetlayer channel that carries Alertmanager's Watchdog (`alert-heartbeat`): read with the rooms but never
+    /// stored or handed to triage. Each message pushes the alert-path heartbeat (QUIETDECK_ALERT_HEARTBEAT_URL), failing
+    /// when `/healthz/runners` has a problem, so a broken path from Alertmanager to triage alerts.
+    #[arg(long, env = "QUIETDECK_ALERT_HEARTBEAT_CHANNEL")]
+    pub alert_heartbeat_channel: Option<String>,
+    /// Gatus's external endpoint for that heartbeat: `https://<gatus>/api/v1/endpoints/<key>/external`.
+    #[arg(long, env = "QUIETDECK_ALERT_HEARTBEAT_URL")]
+    pub alert_heartbeat_url: Option<String>,
+    /// The endpoint's bearer token.
+    #[arg(long, env = "QUIETDECK_ALERT_HEARTBEAT_TOKEN", hide_env_values = true)]
+    pub alert_heartbeat_token: Option<String>,
     /// Fleetlayer's place (tenant) slug, for the passkey page. `default` when unset.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_TENANT")]
     pub fleetlayer_tenant: Option<String>,

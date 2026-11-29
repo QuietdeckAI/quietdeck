@@ -17,6 +17,8 @@ use crate::state::AppState;
 const MAIL_STALE_MS: i64 = 10 * 60_000;
 /// An approved action may wait this long for its runner.
 const ACTION_STALE_MS: i64 = 15 * 60_000;
+/// The runner's wake-ups may fail to reach its agent this long (an alert not handed over) before it's a problem.
+const WAKE_STALE_MS: i64 = 15 * 60_000;
 
 /// The oldest release of an action still waiting for the runner of `agent` (node, tab), in epoch ms.
 async fn oldest_waiting(db: &Db, node: &str, tab: &str) -> anyhow::Result<Option<i64>> {
@@ -71,6 +73,18 @@ pub async fn report(state: &AppState, now: i64) -> anyhow::Result<(bool, Value)>
         // next check that works (28 Nov 2026: the lease filters failed for 11 minutes and nothing here said so).
         if let Some(e) = health.get(&name).and_then(|(h, _)| h.mail_error.clone()) {
             problems.push(format!("its last check failed: {e}"));
+        }
+        // Its wake-ups to the agent: new mail and alerts that aren't reaching it.
+        if let Some((h, _)) = health.get(&name)
+            && let Some(since) = h.wake_failing_since.map(|t| t.as_millisecond())
+            && now - since > WAKE_STALE_MS
+        {
+            problems.push(format!(
+                "its wake-ups haven't reached {agent_tab}@{agent_node} since {} ({} min): {}",
+                iso(since),
+                (now - since) / 60_000,
+                h.wake_error.as_deref().unwrap_or("no error given")
+            ));
         }
         // Its wake-ups follow the person's presence: a watch that keeps failing leaves it on its fixed quiet hours.
         if let Some(p) = crate::presence::problem(now) {
@@ -155,6 +169,21 @@ mod tests {
         state.runner_health.lock().unwrap().insert("box-runner".into(), (failing, Timestamp::now()));
         let (_, body) = report(&state, now).await.unwrap();
         assert!(body["runners"][0]["problems"].to_string().contains("Lease filters: no leases"), "{body}");
+
+        // Wake-ups that don't reach the agent: fine for a while (it retries), a problem after 15 minutes.
+        let undelivered = |mins: i64| RunnerHealth {
+            mail_ok_at: Timestamp::from_millisecond(now - 60_000).ok(),
+            wake_failing_since: Timestamp::from_millisecond(now - mins * 60_000).ok(),
+            wake_error: Some("the session isn't running".into()),
+            ..Default::default()
+        };
+        state.runner_health.lock().unwrap().insert("box-runner".into(), (undelivered(5), Timestamp::now()));
+        let (_, body) = report(&state, now).await.unwrap();
+        assert!(!body["runners"][0]["problems"].to_string().contains("wake-ups"), "{body}");
+        state.runner_health.lock().unwrap().insert("box-runner".into(), (undelivered(20), Timestamp::now()));
+        let (_, body) = report(&state, now).await.unwrap();
+        let problems = body["runners"][0]["problems"].to_string();
+        assert!(problems.contains("wake-ups haven't reached") && problems.contains("isn't running"), "{body}");
 
         // An approved action the runner hasn't run: fine at first, a problem after 15 minutes.
         let me = quietdeck_types::SessionRef { node: "box".into(), tab: "triage".into(), session_id: None };

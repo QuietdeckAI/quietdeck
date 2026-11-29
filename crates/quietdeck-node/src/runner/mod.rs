@@ -99,6 +99,8 @@ pub struct Runner {
     draft_cache: std::sync::Mutex<HashMap<String, quietdeck_types::mail::MailItem>>,
     /// A wake-up for new chat messages is waiting out [`MESSAGES_SETTLE`].
     settling: std::sync::atomic::AtomicBool,
+    /// Since when the agent's wake-ups haven't been delivered, and the last error; None once one is.
+    wake_failing: std::sync::Mutex<Option<(jiff::Timestamp, String)>>,
 }
 
 /// How long the runner waits after the deck says chat messages arrived before it wakes the agent, so a burst (seven
@@ -288,6 +290,7 @@ impl Runner {
             last_held: Default::default(),
             draft_cache: Default::default(),
             settling: Default::default(),
+            wake_failing: Default::default(),
         }
     }
 
@@ -873,6 +876,7 @@ impl Runner {
         .into_iter()
         .flatten()
         .reduce(|a, b| format!("{a}; {b}"));
+        let wake_failing = self.wake_failing.lock().expect("wake lock").clone();
         let health = quietdeck_types::node::RunnerHealth {
             mail_ok_at: state.ok_at,
             mail_checked_at: state.checked_at,
@@ -880,6 +884,8 @@ impl Runner {
             agent_ok_at: turns.as_ref().and_then(|t| t.ok_at),
             agent_failed_at: turns.as_ref().and_then(|t| t.failed.as_ref().map(|f| f.0)),
             agent_error: turns.and_then(|t| t.failed.map(|f| f.1)),
+            wake_failing_since: wake_failing.as_ref().map(|f| f.0),
+            wake_error: wake_failing.map(|f| f.1),
         };
         drop(state);
         self.deck.health(health).await;
@@ -1313,6 +1319,20 @@ impl Runner {
         self.mail.lock().await.status(&self.cfg)
     }
 
+    /// Wakes the agent, and keeps track of whether its wake-ups get through, for the deck's health check.
+    async fn wake(&self, text: String) -> Result<(), String> {
+        let r = self.agent.tell(DeliveryKind::Wakeup, text).await;
+        let mut failing = self.wake_failing.lock().expect("wake lock");
+        match &r {
+            Ok(()) => *failing = None,
+            Err(e) => {
+                let since = failing.as_ref().map_or_else(jiff::Timestamp::now, |f| f.0);
+                *failing = Some((since, e.clone()));
+            }
+        }
+        r
+    }
+
     async fn wake_if_due(&self, state: &mut MailState) {
         let reading = self.reading.load(std::sync::atomic::Ordering::SeqCst)
             && !self.release.load(std::sync::atomic::Ordering::SeqCst);
@@ -1321,7 +1341,7 @@ impl Runner {
         // hours) sends one wake-up.
         if self.quiet_now() {
             let Some(text) = state.overnight_text() else { return };
-            match self.agent.tell(DeliveryKind::Wakeup, text).await {
+            match self.wake(text).await {
                 Ok(()) => {
                     tracing::info!(items = state.overnight.len(), "woke the triage agent overnight for an alerts room");
                     state.overnight.clear();
@@ -1339,7 +1359,7 @@ impl Runner {
         if reading {
             // Only what the deck let through goes now; the rest waits for the person's idle moment.
             let Some(text) = state.urgent_text(&self.cfg) else { return };
-            match self.agent.tell(DeliveryKind::Wakeup, text).await {
+            match self.wake(text).await {
                 Ok(()) => {
                     tracing::info!(
                         items = state.urgent.len(),
@@ -1366,7 +1386,7 @@ impl Runner {
         }
         let mail = state.mail_counts(&self.cfg).unwrap_or_default();
         let messages = state.message_counts().unwrap_or_default();
-        match self.agent.tell(DeliveryKind::Wakeup, text).await {
+        match self.wake(text).await {
             Ok(()) => {
                 tracing::info!(%mail, %messages, "woke the triage agent");
                 state.woke_at = Some(jiff::Timestamp::now());

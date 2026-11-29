@@ -49,6 +49,13 @@ pub struct RunnerHealth {
     #[ts(type = "string | null")]
     pub agent_failed_at: Option<Timestamp>,
     pub agent_error: Option<String>,
+    /// Since when the runner's wake-ups haven't reached its agent (retried on every check), and the last error. None
+    /// while they get through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "string | null")]
+    pub wake_failing_since: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_error: Option<String>,
 }
 
 /// Node → deck.

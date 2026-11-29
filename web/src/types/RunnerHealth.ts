@@ -20,4 +20,9 @@ mail_error: string | null,
  * A headless agent's last turn that ended well, and its last failure since then. None for an agent in a tab,
  * whose turns the runner doesn't see.
  */
-agent_ok_at: string | null, agent_failed_at: string | null, agent_error: string | null, };
+agent_ok_at: string | null, agent_failed_at: string | null, agent_error: string | null, 
+/**
+ * Since when the runner's wake-ups haven't reached its agent (retried on every check), and the last error. None
+ * while they get through.
+ */
+wake_failing_since?: string | null, wake_error?: string | null, };

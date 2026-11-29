@@ -1321,4 +1321,16 @@ async fn a_burst_of_chat_messages_wakes_the_agent_once() {
     let told = agent.told.lock().unwrap().clone();
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].1.starts_with("New messages: 7 in Infrastructure Alerts"), "{}", told[0].1);
+
+    // A wake-up that doesn't get through is kept for the deck's health check, from the first failure, until one does.
+    *agent.offline.lock().unwrap() = true;
+    runner.messages_arrived(&alert()).await;
+    let first = runner.wake_failing.lock().unwrap().clone().expect("failing");
+    assert_eq!(first.1, "email triage isn't running");
+    runner.messages_arrived(&alert()).await;
+    assert_eq!(runner.wake_failing.lock().unwrap().as_ref().unwrap().0, first.0, "since the first failure");
+    *agent.offline.lock().unwrap() = false;
+    runner.messages_arrived(&alert()).await;
+    assert!(runner.wake_failing.lock().unwrap().is_none());
+    assert!(agent.told.lock().unwrap()[1].1.starts_with("New messages: 3 in"), "the missed ones go with it");
 }

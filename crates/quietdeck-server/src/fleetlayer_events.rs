@@ -47,6 +47,72 @@ pub fn problem(now: i64) -> Option<String> {
         .then(|| format!("Fleetlayer's event log (status and rooms): {} (for {} min)", p.1, (now - p.0) / 60_000))
 }
 
+/// The alert-path heartbeat: Alertmanager's Watchdog reaches the deck on `channel` the way alerts do, and each one
+/// pushes Gatus's external endpoint, failing when `/healthz/runners` has a problem (the runner not connected, its
+/// wake-ups not reaching triage, this feed unreadable). Alertmanager → Matrix → Fleetlayer → deck → runner → triage.
+#[derive(Debug, Clone)]
+pub struct Heartbeat {
+    pub channel: String,
+    url: Option<(String, String)>,
+}
+
+impl Heartbeat {
+    pub fn from_env(channel: Option<&str>, url: Option<&str>, token: Option<&str>) -> Option<Heartbeat> {
+        let channel = channel.map(str::trim).filter(|c| !c.is_empty())?;
+        let url = match (url.map(str::trim).filter(|u| !u.is_empty()), token.map(str::trim).filter(|t| !t.is_empty())) {
+            (Some(u), Some(t)) => Some((u.to_string(), t.to_string())),
+            _ => {
+                tracing::warn!(
+                    "QUIETDECK_ALERT_HEARTBEAT_CHANNEL is set without QUIETDECK_ALERT_HEARTBEAT_URL and _TOKEN: its \
+                     messages are dropped and no heartbeat is pushed"
+                );
+                None
+            }
+        };
+        Some(Heartbeat { channel: channel.to_string(), url })
+    }
+
+    /// Pushes the heartbeat with the runners' health now.
+    async fn push(&self, state: &AppState) {
+        let Some((url, token)) = &self.url else { return };
+        let (ok, error) = match crate::health::report(state, crate::db::now_ms()).await {
+            Ok((ok, body)) => (ok, if ok { String::new() } else { problems(&body) }),
+            Err(e) => (false, e.to_string()),
+        };
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build();
+        let res = match http {
+            Ok(h) => {
+                h.post(url)
+                    .query(&[("success", if ok { "true" } else { "false" }), ("error", error.as_str())])
+                    .bearer_auth(token)
+                    .send()
+                    .await
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "can't build the heartbeat's client");
+                return;
+            }
+        };
+        match res.map(|r| r.error_for_status()) {
+            Ok(Ok(_)) => tracing::info!(ok, %error, "pushed the alert-path heartbeat"),
+            Ok(Err(e)) | Err(e) => tracing::warn!(error = %e, "can't push the alert-path heartbeat"),
+        }
+    }
+}
+
+/// Every problem in a `/healthz/runners` report, on one line.
+fn problems(body: &serde_json::Value) -> String {
+    let mut all: Vec<String> = vec![];
+    let mut add = |v: &serde_json::Value| {
+        all.extend(v.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_string)))
+    };
+    add(&body["problems"]);
+    for r in body["runners"].as_array().into_iter().flatten() {
+        add(&r["problems"]);
+    }
+    all.join("; ")
+}
+
 /// One answer of the feed.
 #[derive(Debug, Deserialize)]
 pub struct Feed {
@@ -175,13 +241,20 @@ async fn set_cursor(state: &AppState, value: i64) -> anyhow::Result<()> {
 pub struct Stored {
     pub read: u32,
     pub new: u32,
+    /// Heartbeat messages in the answer.
+    pub beats: u32,
 }
 
 /// Stores one answer's room messages, grouped by the node that read them.
-async fn store(state: &AppState, events: &[Event]) -> anyhow::Result<Stored> {
+async fn store(state: &AppState, events: &[Event], heartbeat: Option<&Heartbeat>) -> anyhow::Result<Stored> {
     let mut by_node: Vec<(String, Vec<IncomingMessage>)> = Vec::new();
     let mut statuses = false;
+    let mut beats = 0;
     for e in events {
+        if heartbeat.is_some_and(|h| h.channel == e.channel) {
+            beats += 1;
+            continue;
+        }
         if e.channel == STATUS_CHANNEL {
             apply_status(state, e).await?;
             statuses = true;
@@ -194,7 +267,7 @@ async fn store(state: &AppState, events: &[Event]) -> anyhow::Result<Stored> {
             None => by_node.push((node, vec![m])),
         }
     }
-    let mut stored = Stored::default();
+    let mut stored = Stored { beats, ..Stored::default() };
     for (node, ms) in by_node {
         stored.read += ms.len() as u32;
         for chunk in ms.chunks(quietdeck_types::message::MAX_INGEST) {
@@ -208,32 +281,38 @@ async fn store(state: &AppState, events: &[Event]) -> anyhow::Result<Stored> {
 }
 
 /// One read: waits up to [`WAIT_SECS`] for events after the kept cursor. `None` when the control plane has no feed.
-pub async fn read_once(state: &AppState, client: &Client, channels: &str) -> anyhow::Result<Option<Stored>> {
+pub async fn read_once(
+    state: &AppState,
+    client: &Client,
+    channels: &str,
+    heartbeat: Option<&Heartbeat>,
+) -> anyhow::Result<Option<Stored>> {
     let after = cursor(state).await?.unwrap_or_else(|| "latest".into());
     let Some(feed) = client.events_after(&after, channels, WAIT_SECS).await? else { return Ok(None) };
     let Some(next) = feed.next else { return Ok(None) };
-    let stored = store(state, &feed.events).await?;
+    let stored = store(state, &feed.events, heartbeat).await?;
     set_cursor(state, next).await?;
     Ok(Some(stored))
 }
 
 /// The channels to read: the status channel and the rooms.
-fn channels(rooms: Option<&str>) -> String {
+fn channels(rooms: Option<&str>, heartbeat: Option<&str>) -> String {
     let mut all = vec![STATUS_CHANNEL];
+    all.extend(heartbeat);
     all.extend(rooms.unwrap_or_default().split(',').map(str::trim).filter(|c| !c.is_empty() && *c != STATUS_CHANNEL));
     all.join(",")
 }
 
 /// Runs for as long as the deck does, when it has a Fleetlayer address and token.
-pub async fn ticker(state: AppState, rooms: Option<String>) {
+pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<Heartbeat>) {
     let Some(client) = state.fleetlayer.clone() else { return };
-    let channels = channels(rooms.as_deref());
+    let channels = channels(rooms.as_deref(), heartbeat.as_ref().map(|h| h.channel.as_str()));
     tracing::info!(%channels, "reading Fleetlayer's event log");
     let (mut failing, mut absent) = (false, false);
     loop {
         // A read waits up to WAIT_SECS for an event; stopping the deck doesn't wait for it.
         let read = tokio::select! {
-            r = read_once(&state, &client, &channels) => r,
+            r = read_once(&state, &client, &channels, heartbeat.as_ref()) => r,
             _ = crate::state::until_stopping(state.stopping.clone()) => return,
         };
         let pause = match read {
@@ -241,6 +320,11 @@ pub async fn ticker(state: AppState, rooms: Option<String>) {
                 // Logged when they were all already kept too: while the node's reader still runs, it often wins.
                 if s.read > 0 {
                     tracing::info!(read = s.read, new = s.new, "room messages from Fleetlayer");
+                }
+                if s.beats > 0
+                    && let Some(h) = &heartbeat
+                {
+                    h.push(&state).await;
                 }
                 if failing || absent {
                     tracing::info!("reading Fleetlayer's event log again");
@@ -340,13 +424,13 @@ mod tests {
     #[tokio::test]
     async fn status_changes_reach_the_deck_and_an_older_one_doesnt_undo_a_newer() {
         let state = AppState::for_tests().await;
-        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")]).await.unwrap();
+        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None).await.unwrap();
         let t = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_millisecond();
         assert_eq!(status_of(&state).await, ("working".into(), t("2026-11-29T05:00:00Z"), 1));
-        store(&state, &[status_event(2, "session.idle", "2026-11-29T05:02:00Z")]).await.unwrap();
-        store(&state, &[status_event(3, "session.blocked", "2026-11-29T05:01:00Z")]).await.unwrap();
+        store(&state, &[status_event(2, "session.idle", "2026-11-29T05:02:00Z")], None).await.unwrap();
+        store(&state, &[status_event(3, "session.blocked", "2026-11-29T05:01:00Z")], None).await.unwrap();
         assert_eq!(status_of(&state).await.0, "idle", "the older change is ignored");
-        store(&state, &[status_event(4, "session.gone", "2026-11-29T05:03:00Z")]).await.unwrap();
+        store(&state, &[status_event(4, "session.gone", "2026-11-29T05:03:00Z")], None).await.unwrap();
         assert_eq!(status_of(&state).await.2, 0);
     }
 
@@ -360,15 +444,22 @@ mod tests {
         .execute(&state.db)
         .await
         .unwrap();
-        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")]).await.unwrap();
+        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None).await.unwrap();
         let (worked,): (i64,) = sqlx::query_as("SELECT worked FROM overseer_told").fetch_one(&state.db).await.unwrap();
         assert_eq!(worked, 1);
     }
 
     #[test]
     fn the_status_channel_is_always_read() {
-        assert_eq!(channels(None), "session.status");
-        assert_eq!(channels(Some("infrastructure-alerts, family,")), "session.status,infrastructure-alerts,family");
+        assert_eq!(channels(None, None), "session.status");
+        assert_eq!(
+            channels(Some("infrastructure-alerts, family,"), None),
+            "session.status,infrastructure-alerts,family"
+        );
+        assert_eq!(
+            channels(Some("infrastructure-alerts"), Some("alert-heartbeat")),
+            "session.status,alert-heartbeat,infrastructure-alerts"
+        );
     }
 
     #[test]
@@ -382,16 +473,51 @@ mod tests {
     async fn a_message_read_twice_is_kept_once_and_the_cursor_is_kept() {
         let state = AppState::for_tests().await;
         assert_eq!(
-            store(&state, &[room_event(4, "$e1"), room_event(5, "$e2")]).await.unwrap(),
-            Stored { read: 2, new: 2 }
+            store(&state, &[room_event(4, "$e1"), room_event(5, "$e2")], None).await.unwrap(),
+            Stored { read: 2, new: 2, beats: 0 }
         );
         assert_eq!(
-            store(&state, &[room_event(5, "$e2")]).await.unwrap(),
-            Stored { read: 1, new: 0 },
+            store(&state, &[room_event(5, "$e2")], None).await.unwrap(),
+            Stored { read: 1, new: 0, beats: 0 },
             "the same event from the node's reader"
         );
         assert!(cursor(&state).await.unwrap().is_none());
         set_cursor(&state, 5).await.unwrap();
         assert_eq!(cursor(&state).await.unwrap().as_deref(), Some("5"));
+    }
+
+    #[tokio::test]
+    async fn a_watchdog_message_is_never_stored_and_pushes_the_runners_health() {
+        use std::sync::{Arc, Mutex};
+        let state = AppState::for_tests().await;
+        let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let seen2 = seen.clone();
+        let app = axum::Router::new().route(
+            "/external",
+            axum::routing::post(move |q: axum::extract::RawQuery, h: axum::http::HeaderMap| async move {
+                let auth = h.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+                seen2.lock().unwrap().push((q.0.unwrap_or_default(), auth));
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let url = format!("http://{addr}/external");
+        let beat = Heartbeat::from_env(Some("alert-heartbeat"), Some(&url), Some("tok")).unwrap();
+
+        let mut watchdog = room_event(6, "$w1");
+        watchdog.channel = "alert-heartbeat".into();
+        let stored = store(&state, &[watchdog, room_event(7, "$e3")], Some(&beat)).await.unwrap();
+        assert_eq!(stored, Stored { read: 1, new: 1, beats: 1 }, "only the alert is kept");
+
+        // No runner is switched on in this deck, so the heartbeat fails and says why.
+        beat.push(&state).await;
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 1);
+        assert!(seen[0].0.contains("success=false") && seen[0].0.contains("runner"), "{:?}", seen[0]);
+        assert_eq!(seen[0].1, "Bearer tok");
+
+        assert!(Heartbeat::from_env(None, Some(&url), Some("tok")).is_none());
+        assert!(Heartbeat::from_env(Some("alert-heartbeat"), None, None).unwrap().url.is_none());
     }
 }
