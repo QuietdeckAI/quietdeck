@@ -889,13 +889,18 @@ struct Wait<'a> {
     answer_id: Option<i64>,
 }
 
-/// Queues an answer to be typed in once the session can take it; the same answer already waiting isn't queued twice.
+/// Queues an answer to be typed in once the session can take it; the same answer to the same question already
+/// waiting isn't queued twice. The same words to two questions are two answers (29 Nov 2026: "Merge it" on two PRs to
+/// one session, and the second was dropped as a repeat of the first).
 async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()> {
-    let (waiting,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM pending_says WHERE to_session = ? AND line = ?")
-        .bind(&w.ask.session)
-        .bind(w.line)
-        .fetch_one(db)
-        .await?;
+    let note_said = to_session(w.ask, w.value, true);
+    let (waiting,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM pending_says WHERE to_session = ? AND line = ? AND note_said = ?")
+            .bind(&w.ask.session)
+            .bind(w.line)
+            .bind(&note_said)
+            .fetch_one(db)
+            .await?;
     if waiting > 0 {
         return Ok(());
     }
@@ -906,7 +911,7 @@ async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()
     .bind(&w.ask.session)
     .bind(w.person)
     .bind(w.line)
-    .bind(to_session(w.ask, w.value, true))
+    .bind(&note_said)
     .bind(if w.fallback { to_session(w.ask, w.value, false) } else { String::new() })
     .bind(w.writer)
     .bind(now)
@@ -1945,6 +1950,15 @@ mod tests {
             sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM pending_says").fetch_one(&state.db).await.unwrap().0
         };
         assert_eq!(count().await, 1, "the same answer waits once");
+        let other = quietdeck_types::report::SessionAsk {
+            session: "spec@mac".into(),
+            text: "Push the other one?".into(),
+            options: vec!["Push it".into()],
+        };
+        let second = Wait { ask: &other, ..wait };
+        queue_say(&state.db, &second, limited, now).await.unwrap();
+        assert_eq!(count().await, 2, "the same words to another question are another answer");
+        sqlx::query("DELETE FROM pending_says WHERE note_said LIKE '%other one%'").execute(&state.db).await.unwrap();
         // Not tried again within the minute (Fleetlayer's limit on acts counts every try).
         pending_says(&state, now + 30_000).await.unwrap();
         assert_eq!(count().await, 1);
