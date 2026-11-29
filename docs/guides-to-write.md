@@ -334,3 +334,9 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   the deck retries every minute to tell the agent its messages are waiting, until it gets through. Rule: anything
   that queues for later needs something that retries or tells the recipient. Now: `reports::nudge_waiting_answers`,
   migration 0029 (29 November, the quietdeck tab, reported through triage, logs from homeserver pve).
+- **An alerts room that wakes an agent twice per message.** Triage heard each Infrastructure Alerts message twice:
+  once as a Fleetlayer `matrix.message` channel event and once as the runner's "New messages: 1 in …" nudge, and a
+  seven-container flap gave about twenty wake-ups. Fix: the runner waits five seconds after the deck says messages
+  arrived, so a burst is one wake-up (`runner::MESSAGES_SETTLE`); the raw channel delivery to triage is Fleetlayer's
+  to drop, since the runner's nudge is the one that holds while the person reads and batches overnight. Rule: one
+  room, one path to an agent (30 November, the quietdeck tab, reported by triage).

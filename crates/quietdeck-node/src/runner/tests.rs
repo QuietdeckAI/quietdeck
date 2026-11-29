@@ -1287,3 +1287,38 @@ fn tools_get_the_story_number_and_the_agent_label() {
     assert_eq!(super::story_number("SC-9"), Some(9));
     assert_eq!(super::story_number("PROJ-9"), None);
 }
+
+#[tokio::test]
+async fn a_burst_of_chat_messages_wakes_the_agent_once() {
+    let head = Arc::new(StdMutex::new(100u64));
+    let added: Added = Arc::default();
+    let (url, _) = executor(feed(head.clone(), added.clone())).await;
+    let dir = tempfile::tempdir().unwrap();
+    let agent = Arc::new(FakeAgent::default());
+    let deck = Arc::new(FakeDeck::default());
+    let cfg = config(&url, "");
+    let tools = ConfiguredTools::new(Some((cfg.executor.clone().unwrap(), "t".into())));
+    let runner = Arc::new(Runner::new(cfg, deck, Arc::new(tools), agent.clone(), dir.path().to_path_buf()));
+    let alert = || {
+        vec![quietdeck_types::message::ChannelCount {
+            source: "matrix".into(),
+            channel_name: "Infrastructure Alerts".into(),
+            count: 1,
+            let_through: vec![],
+            handled_by: None,
+        }]
+    };
+    let settle = std::time::Duration::from_millis(300);
+    let first = tokio::spawn(runner.clone().messages_arrived_settled(alert(), settle));
+    while !runner.settling.load(std::sync::atomic::Ordering::SeqCst) {
+        tokio::task::yield_now().await;
+    }
+    for _ in 0..6 {
+        runner.clone().messages_arrived_settled(alert(), settle).await;
+    }
+    assert!(agent.told.lock().unwrap().is_empty(), "waits for the burst to settle");
+    first.await.unwrap();
+    let told = agent.told.lock().unwrap().clone();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].1.starts_with("New messages: 7 in Infrastructure Alerts"), "{}", told[0].1);
+}

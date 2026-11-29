@@ -308,9 +308,9 @@ async fn answer(node: &Node, request: DeckRequest) -> Reply {
         },
         DeckRequest::MessagesArrived { channels } => match node.runner.get() {
             Some(r) => {
-                // Answered at once: a wake-up can take a while to reach the agent.
+                // Answered at once: the wake-up waits a few seconds for more messages, and can take a while to reach the agent.
                 let runner = r.runner.clone();
-                tokio::spawn(async move { runner.messages_arrived(&channels).await });
+                tokio::spawn(runner.messages_arrived_settled(channels, crate::runner::MESSAGES_SETTLE));
                 Reply::ok(&())
             }
             None => Reply::Err { error: "this node's runner is off".into() },

@@ -97,7 +97,13 @@ pub struct Runner {
     last_held: std::sync::Mutex<Option<(Option<String>, u64)>>,
     /// Drafts whose headers were read, by message ID (a draft's message ID changes with every save).
     draft_cache: std::sync::Mutex<HashMap<String, quietdeck_types::mail::MailItem>>,
+    /// A wake-up for new chat messages is waiting out [`MESSAGES_SETTLE`].
+    settling: std::sync::atomic::AtomicBool,
 }
+
+/// How long the runner waits after the deck says chat messages arrived before it wakes the agent, so a burst (seven
+/// containers' alerts in one flap) is one wake-up, not one per message.
+pub const MESSAGES_SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// One message's headers and snippet, as the message tool read them.
 #[derive(Debug, Clone, Default)]
@@ -281,6 +287,7 @@ impl Runner {
             asleep: Default::default(),
             last_held: Default::default(),
             draft_cache: Default::default(),
+            settling: Default::default(),
         }
     }
 
@@ -1231,6 +1238,34 @@ impl Runner {
     /// between rounds.
     pub async fn messages_arrived(&self, channels: &[quietdeck_types::message::ChannelCount]) {
         let mut state = self.mail.lock().await;
+        self.note_messages(&mut state, channels);
+        self.wake_if_due(&mut state).await;
+        state.save(&self.mail_state_path);
+    }
+
+    /// As [`Self::messages_arrived`], but the wake-up waits [`MESSAGES_SETTLE`] for more messages to join it: every
+    /// message that arrives meanwhile goes in the same wake-up.
+    pub async fn messages_arrived_settled(
+        self: Arc<Self>,
+        channels: Vec<quietdeck_types::message::ChannelCount>,
+        settle: std::time::Duration,
+    ) {
+        {
+            let mut state = self.mail.lock().await;
+            self.note_messages(&mut state, &channels);
+            state.save(&self.mail_state_path);
+        }
+        if self.settling.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        tokio::time::sleep(settle).await;
+        self.settling.store(false, std::sync::atomic::Ordering::SeqCst);
+        let mut state = self.mail.lock().await;
+        self.wake_if_due(&mut state).await;
+        state.save(&self.mail_state_path);
+    }
+
+    fn note_messages(&self, state: &mut MailState, channels: &[quietdeck_types::message::ChannelCount]) {
         let reading = self.reading.load(std::sync::atomic::Ordering::SeqCst);
         let quiet = self.quiet_now();
         let mut held = channels.to_vec();
@@ -1260,8 +1295,6 @@ impl Runner {
             }
         }
         state.add_messages(&held);
-        self.wake_if_due(&mut state).await;
-        state.save(&self.mail_state_path);
     }
 
     /// Tell the deck what waits for the person's idle moment (nothing, when they aren't reading).
