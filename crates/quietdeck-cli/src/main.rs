@@ -159,7 +159,9 @@ enum Command {
     /// you?</Ask>` asks a question (add `other` for an Other box, and `cards="c_1"` when it's about cards: the answer
     /// joins the thread of the default that names them); answers come to you as messages. With no `options`,
     /// `<Ask id="budget">How much can I spend?</Ask>` is a question panel: he answers in words in its own thread,
-    /// you reply there (`report reply budget "…"`), and Approve All passes it by.
+    /// you reply there (`report reply budget "…"`), and Approve All passes it by. Focus shows each item on a page of
+    /// its own: start every item that has a Default or an Ask with a short bold lead naming the thing, and put options
+    /// on lines of their own, never inline as (a) and (b).
     Report {
         /// The document (its slug, from `quietdeck documents`). Left out: the document you write, else the Inbox.
         #[arg(long, global = true)]
