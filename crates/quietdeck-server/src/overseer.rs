@@ -236,7 +236,7 @@ async fn record_error(db: &Db, error: &str) -> anyhow::Result<()> {
 /// Whether a session's new turn is the person's answer. Fleetlayer says what began it when it can: the person typing
 /// or answering, or the deck's own message (the Work tab), but not a peer, a webhook or a scheduler. The deck's message
 /// that comes while the session owes the status board a check-in is that check-in, however late it arrived. Without
-/// Fleetlayer's word, a turn that may be answering a check-in ([`crate::board::ANSWERING_CHECKIN`]) isn't anyone's
+/// Fleetlayer's word, a turn that may be answering a check-in ([`crate::board::ANSWERING_CHECKIN_LATE`]) isn't anyone's
 /// answer, and any other is.
 fn person_started(turn: Option<&crate::fleet_sessions::Turn>, answering_checkin: bool) -> bool {
     match turn {
@@ -290,7 +290,7 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
                AND NOT EXISTS (SELECT 1 FROM overseer_told t WHERE t.node = s.node AND t.session_id = s.session_id \
                     AND t.status_changed_at = s.status_changed_at) \
              ORDER BY s.status_changed_at",
-            crate::board::ANSWERING_CHECKIN
+            crate::board::ANSWERING_CHECKIN_LATE
         )))
         .bind(now)
         .bind(RESUMED_MS)

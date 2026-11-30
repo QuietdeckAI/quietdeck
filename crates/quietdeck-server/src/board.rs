@@ -21,18 +21,23 @@ const MINUTE: i64 = 60_000;
 /// A turn that starts this soon after a check-in is the answer to it, not new work.
 const REPLY_WITHIN_MS: i64 = 2 * MINUTE;
 
-/// SQL: the session `s` (a `sessions` row) is answering a check-in: its current status started within two minutes
-/// after one, or within [`LATE_CHECKIN_MS`] of one it hadn't answered on the board yet. A check-in can reach its
-/// session late (queued while it works, or through a slow node), and its turn then starts long after the deck sent it.
-/// The overseer's watch leaves such a turn alone too, so a round of check-ins isn't a round of "started working again"
-/// wakes.
+/// SQL: the session `s` (a `sessions` row) is answering a check-in, its current status having started within two
+/// minutes after one. The overseer's watch doesn't count such a turn as new work (`overseer_told.worked`), so a round of
+/// check-ins doesn't make every session's next idle news.
 pub const ANSWERING_CHECKIN: &str = "EXISTS (SELECT 1 FROM board_watch w WHERE w.node = s.node \
+     AND w.session_id = s.session_id AND w.checkin_at IS NOT NULL AND s.status_changed_at >= w.checkin_at \
+     AND s.status_changed_at - w.checkin_at <= 120000)";
+/// SQL: the session `s` may be answering a check-in that reached it late (queued while it worked, or through a slow
+/// node): its current status started within [`LATE_CHECKIN_MS`] after one it hadn't answered on the board yet, or
+/// within the two minutes of [`ANSWERING_CHECKIN`]. Only for "started working again" when Fleetlayer has no word on
+/// what began the turn; never for the worked marking, where it would hide the person's real work after a check-in.
+pub const ANSWERING_CHECKIN_LATE: &str = "EXISTS (SELECT 1 FROM board_watch w WHERE w.node = s.node \
      AND w.session_id = s.session_id AND w.checkin_at IS NOT NULL AND s.status_changed_at >= w.checkin_at \
      AND (s.status_changed_at - w.checkin_at <= 120000 OR (s.status_changed_at - w.checkin_at <= 1800000 \
           AND NOT EXISTS (SELECT 1 FROM board_rows r WHERE r.node = w.node AND r.session_id = w.session_id \
                AND r.updated_at >= w.checkin_at AND r.updated_at <= s.status_changed_at))))";
-/// How long after a check-in a turn still answers it, while the session hasn't updated its row since. Keep in step with
-/// the 1800000 in [`ANSWERING_CHECKIN`].
+/// How long after a check-in a turn may still answer it, while the session hasn't updated its row since. Keep in step
+/// with the 1800000 in [`ANSWERING_CHECKIN_LATE`].
 pub const LATE_CHECKIN_MS: i64 = 30 * MINUTE;
 /// A row at 100% stays on the board this long after.
 const SHIPPED_FOR_MS: i64 = 2 * 60 * MINUTE;

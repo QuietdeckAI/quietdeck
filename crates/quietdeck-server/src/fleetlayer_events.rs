@@ -533,6 +533,46 @@ mod tests {
         assert_eq!(worked, 1);
     }
 
+    #[tokio::test]
+    async fn work_ten_minutes_after_a_check_in_is_still_new_work() {
+        let state = AppState::for_tests().await;
+        let t = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_millisecond();
+        sqlx::query(
+            "INSERT INTO overseer_told (node, session_id, status, status_changed_at, told_at, worked) \
+             VALUES ('laptop', 's-api', 'idle', 1, 1, 0)",
+        )
+        .execute(&state.db)
+        .await
+        .unwrap();
+        // A check-in at 04:50, its row never updated, then the person's turn at 05:00: the late window that
+        // "started working again" uses mustn't hide this from the worked marking.
+        sqlx::query("INSERT INTO board_watch (node, session_id, checkin_at) VALUES ('laptop', 's-api', ?)")
+            .bind(t("2026-11-29T04:50:00Z"))
+            .execute(&state.db)
+            .await
+            .unwrap();
+        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
+        let (worked,): (i64,) = sqlx::query_as("SELECT worked FROM overseer_told").fetch_one(&state.db).await.unwrap();
+        assert_eq!(worked, 1);
+        // Within two minutes of the check-in, it's the reply, not new work.
+        sqlx::query("UPDATE overseer_told SET worked = 0").execute(&state.db).await.unwrap();
+        sqlx::query("UPDATE board_watch SET checkin_at = ?")
+            .bind(t("2026-11-29T05:09:00Z"))
+            .execute(&state.db)
+            .await
+            .unwrap();
+        store(&state, &[status_event(2, "session.idle", "2026-11-29T05:08:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
+        store(&state, &[status_event(3, "session.working", "2026-11-29T05:10:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
+        let (worked,): (i64,) = sqlx::query_as("SELECT worked FROM overseer_told").fetch_one(&state.db).await.unwrap();
+        assert_eq!(worked, 0);
+    }
+
     #[test]
     fn the_status_channel_is_always_read() {
         assert_eq!(channels(None, None, &Handled::default()), "session.status");
