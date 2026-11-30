@@ -7,7 +7,6 @@ pub mod deliver;
 pub mod fleetlayer;
 pub mod link;
 pub mod local;
-pub mod matrix;
 pub mod orchestrator;
 pub mod prompts;
 pub mod runner;
@@ -186,11 +185,6 @@ pub async fn run(config: NodeConfig, opts: RunOptions) -> anyhow::Result<()> {
         }
         let _ = node.runner.set(runner::spawn(r));
         tracing::info!(agent = %cfg.agent.tab, "runner on");
-    }
-
-    if let Some(cfg) = node.config.matrix.clone() {
-        tracing::info!(user = %cfg.user, rooms = cfg.rooms.len(), "Matrix reader on");
-        matrix::spawn(node.clone(), cfg);
     }
 
     // Summaries go to the deck as they come.

@@ -214,8 +214,7 @@ fn label(id: &str, a: &Account) -> String {
     })
 }
 
-/// The node's settings: the runner on, gog for mail, the agent headless, and nothing else (no summaries, no usage,
-/// no Matrix).
+/// The node's settings: the runner on, gog for mail, the agent headless, and nothing else (no summaries, no usage).
 pub fn node_config(c: &SoloConfig, token_file: &Path) -> anyhow::Result<quietdeck_node::config::NodeConfig> {
     let accounts: serde_json::Map<String, Value> =
         c.accounts.iter().map(|(id, a)| (id.clone(), json!({"address": a.address, "label": label(id, a)}))).collect();

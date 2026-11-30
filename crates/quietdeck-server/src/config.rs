@@ -55,7 +55,7 @@ pub struct Env {
     pub fleetlayer_signin_owner: Option<String>,
     /// Matrix rooms read through Fleetlayer's Matrix plugin: their channels, comma-separated
     /// (`infrastructure-alerts,family`). The deck reads them from the control plane's event log with the read token and
-    /// stores their messages as the node's own Matrix reader does, which can then be turned off.
+    /// stores their messages (Quietdeck's own Matrix reader is gone, sc-8211).
     #[arg(long, env = "QUIETDECK_FLEETLAYER_ROOM_CHANNELS")]
     pub fleetlayer_room_channels: Option<String>,
     /// A Fleetlayer channel that carries Alertmanager's Watchdog (`alert-heartbeat`): read with the rooms but never

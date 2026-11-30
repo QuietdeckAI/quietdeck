@@ -1,13 +1,13 @@
 //! What the deck reads from Fleetlayer's event log: session status changes (`session.status`), and Matrix rooms read
-//! through Fleetlayer's Matrix plugin in place of the node's own Matrix reader.
+//! through Fleetlayer's Matrix plugin (the node's own Matrix reader is gone, sc-8211).
 //!
 //! Each status change is applied to the deck's sessions (`sessions::apply_status`), so the overseer watch and the
 //! Sessions screen see Fleetlayer's statuses as they change, for machines without a Quietdeck node too, and a session
 //! seen working counts as new work for the overseer even when it went idle again between two of the watch's ticks.
 //!
 //! The deck reads the control plane's event log (`GET /v1/events?after=<id>&channel=…&wait=30`, with the read token)
-//! for the channels in `QUIETDECK_FLEETLAYER_ROOM_CHANNELS`, and stores each room message as the node's reader did
-//! (`messages::ingest`): same room ID and event ID, so a message read both ways is kept once. Triage's wake-ups, the
+//! for the channels in `QUIETDECK_FLEETLAYER_ROOM_CHANNELS`, and stores each room message (`messages::ingest`) by room ID
+//! and event ID, the IDs the node's old reader used, so messages it stored before aren't kept twice. Triage's wake-ups, the
 //! hold while the person reads and `quietdeck messages` don't change. The feed's position is kept in `settings`, so
 //! nothing is lost while the deck restarts; the first read starts from now. A control plane without the feed (older
 //! than its release) answers without `next`, and the deck asks again every minute without complaining.

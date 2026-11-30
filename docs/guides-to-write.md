@@ -358,3 +358,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   and names `QUIETDECK_NODE_SOCKET` (7fa8c85, test `a_second_node_leaves_a_live_socket_alone`). To try solo next to a
   node, give it its own socket, with a short path: a Unix socket path over about 100 bytes fails with "path must be
   shorter than SUN_LEN" (1 December, the quietdeck tab).
+- **Retiring a config section without breaking older node.yaml files.** Quietdeck's own Matrix reader is gone
+  (sc-8211): rooms reach the deck only through Fleetlayer's Matrix plugin (QUIETDECK_FLEETLAYER_ROOM_CHANNELS) and the
+  Watchdog through QUIETDECK_ALERT_HEARTBEAT_CHANNEL. `NodeConfig` refuses unknown keys, so deleting the `matrix:`
+  field would have stopped every node whose node.yaml still had the section. It stays as `Option<IgnoredAny>` and the
+  node logs a warning naming the replacement (test `an_old_matrix_section_still_loads_and_is_ignored`). The reader went
+  only after a real alert logged `room messages from Fleetlayer read=1` on the Fleetlayer path. Docs:
+  `docs/guides/matrix-source.md` now describes the Fleetlayer path (1 December, the quietdeck features tab).

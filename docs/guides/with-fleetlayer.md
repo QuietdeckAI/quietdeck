@@ -272,18 +272,17 @@ has (from a Quietdeck node reporting the same session) is ignored.
 ## Read Matrix rooms through Fleetlayer
 
 Fleetlayer's [Matrix plugin](https://fleetlayer.ai/docs/plugins/matrix/) reads rooms as its bot and puts each message on
-the room's channel. The deck can read those channels from the control plane's event log instead of a node's `matrix:`
-section: list them in `QUIETDECK_FLEETLAYER_ROOM_CHANNELS` (comma-separated), next to the read token.
+the room's channel. The deck reads those channels from the control plane's event log: list them in `QUIETDECK_FLEETLAYER_ROOM_CHANNELS` (comma-separated), next to the read token.
 
 ```sh
 QUIETDECK_FLEETLAYER_ROOM_CHANNELS=infrastructure-alerts
 ```
 
 The deck asks for new events with a long poll (`GET /v1/events?after=<id>&channel=…&wait=30`) and stores each room
-message as the node's reader did, by room ID and event ID: triage's wake-ups, the hold while you read the Inbox and
-`quietdeck messages` work the same. A message read both ways while you switch is kept once, so turn the node's `matrix:`
-section off after the deck logs "room messages from Fleetlayer". The feed's position survives restarts; the first read
-starts from now. A control plane without the event feed is asked again every minute.
+message once, by room ID and event ID, for triage's wake-ups, the hold while you read the Inbox and
+`quietdeck messages`. The deck logs "room messages from Fleetlayer" as they arrive. The feed's position survives
+restarts; the first read starts from now. Quietdeck's own Matrix reader (a node's `matrix:` section) is gone; a node
+still starts with the section and ignores it. A control plane without the event feed is asked again every minute.
 
 ## Sign in through Fleetlayer
 

@@ -125,14 +125,15 @@ undo themselves.
 Alerts that reach you through Matrix have a weak spot: a quiet room might mean all is well, or that something on the
 way died. Quietdeck's answer is a dead man's switch, and it's deliberately not an agent.
 
-Alertmanager's Watchdog alert, which always fires, posts to a Matrix room of its own every 30 minutes. The node's
-Matrix reader turns each message there into a GET to a ping URL, such as a Healthchecks.io check, at most once a
-minute. Nothing about it reaches the deck or an agent. If Prometheus, Alertmanager, the bridge, the homeserver or the
-reader stops, the pings stop, and the checking service emails you.
+Alertmanager's Watchdog alert, which always fires, posts to a Matrix room of its own every 30 minutes, and
+Fleetlayer's Matrix plugin puts it on a channel. The deck turns each message there into a heartbeat pushed to a
+monitor (a Gatus external endpoint), failing when its runners' health check has a problem. Nothing about it is kept
+or reaches an agent. If Prometheus, Alertmanager, the bridge, the homeserver, Fleetlayer, the deck or the runner
+stops, the heartbeats stop or fail, and the monitor alerts you.
 
 No card, no agent and no tokens are involved, because this check has to work when the rest is broken. An agent in the
-loop would cost tokens every half hour and be one more thing that can fail silently. It's set up once, under
-`matrix.heartbeats` in the node's `node.yaml`; [Bring Matrix messages to the triage agent](matrix-source.md#a-dead-mans-switch-for-the-alert-path)
+loop would cost tokens every half hour and be one more thing that can fail silently. It's set up once, with
+`QUIETDECK_ALERT_HEARTBEAT_CHANNEL` in the deck's environment; [Bring Matrix messages to the triage agent](matrix-source.md#a-dead-mans-switch-for-the-alert-path)
 shows how. For monitoring in general (heartbeats for scheduled jobs, health checks that catch a service that's up but
 not working), see Fleetlayer's [monitoring guide](https://fleetlayer.ai/docs/guides/monitoring/).
 
@@ -169,6 +170,4 @@ planned, not built.
 - The commands agents use:
   [crates/quietdeck-cli/src/main.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-cli/src/main.rs)
 - The dead man's switch:
-  [crates/quietdeck-node/src/matrix.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-node/src/matrix.rs)
-  and `matrix.heartbeats` in
-  [deploy/node.example.yaml](https://github.com/QuietdeckAI/quietdeck/blob/main/deploy/node.example.yaml)
+  [crates/quietdeck-server/src/fleetlayer_events.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-server/src/fleetlayer_events.rs)

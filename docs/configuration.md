@@ -190,19 +190,9 @@ filter once, and the runner makes the Gmail filters match the held leases. In ea
 
 ### matrix
 
-The Matrix reader, only on the machine that holds the Matrix user's password ([Bring Matrix messages to the triage
-agent](guides/matrix-source.md)). The node checks this section whenever it's present.
-
-| Key | Type | Default | What it does |
-|---|---|---|---|
-| `matrix.homeserver` | URL | required | The homeserver, `https://matrix.example.com`. |
-| `matrix.user` | string | required | The node's own Matrix user, a full ID such as `'@quietdeck:example.com'`. Quote it. |
-| `matrix.password_file` | path | required | A file only you can read, holding the password and nothing else. |
-| `matrix.rooms` | list of strings | required | The rooms to read, by ID (`'!abc123:example.com'`), not alias. The user must already be a member. |
-| `matrix.store` | path | `~/.local/state/quietdeck/matrix` | The device, its token and its crypto store. Keep it on one node. |
-| `matrix.device_name` | string | `Quietdeck (<node name>)` | The device name other members see. |
-| `matrix.heartbeats[].room` | string | | A dead man's switch room, by ID. A message there is passed on as a ping and goes nowhere else. It can't also be in `rooms`. |
-| `matrix.heartbeats[].ping_url_file` | path | | A file only you can read, holding the ping URL (a Healthchecks.io check, say). At most one ping a minute per room. |
+Retired. Quietdeck's own Matrix reader is gone: the deck reads rooms through Fleetlayer's Matrix plugin
+(`QUIETDECK_FLEETLAYER_ROOM_CHANNELS`, [Bring Matrix messages to the triage agent](guides/matrix-source.md)). A node
+still starts with a `matrix:` section, logs a warning and ignores it.
 
 ## deck.yaml
 
@@ -251,7 +241,7 @@ has the ports, volume and ingress around them.
 | `QUIETDECK_FLEETLAYER_SEND_TOKEN` | no | | A send-scoped Fleetlayer token. With the URL, the deck's own words to sessions (the chat, report answers, handoffs) go through Fleetlayer as `service:quietdeck`. A secret. |
 | `QUIETDECK_FLEETLAYER_APPROVE_TOKEN` | no | | An approve-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-approve --scope approve --owner <you>`). With the URL, Fleetlayer's access requests and open admin windows show on the Work tab, decided there as you. It can't do anything else, but whoever reads it can approve any request except a window, so keep it with the deck only, never where an agent can read it. A secret. |
 | `QUIETDECK_FLEETLAYER_SIGNIN_URL` | no | | Fleetlayer's sign-in service. Opening an admin window from the deck sends you to its `/stepup` page to confirm with your passkey, and back; list the deck's address in its `stepup_return_origins`. Without it, windows can't be opened from the deck. |
-| `QUIETDECK_FLEETLAYER_ROOM_CHANNELS` | no | | Matrix rooms read through Fleetlayer's Matrix plugin: their channel names, comma-separated (`infrastructure-alerts,family`). The deck reads their messages from the control plane's event log with `QUIETDECK_FLEETLAYER_TOKEN` and stores them as the node's `matrix:` reader does ([Read Matrix rooms through Fleetlayer](guides/with-fleetlayer.md#read-matrix-rooms-through-fleetlayer)). |
+| `QUIETDECK_FLEETLAYER_ROOM_CHANNELS` | no | | Matrix rooms read through Fleetlayer's Matrix plugin: their channel names, comma-separated (`infrastructure-alerts,family`). The deck reads their messages from the control plane's event log with `QUIETDECK_FLEETLAYER_TOKEN` and stores them ([Read Matrix rooms through Fleetlayer](guides/with-fleetlayer.md#read-matrix-rooms-through-fleetlayer)). |
 | `QUIETDECK_ALERT_HEARTBEAT_CHANNEL` | no | | A Fleetlayer channel carrying Alertmanager's Watchdog (`alert-heartbeat`). Read with the rooms, never stored or handed to an agent; each message pushes the alert-path heartbeat with `/healthz/runners`' verdict. |
 | `QUIETDECK_ALERT_HEARTBEAT_URL` | no | | Gatus's external endpoint for that heartbeat (`https://<gatus>/api/v1/endpoints/<key>/external`). |
 | `QUIETDECK_ALERT_HEARTBEAT_TOKEN` | no | | The endpoint's bearer token. |
@@ -280,7 +270,7 @@ All optional. The defaults suit almost every machine.
 | Variable | Default | What it does |
 |---|---|---|
 | `QUIETDECK_CONFIG_DIR` | `~/.config/quietdeck` | Where `node.yaml` and the node token are. |
-| `QUIETDECK_STATE_DIR` | `~/.local/state/quietdeck` | The node's state: offsets, the runner's history IDs, summaries state, the Matrix store. |
+| `QUIETDECK_STATE_DIR` | `~/.local/state/quietdeck` | The node's state: offsets, the runner's history IDs, summaries state. |
 | `QUIETDECK_NODE_SOCKET` | `$XDG_RUNTIME_DIR/quietdeck/node.sock` on Linux, `~/Library/Application Support/quietdeck/node.sock` on macOS | The local socket the CLI and the menu bar app use. |
 | `QUIETDECK_FLEETLAYER_SOCKET` | `fleetlayer-plugin.sock` beside the node socket | The socket of the node's Fleetlayer plugin, for messages sent through Fleetlayer. |
 | `QUIETDECK_SESSION_ADDRESS` | herdr's `HERDR_PANE_ID` | Says which session a CLI call comes from, for an orchestrator other than herdr ([Orchestrators](orchestrators.md)). |

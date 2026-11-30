@@ -24,9 +24,10 @@ pub struct NodeConfig {
     /// The runner, on the triage agent's machine only.
     #[serde(default)]
     pub runner: Option<crate::runner::RunnerConfig>,
-    /// The Matrix reader, on the machine that holds the Matrix user's password.
+    /// The old Matrix reader's section, retired (sc-8211): rooms reach the deck through Fleetlayer's Matrix plugin.
+    /// Still accepted so a node.yaml that has one starts, with a warning; nothing reads it.
     #[serde(default)]
-    pub matrix: Option<crate::matrix::MatrixConfig>,
+    pub matrix: Option<serde::de::IgnoredAny>,
 }
 
 /// Sessions the deck starts or resumes on this machine (flow 3.15).
@@ -139,8 +140,12 @@ impl NodeConfig {
         {
             r.check().map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         }
-        if let Some(m) = &c.matrix {
-            m.check().map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        if c.matrix.is_some() {
+            tracing::warn!(
+                "{}: the matrix: section is ignored: Quietdeck's own Matrix reader is gone, and the deck reads rooms \
+                 through Fleetlayer's Matrix plugin (QUIETDECK_FLEETLAYER_ROOM_CHANNELS). Remove the section.",
+                path.display()
+            );
         }
         Ok(c)
     }
@@ -211,6 +216,16 @@ mod tests {
         let yaml = "node: { name: m, deck: \"https://d.example\" }\nusage: { enabled: true, poll_minutes: 5, claude: false, codex: true, serve_coordinator_api: true }\n";
         let c: NodeConfig = yaml_serde::from_str(yaml).unwrap();
         assert!(c.usage.enabled && c.usage.codex);
+    }
+
+    #[test]
+    fn an_old_matrix_section_still_loads_and_is_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("node.yaml");
+        let yaml = "node: { name: m, deck: \"https://d.example\" }\nmatrix:\n  homeserver: https://matrix.example.com\n  user: '@quietdeck:example.com'\n  password_file: /nowhere\n  rooms: ['!a:example.com']\n  heartbeats: [{ room: '!b:example.com', ping_url_file: /nowhere }]\n";
+        std::fs::write(&p, yaml).unwrap();
+        let c = NodeConfig::load(&p).unwrap();
+        assert!(c.matrix.is_some());
     }
 
     #[test]
