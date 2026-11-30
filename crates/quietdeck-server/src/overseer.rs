@@ -233,6 +233,18 @@ async fn record_error(db: &Db, error: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Whether a session's new turn is the person's answer. Fleetlayer says what began it when it can: the person typing
+/// or answering, or the deck's own message (the Work tab), but not a peer, a webhook or a scheduler. The deck's message
+/// that comes while the session owes the status board a check-in is that check-in, however late it arrived. Without
+/// Fleetlayer's word, a turn that may be answering a check-in ([`crate::board::ANSWERING_CHECKIN`]) isn't anyone's
+/// answer, and any other is.
+fn person_started(turn: Option<&crate::fleet_sessions::Turn>, answering_checkin: bool) -> bool {
+    match turn {
+        Some(t) => t.by_person() && !(t.from_deck() && answering_checkin),
+        None => !answering_checkin,
+    }
+}
+
 /// The sessions the writer `tab@node` should hear about now. While the person is `away`, an idle session counts only
 /// when it has an entry on Work, at most once an hour, and starting work again doesn't count.
 pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away: bool) -> anyhow::Result<Vec<Change>> {
@@ -271,11 +283,10 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
     // While the person is away or asleep, a session starting work again isn't their answer (presence turns
     // semi_present when they look at their phone).
     if !on_work.is_empty() && !away {
-        // A turn answering the status board's check-in isn't someone's answer either.
-        let resumed: Vec<(String, String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at FROM sessions s \
+        let resumed: Vec<(String, String, String, String, i64, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at, {} FROM sessions s \
              WHERE s.running = 1 AND s.tab IS NOT NULL AND s.closed_at IS NULL AND s.status = 'working' \
-               AND s.status_changed_at > ?1 - ?2 AND NOT {} \
+               AND s.status_changed_at > ?1 - ?2 \
                AND NOT EXISTS (SELECT 1 FROM overseer_told t WHERE t.node = s.node AND t.session_id = s.session_id \
                     AND t.status_changed_at = s.status_changed_at) \
              ORDER BY s.status_changed_at",
@@ -285,12 +296,16 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
         .bind(RESUMED_MS)
         .fetch_all(&state.db)
         .await?;
-        // Only a turn the person started: Fleetlayer says what began each turn, and a peer's message, a webhook or
-        // a scheduler entry isn't anyone's answer.
         let live = crate::board::live(state).await;
-        rows.extend(resumed.into_iter().filter(|(n, id, t, _, at)| {
-            on_work.contains(&format!("{t}@{n}")) && live.as_ref().is_none_or(|l| l.started_by_person(n, id, *at))
-        }));
+        rows.extend(
+            resumed
+                .into_iter()
+                .filter(|(n, id, t, _, at, answering)| {
+                    on_work.contains(&format!("{t}@{n}"))
+                        && person_started(live.as_ref().and_then(|l| l.turn_near(n, id, *at)), *answering)
+                })
+                .map(|(n, id, t, status, at, _)| (n, id, t, status, at)),
+        );
     }
     // The agents runners work for (the triage agent) aren't the overseer's to watch.
     let runner_agents = runner_agents(&state.db).await?;
@@ -438,6 +453,24 @@ mod tests {
         .execute(&state.db)
         .await
         .unwrap();
+    }
+
+    #[test]
+    fn fleetlayers_turn_decides_and_the_deck_message_owed_a_check_in_is_the_check_in() {
+        let turn = |cause: &str, from: Option<&str>| crate::fleet_sessions::Turn {
+            cause: cause.into(),
+            at: jiff::Timestamp::now(),
+            from: from.map(str::to_string),
+        };
+        let typed = turn("person", None);
+        let deck = turn("message", Some("Quietdeck"));
+        let peer = turn("message", Some("billing@laptop"));
+        assert!(person_started(Some(&typed), true), "typed in the tab, even right after a check-in");
+        assert!(person_started(Some(&deck), false), "the Work tab's message");
+        assert!(!person_started(Some(&deck), true), "the deck's message while a check-in is owed: the check-in");
+        assert!(!person_started(Some(&peer), false), "a peer's message");
+        assert!(person_started(None, false), "no word from Fleetlayer");
+        assert!(!person_started(None, true), "no word, and a check-in owed");
     }
 
     #[tokio::test]
@@ -590,6 +623,22 @@ mod tests {
             .await
             .unwrap();
         assert!(changes_for(&state, "laptop", "overseer", now, false).await.unwrap().is_empty(), "a check-in reply");
+        // A check-in that reached the session late (sent 15 minutes before its turn started) still is, while the
+        // session hasn't answered it on the board.
+        sqlx::query("UPDATE board_watch SET checkin_at = ?").bind(now - 16 * 60_000).execute(&state.db).await.unwrap();
+        assert!(changes_for(&state, "laptop", "overseer", now, false).await.unwrap().is_empty(), "a late check-in");
+        // Once it has answered (its row updated after the check-in, before this turn), the new turn is someone's.
+        sqlx::query("INSERT INTO board_rows (node, session_id, title, updated_at) VALUES (?, 's1', 'Security', ?)")
+            .bind(&s1_node.0)
+            .bind(now - 10 * 60_000)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(changes_for(&state, "laptop", "overseer", now, false).await.unwrap().len(), 1, "answered already");
+        sqlx::query("DELETE FROM board_rows").execute(&state.db).await.unwrap();
+        // Past half an hour, an unanswered check-in no longer explains a turn.
+        sqlx::query("UPDATE board_watch SET checkin_at = ?").bind(now - 32 * 60_000).execute(&state.db).await.unwrap();
+        assert_eq!(changes_for(&state, "laptop", "overseer", now, false).await.unwrap().len(), 1, "too long ago");
         sqlx::query("DELETE FROM board_watch").execute(&state.db).await.unwrap();
         assert!(message(&first, now).contains("`security@laptop` started working again"), "{}", message(&first, now));
         sqlx::query("INSERT INTO overseer_told (node, session_id, status, status_changed_at, told_at) VALUES ('laptop', 's1', 'working', ?, ?)")

@@ -21,12 +21,19 @@ const MINUTE: i64 = 60_000;
 /// A turn that starts this soon after a check-in is the answer to it, not new work.
 const REPLY_WITHIN_MS: i64 = 2 * MINUTE;
 
-/// SQL: the session `s` (a `sessions` row) is answering a check-in, its current status having started within two
-/// minutes after one. The overseer's watch leaves such a turn alone too, so a round of check-ins isn't a round of
-/// "started working again" wakes.
+/// SQL: the session `s` (a `sessions` row) is answering a check-in: its current status started within two minutes
+/// after one, or within [`LATE_CHECKIN_MS`] of one it hadn't answered on the board yet. A check-in can reach its
+/// session late (queued while it works, or through a slow node), and its turn then starts long after the deck sent it.
+/// The overseer's watch leaves such a turn alone too, so a round of check-ins isn't a round of "started working again"
+/// wakes.
 pub const ANSWERING_CHECKIN: &str = "EXISTS (SELECT 1 FROM board_watch w WHERE w.node = s.node \
      AND w.session_id = s.session_id AND w.checkin_at IS NOT NULL AND s.status_changed_at >= w.checkin_at \
-     AND s.status_changed_at - w.checkin_at <= 120000)";
+     AND (s.status_changed_at - w.checkin_at <= 120000 OR (s.status_changed_at - w.checkin_at <= 1800000 \
+          AND NOT EXISTS (SELECT 1 FROM board_rows r WHERE r.node = w.node AND r.session_id = w.session_id \
+               AND r.updated_at >= w.checkin_at AND r.updated_at <= s.status_changed_at))))";
+/// How long after a check-in a turn still answers it, while the session hasn't updated its row since. Keep in step with
+/// the 1800000 in [`ANSWERING_CHECKIN`].
+pub const LATE_CHECKIN_MS: i64 = 30 * MINUTE;
 /// A row at 100% stays on the board this long after.
 const SHIPPED_FOR_MS: i64 = 2 * 60 * MINUTE;
 const TICK: Duration = Duration::from_secs(60);

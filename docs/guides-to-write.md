@@ -386,3 +386,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   `crates/quietdeck-node/src/transcript.rs`. node.yaml's `summaries:` key stays accepted, warning only when it turns
   summaries on, since every live node had `enabled: false` and a warning on each would be noise (1 December, the
   quietdeck features tab).
+- **A message's send time isn't when its session reads it.** The overseer watch took a status-board check-in for the
+  person's answer: the check-in reached the session late (queued while it worked, or through a slow node), so its turn
+  started outside the two minutes after the deck sent it, and Fleetlayer had no turn signal to say what began it.
+  Fix (sc-8245): a check-in the session hasn't answered on the board yet explains a turn for up to 30 minutes
+  (`board::ANSWERING_CHECKIN`), and where Fleetlayer's turn exists it decides first: the person typing wakes the
+  overseer even right after a check-in, and the deck's own message while a check-in is owed is that check-in
+  (`overseer::person_started`). Tests in overseer.rs (1 December, the quietdeck features tab).

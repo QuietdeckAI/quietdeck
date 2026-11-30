@@ -73,7 +73,12 @@ impl Turn {
     /// (the Work tab's chat and question panels, an approved forward). Peers' messages, webhooks, schedulers and
     /// background work finishing aren't.
     pub fn by_person(&self) -> bool {
-        self.cause == "person" || (self.cause == "message" && self.from.as_deref() == Some("Quietdeck"))
+        self.cause == "person" || self.from_deck()
+    }
+
+    /// A message from the deck: the Work tab's words, or the status board's check-in.
+    pub fn from_deck(&self) -> bool {
+        self.cause == "message" && self.from.as_deref() == Some("Quietdeck")
     }
 }
 
@@ -198,10 +203,14 @@ impl Live {
     /// from someone other than the person. A turn signal more than two minutes from that change is another turn's;
     /// without one, it's not known, so true.
     pub fn started_by_person(&self, node: &str, session_id: &str, started_ms: i64) -> bool {
-        match self.turns.get(&(node.to_string(), session_id.to_string())) {
-            Some(t) if (t.at.as_millisecond() - started_ms).abs() <= 120_000 => t.by_person(),
-            _ => true,
-        }
+        self.turn_near(node, session_id, started_ms).is_none_or(Turn::by_person)
+    }
+
+    /// Fleetlayer's signal for the turn that began at `started_ms`, when it has one within two minutes of it.
+    pub fn turn_near(&self, node: &str, session_id: &str, started_ms: i64) -> Option<&Turn> {
+        self.turns
+            .get(&(node.to_string(), session_id.to_string()))
+            .filter(|t| (t.at.as_millisecond() - started_ms).abs() <= 120_000)
     }
 
     /// False only for a session on a fleet machine that the fleet no longer lists as running.
