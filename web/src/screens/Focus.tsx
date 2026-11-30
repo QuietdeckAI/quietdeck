@@ -299,7 +299,7 @@ function StatusMark({ status }: { status: Status }) {
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex min-w-5 items-center justify-center rounded border border-rule bg-paper-2 px-1 font-sans text-[11px] leading-5 text-muted">
+    <kbd className="hidden sm:inline-flex min-w-5 items-center justify-center rounded border border-rule bg-paper-2 px-1 font-sans text-[11px] leading-5 text-muted">
       {children}
     </kbd>
   );

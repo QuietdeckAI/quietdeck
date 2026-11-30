@@ -867,3 +867,8 @@ main > section {
   margin-top: auto;
   padding-top: var(--space-md);
 }
+
+/* Focus: copy above, and a wider picture with the list beside the open item. */
+.feature--focus > .mock {
+  max-width: 60rem;
+}

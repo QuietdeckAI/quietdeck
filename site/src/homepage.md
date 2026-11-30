@@ -56,6 +56,11 @@ and pull request. Agents keep their own row up to date, so you can see at a glan
 
 The Status board: https://quietdeck.ai/docs/work.md#the-status-board
 
+## Focus: one thing at a time
+
+Focus puts everything waiting on you, from the Inbox and from Work, in one list. Open an item and it's the only thing on
+the screen. Approve it and the next one opens, with a moment to undo.
+
 ## Nothing happens without you seeing it
 
 The agent proposes, and you approve. Plain code carries out what you approved, exactly as you approved it.

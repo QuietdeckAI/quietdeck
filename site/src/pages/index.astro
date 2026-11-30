@@ -75,6 +75,7 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
             <span class="mock__tab mock__tab--on">Inbox<span class="mock__count">23</span></span>
             <span class="mock__tab">Work<span class="mock__count">3</span></span>
             <span class="mock__tab">Status</span>
+            <span class="mock__tab">Focus</span>
             <span class="mock__tab">Drafts</span>
             <span class="mock__tab">History</span>
             <span class="mock__tab">Rules</span>
@@ -386,6 +387,47 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
         </figure>
       </section>
 
+      <section class="feature feature--focus" aria-labelledby="focus-title">
+        <div class="feature__copy">
+          <p class="section-tag">Focus</p>
+          <h2 id="focus-title">One thing at a time</h2>
+          <p>
+            Focus puts everything waiting on you, from the Inbox and from Work, in one list. Open an item and it's the
+            only thing on the screen. Approve it and the next one opens, with a moment to undo.
+          </p>
+        </div>
+        <figure class="mock mock--focus" aria-label="Focus: a list of seven items waiting on you on the left, and the third open on the right, a coffee invitation with a drafted reply to approve, and a note that the item before it was archived, with Undo">
+          <div class="mock__nav" aria-hidden="true">
+            <span class="mock__brand">Quietdeck</span>
+            <span class="mock__tab">Inbox<span class="mock__count">5</span></span>
+            <span class="mock__tab">Work<span class="mock__count">2</span></span>
+            <span class="mock__tab">Status</span>
+            <span class="mock__tab mock__tab--on">Focus</span>
+          </div>
+          <div class="mock__split">
+            <div class="mock__list" aria-hidden="true">
+              <p class="mock__list-tabs"><span class="on">Needs you <small>7</small></span><span>In progress</span><span>Done</span></p>
+              <p class="mock__row mock__row--done"><span class="mock__tick"><Fragment set:html={check} /></span><b>Northwind Bakery wants annual billing</b></p>
+              <p class="mock__row mock__row--done"><span class="mock__tick"><Fragment set:html={check} /></span><b>Dentist moved your check-up</b></p>
+              <p class="mock__row mock__row--on"><span class="mock__pip"></span><b>Ellen asks about coffee on Thursday</b></p>
+              <p class="mock__row"><span class="mock__pip"></span><b>CI failed on main (web)</b></p>
+              <p class="mock__row"><span class="mock__pip"></span><b>Newsletters and receipts</b></p>
+              <p class="mock__row"><span class="mock__pip"></span><b><code>web</code> has the search filters ready</b></p>
+              <p class="mock__row"><span class="mock__pip"></span><b>Send batch 5 to staging?</b></p>
+            </div>
+            <div class="mock__item">
+              <p class="mock__crumbs" aria-hidden="true"><span>Inbox / Needs you</span><span>3 of 7</span></p>
+              <p class="mock__title">Ellen Hartigan asks about coffee on Thursday morning</p>
+              <p class="mock__chips" aria-hidden="true"><span>Inbox</span><span class="on">Needs you</span></p>
+              <p>She'd like to hear how the launch went. Your calendar is free from 9 to 11.</p>
+              <div class="mock__default"><span>Reply: "Thursday at 10 works, send me a place"</span><span class="mock__icons"><Fragment set:html={chat} /><Fragment set:html={mail} /><Fragment set:html={check} /></span></div>
+              <p class="mock__toast" aria-hidden="true"><span class="mock__tick"><Fragment set:html={check} /></span><span class="mock__toast-text">Archived: Dentist moved your check-up</span><span class="mock__undo"><span class="mock__key">Z</span>Undo</span></p>
+              <p class="mock__keys" aria-hidden="true"><span class="mock__key">↵</span> Approve <span class="mock__key">J</span><span class="mock__key">K</span> Next, previous <span class="mock__key">Esc</span> All items</p>
+            </div>
+          </div>
+        </figure>
+      </section>
+
       <section class="safe" aria-labelledby="safe-title">
         <h2 id="safe-title">Nothing happens without you seeing it</h2>
         <p>
@@ -453,7 +495,7 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
           <div>
             <h3><span class="dot" aria-hidden="true"></span> Runs now</h3>
             <p>
-              Quietdeck solo on macOS and Linux, and the full deck with its Inbox, Work and Status tabs, following
+              Quietdeck solo on macOS and Linux, and the full deck with its Inbox, Work, Status and Focus tabs, following
               agents on several machines. The author runs their own mail and agents with it every day.
             </p>
           </div>

@@ -1,6 +1,47 @@
 /* The Inbox, rebuilt in HTML with made-up mail, to show on the homepage. Styled after the real web app (web/src),
- * always in its dark theme, like a screenshot. Not interactive. */
+ * in the page's theme: the app's light theme on a light page, its dark theme on a dark one, like a screenshot of each.
+ * Not interactive. */
 .mock {
+  --m-bg: oklch(99% 0.002 250);
+  --m-panel: oklch(97.2% 0.004 250);
+  --m-panel-2: oklch(94.5% 0.006 250);
+  --m-rule: oklch(90% 0.008 250);
+  --m-ink: oklch(23% 0.014 250);
+  --m-ink-2: oklch(33% 0.014 250);
+  --m-muted: oklch(53% 0.014 250);
+  --m-accent: oklch(63.5% 0.147 251);
+  --m-accent-text: oklch(56% 0.155 252);
+  --m-ok: oklch(60% 0.15 150);
+  --m-chip: oklch(94% 0.025 250);
+  --m-shadow: 0 24px 60px -30px oklch(30% 0.03 250 / 0.35);
+  margin: 0;
+  background: var(--m-bg);
+  color: var(--m-ink-2);
+  border: 1px solid var(--m-rule);
+  border-radius: var(--radius-md);
+  box-shadow: var(--m-shadow);
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-align: left;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mock {
+    --m-bg: oklch(15.5% 0.012 250);
+    --m-panel: oklch(19% 0.014 250);
+    --m-panel-2: oklch(23% 0.016 250);
+    --m-rule: oklch(31% 0.018 250);
+    --m-ink: oklch(95% 0.006 243);
+    --m-ink-2: oklch(84% 0.01 244);
+    --m-muted: oklch(66% 0.014 245);
+    --m-accent-text: oklch(63.5% 0.147 251);
+    --m-ok: oklch(68% 0.14 150);
+    --m-chip: oklch(25% 0.03 245);
+    --m-shadow: 0 24px 60px -30px oklch(10% 0.02 250 / 0.55);
+  }
+}
+:root[data-theme="dark"] .mock {
   --m-bg: oklch(15.5% 0.012 250);
   --m-panel: oklch(19% 0.014 250);
   --m-panel-2: oklch(23% 0.016 250);
@@ -8,20 +49,10 @@
   --m-ink: oklch(95% 0.006 243);
   --m-ink-2: oklch(84% 0.01 244);
   --m-muted: oklch(66% 0.014 245);
-  --m-accent: oklch(63.5% 0.147 251);
+  --m-accent-text: oklch(63.5% 0.147 251);
   --m-ok: oklch(68% 0.14 150);
   --m-chip: oklch(25% 0.03 245);
-  margin: 0;
-  background: var(--m-bg);
-  color: var(--m-ink-2);
-  border: 1px solid var(--m-rule);
-  border-radius: var(--radius-md);
-  box-shadow: 0 24px 60px -30px oklch(10% 0.02 250 / 0.55);
-  overflow: hidden;
-  font-family: var(--font-body);
-  font-size: 0.9375rem;
-  line-height: 1.55;
-  text-align: left;
+  --m-shadow: 0 24px 60px -30px oklch(10% 0.02 250 / 0.55);
 }
 .mock__nav {
   display: flex;
@@ -90,7 +121,7 @@
 .mock code {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  color: var(--m-accent);
+  color: var(--m-accent-text);
   background: var(--m-chip);
   padding: 0.05rem 0.35rem;
   border: 0;
@@ -287,7 +318,7 @@
 }
 .mock__choices .on {
   border-color: var(--m-accent);
-  color: var(--m-accent);
+  color: var(--m-accent-text);
 }
 .mock h5 small {
   font-family: var(--font-body);
@@ -448,8 +479,189 @@
   border: 1px solid var(--m-rule);
   border-radius: 5px;
   padding: 0 0.35rem;
-  color: var(--m-accent);
+  color: var(--m-accent-text);
 }
 .mock__waiting {
   color: oklch(72% 0.13 28);
+}
+
+/* Focus: the list of items beside the open one (the list hides on a phone). */
+.mock__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mock__list {
+  display: none;
+  padding: 1rem 0.75rem;
+  border-right: 1px solid var(--m-rule);
+  background: var(--m-panel);
+  font-size: 0.8125rem;
+}
+.mock__list-tabs {
+  display: flex;
+  gap: 0.9rem;
+  margin: 0 0.5rem 0.6rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--m-rule);
+  color: var(--m-muted);
+}
+.mock__list-tabs .on {
+  color: var(--m-ink);
+  box-shadow: 0 0.55rem 0 -0.4rem var(--m-accent);
+}
+.mock__list-tabs small {
+  color: var(--m-muted);
+}
+.mock__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.5rem;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.mock__row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--m-ink);
+}
+.mock__row--done b {
+  color: var(--m-muted);
+  font-weight: 400;
+}
+.mock__row--on {
+  background: var(--m-panel-2);
+}
+.mock__pip {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline: 0.2rem;
+  border-radius: 50%;
+  background: var(--m-accent);
+}
+.mock__tick {
+  display: inline-flex;
+  flex: none;
+  color: var(--m-ok);
+}
+.mock__tick svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+.mock__item {
+  padding: 1.25rem 1.5rem 1.5rem;
+  min-width: 0;
+}
+.mock__crumbs {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m-muted);
+}
+.mock__title {
+  margin: 1.75rem 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.2vw, 2.125rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--m-ink);
+}
+.mock__chips {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.75rem 0 1.5rem;
+  font-size: 0.75rem;
+}
+.mock__chips span {
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--m-rule);
+  border-radius: 999px;
+  color: var(--m-muted);
+}
+.mock__chips .on {
+  border-color: transparent;
+  background: var(--m-chip);
+  color: var(--m-accent-text);
+}
+.mock__item > p:not([class]) {
+  margin: 0;
+  color: var(--m-ink-2);
+}
+.mock__item .mock__default {
+  margin-top: 1.25rem;
+}
+.mock__toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 2.5rem auto 0;
+  padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+  border: 1px solid var(--m-rule);
+  border-radius: 999px;
+  background: var(--m-panel);
+  font-size: 0.8125rem;
+  color: var(--m-ink);
+  white-space: nowrap;
+}
+.mock__toast-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mock__undo {
+  flex: none;
+  font-weight: 600;
+  color: var(--m-accent-text);
+}
+.mock__keys {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.75rem auto 0;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--m-rule);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--m-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mock__key {
+  display: inline-block;
+  min-width: 1.15rem;
+  margin-inline: 0.1rem 0.2rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--m-rule);
+  border-radius: 4px;
+  background: var(--m-panel);
+  text-align: center;
+  font-size: 0.6875rem;
+  line-height: 1.15rem;
+  color: var(--m-ink-2);
+}
+/* Phones have no keyboard: no shortcut hints there. */
+@media (max-width: 47.99rem) {
+  .mock__keys,
+  .mock__toast .mock__key {
+    display: none;
+  }
+}
+@media (min-width: 48rem) {
+  .mock__split {
+    grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  }
+  .mock__list {
+    display: block;
+  }
+  .mock__item {
+    padding: 1.5rem 2.25rem 1.75rem;
+  }
 }
