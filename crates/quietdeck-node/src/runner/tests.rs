@@ -1022,6 +1022,40 @@ async fn spam_alone_waits_half_an_hour_for_company() {
 }
 
 #[tokio::test]
+async fn triage_now_wakes_the_agent_inside_quiet_hours() {
+    let head = Arc::new(StdMutex::new(100u64));
+    let added: Added = Arc::default();
+    let (url, _) = executor(feed(head.clone(), added.clone())).await;
+    let dir = tempfile::tempdir().unwrap();
+    let agent = Arc::new(FakeAgent::default());
+    let deck = Arc::new(FakeDeck::default());
+    let mut cfg = config(&url, "");
+    // Quiet hours that cover every moment.
+    let hhmm = |t: jiff::Timestamp| t.to_zoned_datetime(jiff::tz::TimeZone::UTC).strftime("%H:%M").to_string();
+    let now = jiff::Timestamp::now();
+    cfg.quiet_hours = Some(super::config::QuietHours {
+        from: hhmm(now - jiff::SignedDuration::from_hours(1)),
+        to: hhmm(now + jiff::SignedDuration::from_hours(1)),
+        tz: Some("UTC".into()),
+    });
+    let tools = ConfiguredTools::new(Some((cfg.executor.clone().unwrap(), "t".into())));
+    let runner = Runner::new(cfg, deck.clone(), Arc::new(tools), agent.clone(), dir.path().to_path_buf());
+    runner.check_mail().await; // first run: starts from now
+    runner.set_reading(true).await;
+
+    added.lock().unwrap().push((101, "a", "INBOX"));
+    *head.lock().unwrap() = 101;
+    runner.check_mail().await;
+    assert!(agent.told.lock().unwrap().is_empty(), "held at night while the person reads");
+
+    // The person presses Triage now on the Inbox's toast: they're awake, and asked for the round.
+    runner.release_held().await;
+    let told = agent.told.lock().unwrap().clone();
+    assert_eq!(told.len(), 1, "Triage now wakes the agent inside quiet hours");
+    assert!(told[0].1.starts_with("New mail: 1 Personal."), "{}", told[0].1);
+}
+
+#[tokio::test]
 async fn while_the_person_is_asleep_nothing_wakes_the_agent_and_waking_sends_the_catch_up() {
     let head = Arc::new(StdMutex::new(100u64));
     let added: Added = Arc::default();

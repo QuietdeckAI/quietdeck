@@ -1334,12 +1334,14 @@ impl Runner {
     }
 
     async fn wake_if_due(&self, state: &mut MailState) {
-        let reading = self.reading.load(std::sync::atomic::Ordering::SeqCst)
-            && !self.release.load(std::sync::atomic::Ordering::SeqCst);
+        // "Triage now": the person asked for a round, so neither their reading nor the night holds it back, nor spam
+        // waiting for company (Nathan pressed it at 23:50, inside quiet hours, and nothing woke the agent).
+        let releasing = self.release.load(std::sync::atomic::Ordering::SeqCst);
+        let reading = self.reading.load(std::sync::atomic::Ordering::SeqCst) && !releasing;
         self.report_held(state, reading).await;
         // Overnight nothing wakes the agent: it all waits, and the first check after the person wakes (or after quiet
         // hours) sends one wake-up.
-        if self.quiet_now() {
+        if self.quiet_now() && !releasing {
             let Some(text) = state.overnight_text() else { return };
             match self.wake(text).await {
                 Ok(()) => {
@@ -1372,7 +1374,7 @@ impl Runner {
             }
             return;
         }
-        if state.spam_alone_waits(&self.cfg, jiff::Timestamp::now()) {
+        if !releasing && state.spam_alone_waits(&self.cfg, jiff::Timestamp::now()) {
             return;
         }
         let Some(mut text) = state
