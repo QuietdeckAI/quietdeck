@@ -108,6 +108,20 @@ impl HeadlessTurns {
     }
 }
 
+/// Bind the node's socket, unless another node is already answering on it. A second node (a test copy of
+/// quietdeck-solo on a machine that runs a node) used to delete the socket and bind its own, so every session's CLI
+/// talked to the newcomer until the first node restarted. A leftover file with nothing behind it is replaced.
+async fn bind_unless_taken(path: &Path) -> anyhow::Result<UnixListener> {
+    if UnixStream::connect(path).await.is_ok() {
+        anyhow::bail!(
+            "another Quietdeck node is already listening on {}: stop it, or give this one its own socket with QUIETDECK_NODE_SOCKET",
+            path.display()
+        );
+    }
+    let _ = std::fs::remove_file(path);
+    Ok(UnixListener::bind(path)?)
+}
+
 pub async fn serve(node: Arc<Node>, path: &Path) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -117,8 +131,7 @@ pub async fn serve(node: Arc<Node>, path: &Path) -> anyhow::Result<()> {
             std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
         }
     }
-    let _ = std::fs::remove_file(path);
-    let listener = UnixListener::bind(path)?;
+    let listener = bind_unless_taken(path).await?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -316,5 +329,17 @@ mod tests {
         assert!(is_ancestor(parent, me).await);
         assert!(is_ancestor(me, me).await);
         assert!(!is_ancestor(me, parent).await);
+    }
+
+    #[tokio::test]
+    async fn a_second_node_leaves_a_live_socket_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("node.sock");
+        let first = bind_unless_taken(&path).await.unwrap();
+        let err = bind_unless_taken(&path).await.unwrap_err().to_string();
+        assert!(err.contains("already listening"), "{err}");
+        drop(first);
+        // Nothing answers now: the leftover file is replaced.
+        bind_unless_taken(&path).await.unwrap();
     }
 }
