@@ -274,6 +274,30 @@ pub fn group(
     }
 }
 
+/// The fleet's sessions, read at most every half minute (the board reloads every minute and on every change). None
+/// without Fleetlayer, or when it can't be read: then the deck's own table decides alone.
+async fn live(state: &AppState) -> Option<std::sync::Arc<crate::fleet_sessions::Live>> {
+    type Cached = Option<(std::time::Instant, std::sync::Arc<crate::fleet_sessions::Live>)>;
+    static CACHE: std::sync::Mutex<Cached> = std::sync::Mutex::new(None);
+    if let Some((at, live)) = CACHE.lock().expect("live lock").as_ref()
+        && at.elapsed() < Duration::from_secs(30)
+    {
+        return Some(live.clone());
+    }
+    let client = state.fleetlayer.as_ref()?;
+    match client.fleet().await {
+        Ok(fleet) => {
+            let live = std::sync::Arc::new(crate::fleet_sessions::Live::of(&fleet));
+            *CACHE.lock().expect("live lock") = Some((std::time::Instant::now(), live.clone()));
+            Some(live)
+        }
+        Err(e) => {
+            tracing::debug!(error = %e, "the status board can't read the fleet");
+            None
+        }
+    }
+}
+
 /// `GET /board`: the rows of running sessions on the board.
 pub async fn board(state: &AppState) -> AppResult<Board> {
     let db = &state.db;
@@ -293,8 +317,13 @@ pub async fn board(state: &AppState) -> AppResult<Board> {
     .await?;
     let watch: Vec<(String, String, Option<i64>, Option<i64>)> =
         sqlx::query_as("SELECT node, session_id, last_work_at, checkin_at FROM board_watch").fetch_all(db).await?;
+    let live = live(state).await;
     let mut out = vec![];
     for (node, session_id, tab, status, since, sentence) in sessions {
+        // A session the fleet no longer lists has gone, though its close never reached the deck.
+        if live.as_ref().is_some_and(|l| !l.keeps(&node, &session_id)) {
+            continue;
+        }
         let row = rows.iter().find(|r| r.0 == node && r.1 == session_id);
         let w = watch.iter().find(|w| w.0 == node && w.1 == session_id);
         let last_work = w.and_then(|w| w.2);
@@ -397,8 +426,12 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
     )
     .fetch_all(db)
     .await?;
+    let live = live(state).await;
     let mut sent = 0;
     for (node, session_id, tab, status, since, last_work, checkin, title, progress, updated) in lines {
+        if live.as_ref().is_some_and(|l| !l.keeps(&node, &session_id)) {
+            continue;
+        }
         let mut last_work = last_work;
         if is_real_work(&status, since, checkin) {
             last_work = Some(now);
@@ -607,6 +640,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(at, Some(now));
+    }
+
+    #[test]
+    fn a_session_the_fleet_no_longer_lists_has_gone() {
+        let fleet: crate::fleet_sessions::Fleet = serde_json::from_value(serde_json::json!({
+            "nodes": [{"name": "agents", "online": true}],
+            "sessions": [
+                {"node": "agents", "sessionId": "live", "meta": {"tab": "talira", "status": "working"}},
+                {"node": "agents", "sessionId": "ended", "meta": {"tab": "e2e"}, "ended": {"how": {"kind": "tab_closed"}, "at": "2026-11-30T03:00:00Z"}}
+            ]
+        }))
+        .unwrap();
+        let live = crate::fleet_sessions::Live::of(&fleet);
+        assert!(live.keeps("agents", "live"));
+        assert!(!live.keeps("agents", "ended"), "ended");
+        assert!(!live.keeps("agents", "gone"), "not listed at all: its tab closed");
+        assert!(live.keeps("laptop", "x"), "a machine without Fleetlayer: the deck's own table decides");
     }
 
     #[test]

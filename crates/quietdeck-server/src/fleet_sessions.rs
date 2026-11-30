@@ -148,6 +148,32 @@ fn row(state: &AppState, online: &HashSet<String>, s: FleetSession) -> Option<Se
 }
 
 /// The sessions `f` asks for: Fleetlayer's, then the deck's own for anything Fleetlayer doesn't list.
+/// What the fleet lists now: its machines, and the sessions running on them. A session the deck still counts as
+/// running on one of those machines, that isn't among them, has gone (a closed tab whose close event never came).
+pub struct Live {
+    pub nodes: HashSet<String>,
+    pub sessions: HashSet<(String, String)>,
+}
+
+impl Live {
+    pub fn of(fleet: &Fleet) -> Live {
+        Live {
+            nodes: fleet.nodes.iter().map(|n| n.name.clone()).collect(),
+            sessions: fleet
+                .sessions
+                .iter()
+                .filter(|s| s.ended.is_none() && s.meta.running.unwrap_or(true))
+                .map(|s| (s.node.clone(), s.session_id.clone()))
+                .collect(),
+        }
+    }
+
+    /// False only for a session on a fleet machine that the fleet no longer lists as running.
+    pub fn keeps(&self, node: &str, session_id: &str) -> bool {
+        !self.nodes.contains(node) || self.sessions.contains(&(node.to_string(), session_id.to_string()))
+    }
+}
+
 pub async fn list(state: &AppState, fleet: Fleet, f: &ListFilter) -> anyhow::Result<Vec<SessionRow>> {
     let online: HashSet<String> = fleet.nodes.iter().filter(|n| n.online).map(|n| n.name.clone()).collect();
     let since = f.since.as_deref().map(sessions::parse_since).transpose().map_err(anyhow::Error::msg)?;
