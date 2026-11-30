@@ -20,8 +20,8 @@
   --color-muted: oklch(50% 0.016 245);
   --color-rule: oklch(90% 0.008 243);
   --color-rule-2: oklch(84% 0.01 243);
-  --color-accent: oklch(55% 0.11 244);
-  --color-accent-strong: oklch(48% 0.11 246);
+  --color-accent: oklch(52% 0.15 252);
+  --color-accent-strong: oklch(46% 0.15 253);
   --color-accent-ink: oklch(98.5% 0.004 238);
   --color-accent-wash: oklch(94% 0.03 244);
   --color-ok: oklch(55% 0.13 150);
@@ -77,9 +77,9 @@
     --color-muted: oklch(68% 0.014 245);
     --color-rule: oklch(29% 0.016 248);
     --color-rule-2: oklch(36% 0.018 248);
-    --color-accent: oklch(72% 0.09 244);
-    --color-accent-strong: oklch(80% 0.09 244);
-    --color-accent-ink: oklch(17.5% 0.012 248);
+    --color-accent: oklch(63.5% 0.147 251);
+    --color-accent-strong: oklch(72% 0.13 251);
+    --color-accent-ink: oklch(98.5% 0.004 238);
     --color-accent-wash: oklch(27% 0.05 246);
     --color-ok: oklch(76% 0.13 150);
     --color-graphite: oklch(13.5% 0.012 248);
@@ -96,9 +96,9 @@
   --color-muted: oklch(68% 0.014 245);
   --color-rule: oklch(29% 0.016 248);
   --color-rule-2: oklch(36% 0.018 248);
-  --color-accent: oklch(72% 0.09 244);
-  --color-accent-strong: oklch(80% 0.09 244);
-  --color-accent-ink: oklch(17.5% 0.012 248);
+  --color-accent: oklch(63.5% 0.147 251);
+  --color-accent-strong: oklch(72% 0.13 251);
+  --color-accent-ink: oklch(98.5% 0.004 238);
   --color-accent-wash: oklch(27% 0.05 246);
   --color-ok: oklch(76% 0.13 150);
   --color-graphite: oklch(13.5% 0.012 248);

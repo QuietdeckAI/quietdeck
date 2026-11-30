@@ -10,9 +10,9 @@
 
 /* Starlight's dark palette (its default :root) */
 :root {
-  --sl-color-accent-low: oklch(27% 0.05 246);
-  --sl-color-accent: oklch(62% 0.1 244);
-  --sl-color-accent-high: oklch(84% 0.08 244);
+  --sl-color-accent-low: oklch(27% 0.07 252);
+  --sl-color-accent: oklch(63.5% 0.147 251);
+  --sl-color-accent-high: oklch(84% 0.08 251);
   --sl-color-white: oklch(97% 0.004 243);
   --sl-color-gray-1: oklch(90% 0.008 243);
   --sl-color-gray-2: oklch(80% 0.012 244);
@@ -24,9 +24,9 @@
 }
 
 :root[data-theme="light"] {
-  --sl-color-accent-low: oklch(93% 0.035 244);
-  --sl-color-accent: oklch(52% 0.1 245);
-  --sl-color-accent-high: oklch(34% 0.14 246);
+  --sl-color-accent-low: oklch(93% 0.035 251);
+  --sl-color-accent: oklch(52% 0.15 252);
+  --sl-color-accent-high: oklch(34% 0.14 252);
   --sl-color-white: oklch(20% 0.02 246);
   --sl-color-gray-1: oklch(28% 0.02 246);
   --sl-color-gray-2: oklch(36% 0.018 245);
@@ -63,4 +63,10 @@ h1#_top,
 /* Code blocks: tight radius, hairline */
 .expressive-code .frame {
   --ec-brdRad: var(--radius-sm);
+}
+
+/* Starlight writes text on the accent in --sl-color-black, which is dark in dark mode: on the brand blue it's white. */
+.sl-link-button.primary,
+.sl-link-button.primary:hover {
+  color: oklch(99% 0.003 250);
 }
