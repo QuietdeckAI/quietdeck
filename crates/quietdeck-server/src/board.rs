@@ -197,6 +197,10 @@ pub async fn set(state: &AppState, me: &SessionRef, req: &BoardSet) -> AppResult
     }
     if let Some(o) = req.ongoing {
         ongoing = o as i64;
+        // An ongoing role has no progress: a percentage kept from before would only come back in the check-ins.
+        if o && req.progress.is_none() {
+            progress = None;
+        }
     }
     if let Some(s) = &req.story {
         (story, story_url) = if s.trim().is_empty() {
@@ -398,13 +402,28 @@ pub fn is_real_work(status: &str, status_since: i64, checkin_at: Option<i64>) ->
     status == "working" && !checkin_at.is_some_and(|c| status_since >= c && status_since - c <= REPLY_WITHIN_MS)
 }
 
+/// What the check-in quotes from the session's row: its title, its progress, whether it's an ongoing role, and when
+/// it was last updated.
+pub struct RowQuote<'a> {
+    pub title: &'a str,
+    pub progress: Option<i64>,
+    pub ongoing: bool,
+    pub updated_at: i64,
+}
+
 /// The check-in's text.
-pub fn checkin_text(row: Option<(&str, Option<i64>, i64)>, now: i64) -> String {
+pub fn checkin_text(row: Option<RowQuote>, now: i64) -> String {
     let current = match row {
-        Some((title, progress, at)) => format!(
-            "your row says \"{title}\"{}, updated {} min ago",
-            progress.map(|p| format!(", {p}%")).unwrap_or_default(),
-            (now - at) / MINUTE
+        Some(r) => format!(
+            "your row says \"{}\"{}, updated {} min ago",
+            r.title,
+            match (r.ongoing, r.progress) {
+                // An ongoing role's row has no percentage, whatever was kept from before.
+                (true, _) => " (an ongoing role)".to_string(),
+                (false, Some(p)) => format!(", {p}%"),
+                (false, None) => String::new(),
+            },
+            (now - r.updated_at) / MINUTE
         ),
         None => "you have no row yet".to_string(),
     };
@@ -426,8 +445,19 @@ pub fn problem(now: i64) -> Option<String> {
         .then(|| format!("the status board's check-ins haven't run for {} min", (now - at) / MINUTE))
 }
 
-type TickLine =
-    (String, String, Option<String>, String, i64, Option<i64>, Option<i64>, Option<String>, Option<i64>, Option<i64>);
+type TickLine = (
+    String,
+    String,
+    Option<String>,
+    String,
+    i64,
+    Option<i64>,
+    Option<i64>,
+    Option<String>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+);
 
 /// One round: notes each running session's last real work, then sends the check-ins that are due.
 pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
@@ -436,7 +466,7 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
     let window = cfg.every_minutes.max(1) as i64 * MINUTE;
     let lines: Vec<TickLine> = sqlx::query_as(
         "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at, w.last_work_at, w.checkin_at, \
-           r.title, r.progress, r.updated_at \
+           r.title, r.progress, r.updated_at, r.ongoing \
          FROM sessions s LEFT JOIN board_watch w ON w.node = s.node AND w.session_id = s.session_id \
            LEFT JOIN board_rows r ON r.node = s.node AND r.session_id = s.session_id \
          WHERE s.running = 1 AND s.closed_at IS NULL",
@@ -445,7 +475,7 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
     .await?;
     let live = live(state).await;
     let mut sent = 0;
-    for (node, session_id, tab, status, since, last_work, checkin, title, progress, updated) in lines {
+    for (node, session_id, tab, status, since, last_work, checkin, title, progress, updated, ongoing) in lines {
         if live.as_ref().is_some_and(|l| !l.keeps(&node, &session_id)) {
             continue;
         }
@@ -473,7 +503,13 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
             continue;
         }
         let Some(row) = crate::store::sessions::get(db, &state.hub, &node, &session_id).await? else { continue };
-        let text = checkin_text(title.as_deref().map(|t| (t, progress, updated.unwrap_or(now))), now);
+        let quote = title.as_deref().map(|title| RowQuote {
+            title,
+            progress,
+            ongoing: ongoing.is_some_and(|o| o != 0),
+            updated_at: updated.unwrap_or(now),
+        });
+        let text = checkin_text(quote, now);
         // Noted before sending: a session that can't be reached isn't asked again every minute.
         sqlx::query("UPDATE board_watch SET checkin_at = ? WHERE node = ? AND session_id = ?")
             .bind(now)
@@ -622,6 +658,11 @@ mod tests {
             (Some(80), Some("sc-8123"), Some("https://github.com/o/r/pull/412"))
         );
         assert!(set(&state, &me, &BoardSet { progress: Some(101), ..Default::default() }).await.is_err());
+        // Made an ongoing role, the row drops the percentage it had; given both, the progress stays.
+        set(&state, &me, &BoardSet { ongoing: Some(true), ..Default::default() }).await.unwrap();
+        let r = board(&state).await.unwrap().rows.into_iter().find(|r| r.title.is_some()).unwrap();
+        assert!(r.ongoing && r.progress.is_none(), "{:?}", (r.ongoing, r.progress));
+        set(&state, &me, &BoardSet { ongoing: Some(false), progress: Some(80), ..Default::default() }).await.unwrap();
 
         // Another tab without a session the deck knows can't set a row.
         let stranger = SessionRef { node: "box".into(), tab: "nobody".into(), session_id: None };
@@ -631,7 +672,7 @@ mod tests {
         let b = board(&state).await.unwrap();
         assert!(b.rows.iter().all(|r| r.title.is_none()));
         let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM board_history").fetch_one(&state.db).await.unwrap();
-        assert_eq!(n, 3, "both changes kept, and the row as it was when cleared");
+        assert_eq!(n, 5, "every change kept, and the row as it was when cleared");
     }
 
     #[tokio::test]
@@ -712,9 +753,21 @@ mod tests {
     #[test]
     fn the_check_in_says_what_the_row_says() {
         let now = 100 * MINUTE;
-        let t = checkin_text(Some(("LTV for signed PDFs", Some(40), now - 41 * MINUTE)), now);
+        let quote = |progress, ongoing| RowQuote {
+            title: "LTV for signed PDFs",
+            progress,
+            ongoing,
+            updated_at: now - 41 * MINUTE,
+        };
+        let t = checkin_text(Some(quote(Some(40), false)), now);
         assert!(t.contains("\"LTV for signed PDFs\", 40%, updated 41 min ago"), "{t}");
         assert!(t.contains("quietdeck status --same"), "{t}");
         assert!(checkin_text(None, now).contains("you have no row yet"));
+        // An ongoing role's row never quotes a percentage, even one kept from before it was ongoing.
+        let t = checkin_text(Some(quote(Some(60), true)), now);
+        assert!(
+            t.contains("\"LTV for signed PDFs\" (an ongoing role), updated 41 min ago") && !t.contains("60%"),
+            "{t}"
+        );
     }
 }
