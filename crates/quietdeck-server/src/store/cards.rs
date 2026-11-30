@@ -146,7 +146,7 @@ pub async fn add(
     grant_id: Option<i64>,
 ) -> Result<Added, AppError> {
     let now = now_ms();
-    let mut tx = crate::db::write_tx(&db).await?;
+    let mut tx = crate::db::write_tx(db).await?;
 
     let later: Option<(i64,)> = sqlx::query_as("SELECT left_at FROM later WHERE account = ? AND thread_key = ?")
         .bind(&input.account)
