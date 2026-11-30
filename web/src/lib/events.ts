@@ -6,7 +6,7 @@ import type { Changed } from "@/types/Changed";
 const STALE: Record<Changed, string[][]> = {
   cards: [["inbox"], ["later"], ["history"], ["mail-badges"], ["work"]],
   timeline: [["inbox"], ["history"]],
-  sessions: [["sessions"], ["work"]],
+  sessions: [["sessions"], ["work"], ["board"]],
   settings: [["settings"], ["info"]],
   nodes: [["nodes"], ["hooks"]],
   rules: [["rules"], ["reading-rules"], ["inbox"]],

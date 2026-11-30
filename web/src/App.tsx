@@ -6,6 +6,7 @@ import { useDeckEvents } from "@/lib/events";
 import { navigate, usePath } from "@/lib/route";
 import { ThreadsScreen } from "@/screens/Threads";
 import { HistoryScreen } from "@/screens/History";
+import { StatusScreen } from "@/screens/Status";
 import { InboxScreen } from "@/screens/Inbox";
 import { MailScreen } from "@/screens/Mail";
 import { useHomeEndInTextBoxes } from "@/lib/homeEnd";
@@ -88,6 +89,7 @@ function Screen() {
     if (Number.isInteger(id)) return <SnapshotScreen key={id} id={id} />;
   }
   if (path.startsWith("/history")) return <HistoryScreen />;
+  if (path.startsWith("/status")) return <StatusScreen />;
   if (path.startsWith("/drafts")) return <MailScreen key="draft" kind="draft" />;
   if (path.startsWith("/sent")) return <MailScreen key="sent" kind="sent" />;
   if (path.startsWith("/later")) return <LaterScreen />;

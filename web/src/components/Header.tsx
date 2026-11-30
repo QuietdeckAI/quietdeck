@@ -65,6 +65,7 @@ export function Header() {
     ...tabs
       .filter((t) => t.path !== "/")
       .map((t) => ({ to: t.path, label: t.name, match: (p: string) => p === t.path || p.startsWith(`${t.path}/`) })),
+    { to: "/status", label: "Status", match: (p: string) => p.startsWith("/status") },
     ...LINKS.slice(1),
   ];
   const qc = useQueryClient();
