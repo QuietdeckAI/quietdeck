@@ -226,7 +226,7 @@ The deck reads it when it starts. A missing file means every default. An example
 | `projects.<name>.automatic` | list of action types | `[]` | The action types the project's policy lets run automatically, under a rule you granted. Adding `reply` works but logs a warning ([Automatic actions](getting-started.md#automatic-actions-rules-and-policies)). |
 | `status.checkins` | bool | `false` | Whether the deck checks in with agents whose Status board row is stale: a session that's working, or did real work in the last `every_minutes`, whose row is older than that and that wasn't asked in that time. Never one blocked on a prompt, or while you're away or asleep (Fleetlayer presence). Turn it on once every node's CLI has `quietdeck status`. |
 | `status.every_minutes` | number | `30` | How old a row may get, and how recent a session's last real work must be, before a check-in. Answering a check-in doesn't count as work. |
-| `status.skip_tabs` | list of strings | `[]` | Tabs never checked in with (one-off jobs). |
+| `status.skip_tabs` | list of strings | `[]` | Tabs that aren't real work: one-off jobs, and test rigs that sit at prompts on purpose. They get no check-ins and no row on the Status board, and the overseer watch doesn't name them. A name ending in `*` matches every tab starting with the rest (`say-rig-*`). |
 | `status.shortcut_workspace` | string | | Your Shortcut workspace's slug (`app.shortcut.com/<slug>/…`), so `--story sc-123` links to the story. |
 
 Action types are `archive`, `mark_read`, `not_spam`, `close_conversation`, `label`, `forward`, `draft`, `reply`,

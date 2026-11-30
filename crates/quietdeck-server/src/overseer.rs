@@ -292,6 +292,8 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
     Ok(rows
         .into_iter()
         .filter(|(n, _, t, _, _)| !runner_agents.iter().any(|(rn, rt)| rn == n && rt == t))
+        // Tabs that aren't real work (test rigs at a prompt on purpose).
+        .filter(|(_, _, t, _, _)| !state.config.status.skips(t))
         .take(MAX_NAMED)
         .map(|(node, session_id, tab, status, status_changed_at)| Change {
             node,
@@ -475,7 +477,10 @@ mod tests {
 
     #[tokio::test]
     async fn settled_idle_and_blocked_sessions_are_named_once_and_marks_are_respected() {
-        let state = AppState::for_tests().await;
+        let mut state = AppState::for_tests().await;
+        let mut config = (*state.config).clone();
+        config.status.skip_tabs = vec!["say-rig-*".into()];
+        state.config = std::sync::Arc::new(config);
         let now = now_ms();
         crate::documents::add(
             &state,
@@ -498,6 +503,7 @@ mod tests {
         session(&state, "s5", "overseer", "idle", now - 5 * 60_000).await; // itself
         session(&state, "s6", "sso", "idle", now - 5 * 60_000).await; // parked
         session(&state, "s7", "talira worker", "blocked", now - 5 * 60_000).await; // ignored, but blocked
+        session(&state, "s8", "say-rig-probe", "blocked", now - 5 * 60_000).await; // a test rig: status.skip_tabs
         let mark =
             |tab: &str, mark| SessionMarkSet { node: "laptop".into(), tab: tab.into(), mark, until: None, note: None };
         crate::documents::mark_set(&state, mark("sso", MarkKind::Parked)).await.unwrap();

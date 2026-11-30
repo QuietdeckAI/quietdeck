@@ -152,10 +152,22 @@ pub struct StatusConfig {
     pub checkins: bool,
     /// How old a row may get, and how long since a session's last real work, before a check-in (minutes).
     pub every_minutes: u32,
-    /// Tabs never checked in with (one-off jobs).
+    /// Tabs that aren't real work (one-off jobs, test rigs that sit at prompts on purpose): no check-ins, no row on
+    /// the Status board, and the overseer watch doesn't wake its writer for them. A name ending in `*` matches every
+    /// tab that starts with the rest (`say-rig-*`).
     pub skip_tabs: Vec<String>,
     /// The Shortcut workspace's slug (`app.shortcut.com/<slug>/story/123`), for links to stories.
     pub shortcut_workspace: Option<String>,
+}
+
+impl StatusConfig {
+    /// Whether `tab` is on `skip_tabs`.
+    pub fn skips(&self, tab: &str) -> bool {
+        self.skip_tabs.iter().any(|s| match s.strip_suffix('*') {
+            Some(prefix) => tab.starts_with(prefix),
+            None => s == tab,
+        })
+    }
 }
 
 impl Default for StatusConfig {

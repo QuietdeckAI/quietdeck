@@ -5,7 +5,8 @@
 //! work: a turn counts unless it started within two minutes of a check-in, so answering one never makes a session look
 //! busy. A session that's working, or worked within `status.every_minutes`, whose row is older than that and that
 //! wasn't checked in with in that time, gets one message asking it to update its row (or confirm it with `--same`).
-//! Never one that's blocked on a prompt, while the person is away or asleep, or in a tab on `status.skip_tabs`.
+//! Never one that's blocked on a prompt, while the person is away or asleep, or in a tab on `status.skip_tabs` (which
+//! also leaves the board).
 
 use std::time::Duration;
 
@@ -324,6 +325,10 @@ pub async fn board(state: &AppState) -> AppResult<Board> {
         if live.as_ref().is_some_and(|l| !l.keeps(&node, &session_id)) {
             continue;
         }
+        // Not real work (a test rig at a prompt on purpose): no row, so no "waiting on you".
+        if tab.as_deref().is_some_and(|t| state.config.status.skips(t)) {
+            continue;
+        }
         let row = rows.iter().find(|r| r.0 == node && r.1 == session_id);
         let w = watch.iter().find(|w| w.0 == node && w.1 == session_id);
         let last_work = w.and_then(|w| w.2);
@@ -450,7 +455,7 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
         .await?;
         if !cfg.checkins
             || crate::presence::away()
-            || tab.as_deref().is_some_and(|t| cfg.skip_tabs.iter().any(|s| s == t))
+            || tab.as_deref().is_some_and(|t| cfg.skips(t))
             || !wants_checkin(&status, since, last_work, updated, checkin, window, now)
         {
             continue;
@@ -615,6 +620,39 @@ mod tests {
         assert!(b.rows.iter().all(|r| r.title.is_none()));
         let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM board_history").fetch_one(&state.db).await.unwrap();
         assert_eq!(n, 3, "both changes kept, and the row as it was when cleared");
+    }
+
+    #[tokio::test]
+    async fn a_tab_on_the_skip_list_has_no_row_and_no_check_in() {
+        let mut state = AppState::for_tests().await;
+        let mut config = (*state.config).clone();
+        config.status.checkins = true;
+        config.status.skip_tabs = vec!["say-rig-*".into(), "fleetlayer stop e2e".into()];
+        state.config = std::sync::Arc::new(config);
+        let now = now_ms();
+        session(&state, "s1", "talira", "blocked", now - 5 * MINUTE).await;
+        session(&state, "s2", "say-rig-probe", "blocked", now - 5 * MINUTE).await;
+        session(&state, "s3", "fleetlayer stop e2e", "working", now - 5 * MINUTE).await;
+        let tabs: Vec<_> = board(&state).await.unwrap().rows.into_iter().filter_map(|r| r.tab).collect();
+        assert_eq!(tabs, vec!["talira"], "the test rigs aren't on the board");
+        tick(&state, now).await.unwrap();
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM board_watch WHERE checkin_at IS NOT NULL AND session_id IN ('s2', 's3')",
+        )
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        assert_eq!(n, 0, "and get no check-ins");
+    }
+
+    #[test]
+    fn skip_tabs_match_whole_names_or_a_prefix_with_a_star() {
+        let cfg =
+            crate::config::StatusConfig { skip_tabs: vec!["say-rig-*".into(), "e2e".into()], ..Default::default() };
+        assert!(cfg.skips("say-rig-adfce6"));
+        assert!(cfg.skips("e2e"));
+        assert!(!cfg.skips("e2e-2"));
+        assert!(!cfg.skips("say"));
     }
 
     #[tokio::test]
