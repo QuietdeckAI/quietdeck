@@ -278,7 +278,7 @@ async fn register_finish(
         .finish_passkey_registration(&credential, &reg)
         .map_err(|e| AppError::Unauthorized(format!("the passkey didn't verify: {e}")))?;
     let now = now_ms();
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::write_tx(&state.db).await?;
     if let Some(hash) = setup_code_hash {
         let used = sqlx::query(
             "UPDATE enrolment_codes SET used_at = ? WHERE code_hash = ? AND purpose = 'passkey' AND used_at IS NULL \
@@ -450,7 +450,7 @@ async fn remove(State(state): State<AppState>, _owner: Owner, Path(Id { id }): P
     if count.0 <= 1 {
         return Err(AppError::Conflict("that's the only passkey: add another before removing it".into()));
     }
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::write_tx(&state.db).await?;
     sqlx::query("DELETE FROM auth_sessions WHERE passkey_id = ?").bind(id).execute(&mut *tx).await?;
     let res = sqlx::query("DELETE FROM passkeys WHERE id = ?").bind(id).execute(&mut *tx).await?;
     if res.rows_affected() == 0 {

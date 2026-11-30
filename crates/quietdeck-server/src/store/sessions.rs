@@ -162,7 +162,7 @@ pub async fn upsert(db: &Db, config: &DeckConfig, node: &str, s: &SessionInfo) -
     let project = s.cwd.as_deref().and_then(|cwd| config.project_for_dir(cwd, home_of(Some(cwd)).as_deref()));
     let now = now_ms();
     let blocked_since = (s.status == AgentStatus::Blocked).then(|| s.status_changed_at.as_millisecond());
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     sqlx::query(
         "INSERT INTO sessions (node, session_id, agent, workspace, tab, address, cwd, project, status, status_changed_at, \
            resume_command, running, pushed_at, closed_at, blocked_since, open_url, opens_in) \
@@ -214,7 +214,7 @@ pub async fn apply_status(
     status: Option<AgentStatus>,
     at_ms: i64,
 ) -> anyhow::Result<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     let Some(status) = status else {
         sqlx::query(
             "UPDATE sessions SET running = 0, closed_at = COALESCE(closed_at, ?), status = 'unknown', \
@@ -349,7 +349,7 @@ pub async fn apply_summary(db: &Db, node: &str, event: &SummaryEvent) -> anyhow:
 
 async fn store_record(db: &Db, node: &str, r: &SummaryRecord) -> anyhow::Result<()> {
     let (kind, key) = period_parts(&r.period);
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     sqlx::query(
         "INSERT INTO session_updates (node, session_id, period_kind, period_key, record, activity_to, written_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?) \
@@ -412,7 +412,7 @@ pub async fn forget_summaries(
     session_id: &str,
     period: Option<&SummaryPeriod>,
 ) -> anyhow::Result<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     match period {
         Some(p) => {
             let (kind, key) = period_parts(p);

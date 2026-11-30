@@ -35,6 +35,14 @@ pub async fn memory() -> Db {
     pool
 }
 
+/// A transaction that writes: `BEGIN IMMEDIATE` takes the write lock up front, so a busy database is waited for
+/// (busy_timeout). A plain deferred `BEGIN` that reads first and then writes fails at once with SQLITE_BUSY_SNAPSHOT
+/// (517) when another connection committed in between, which busy_timeout never retries (30 Nov 2026: `report set`
+/// answered "internal error" while the runner wrote).
+pub async fn write_tx(db: &Db) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Sqlite>> {
+    db.begin_with("BEGIN IMMEDIATE").await
+}
+
 pub fn now_ms() -> i64 {
     Timestamp::now().as_millisecond()
 }
@@ -78,5 +86,30 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         super::open(&path).await.unwrap();
         assert!(path.exists());
+    }
+}
+
+#[cfg(test)]
+mod write_tx_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_write_transaction_that_reads_first_waits_instead_of_failing() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open(&dir.path().join("t.db")).await.unwrap();
+        sqlx::query("CREATE TABLE t (n INTEGER)").execute(&db).await.unwrap();
+        let mut tx = write_tx(&db).await.unwrap();
+        let _: Vec<(i64,)> = sqlx::query_as("SELECT n FROM t").fetch_all(&mut *tx).await.unwrap();
+        // Another connection writes meanwhile: it waits for the lock instead of slipping in between.
+        let other = tokio::spawn({
+            let db = db.clone();
+            async move { sqlx::query("INSERT INTO t (n) VALUES (2)").execute(&db).await }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        sqlx::query("INSERT INTO t (n) VALUES (1)").execute(&mut *tx).await.expect("no SQLITE_BUSY_SNAPSHOT");
+        tx.commit().await.unwrap();
+        other.await.unwrap().unwrap();
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM t").fetch_one(&db).await.unwrap();
+        assert_eq!(n, 2);
     }
 }

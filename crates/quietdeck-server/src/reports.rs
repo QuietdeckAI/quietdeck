@@ -248,7 +248,7 @@ pub async fn set(state: &AppState, me: &SessionRef, doc: &Document, mut req: Rep
         return Err(AppError::BadRequest(format!("the report's <Default> tags: {}", problems.join("; "))));
     }
     let now = now_ms();
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::write_tx(&state.db).await?;
     let open: Option<(i64, i64, String)> = sqlx::query_as(
         "SELECT id, version, markdown FROM reports WHERE closed_at IS NULL AND document_id = ? ORDER BY id DESC LIMIT 1",
     )
@@ -367,7 +367,7 @@ pub async fn fyi_clear(state: &AppState, doc: &Document) -> AppResult<Option<Rep
     let Some(r) = open_row(&state.db, doc.id).await? else { return Ok(None) };
     let Some(cleared) = quietdeck_types::report::fyi_cleared(&r.markdown) else { return Ok(None) };
     let now = now_ms();
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::write_tx(&state.db).await?;
     let done = sqlx::query(
         "UPDATE reports SET markdown = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?",
     )
@@ -1778,7 +1778,7 @@ mod tests {
         let write = |md: &'static str, now: i64| {
             let db = state.db.clone();
             async move {
-                let mut tx = db.begin().await.unwrap();
+                let mut tx = crate::db::write_tx(&db).await.unwrap();
                 track_items(&mut tx, 7, md, now).await.unwrap();
                 tx.commit().await.unwrap();
             }

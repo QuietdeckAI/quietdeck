@@ -86,7 +86,7 @@ pub async fn unclaimed(db: &Db, id: i64) -> AppResult<SessionHandoff> {
 /// the deck: its open cards (the runner carries out approvals only on its own agent's cards, so a moved triage tab
 /// would otherwise never see them) and its open report (the Inbox sends answers to the report's tab).
 pub async fn continued(db: &Db, id: i64, by: &SessionRef) -> AppResult<()> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     let done = sqlx::query(
         "UPDATE handoffs SET to_node = ?, to_tab = ?, to_session_id = ?, continued_at = ? \
          WHERE id = ? AND to_node IS NULL",

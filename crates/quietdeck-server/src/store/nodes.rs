@@ -24,7 +24,7 @@ pub async fn create_enrolment_code(db: &Db) -> anyhow::Result<EnrolmentCode> {
 /// Use a one-time code to enrol a machine. Enrolling a name again (a reinstalled machine) replaces its token.
 pub async fn enrol(db: &Db, code: &str, name: &str) -> Result<Enrolled, AppError> {
     let now = now_ms();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     let hash = sha256_hex(&normalise_code(code));
     let used = sqlx::query(
         "UPDATE enrolment_codes SET used_at = ?, used_by_node = ? \

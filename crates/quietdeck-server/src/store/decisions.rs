@@ -54,7 +54,7 @@ pub async fn approve_all_settling(
     let now = now_ms();
     let release_after = now + i64::from(undo_seconds) * 1000;
     let batch = new_batch_id();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     sqlx::query("INSERT INTO decision_batches (id, timeline, release_after, created_at) VALUES (?, ?, ?, ?)")
         .bind(&batch)
         .bind(json(&req.timeline))
@@ -204,7 +204,7 @@ pub async fn release_due(db: &Db) -> anyhow::Result<Vec<Waiting>> {
     let mut waiting: std::collections::BTreeMap<(String, String), usize> = Default::default();
     let mut touched = Vec::new();
     for (batch, timeline) in batches {
-        let mut tx = db.begin().await?;
+        let mut tx = crate::db::write_tx(&db).await?;
         let claimed = sqlx::query("UPDATE decision_batches SET released_at = ? WHERE id = ? AND released_at IS NULL")
             .bind(now)
             .bind(&batch)
@@ -370,7 +370,7 @@ pub async fn release_automatic(
     session_starts: usize,
 ) -> anyhow::Result<Waiting> {
     let now = now_ms();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     sqlx::query(
         "INSERT INTO decisions (card_id, card_version, kind, release_after, released_at, at) \
          VALUES (?, ?, 'approve', ?, ?, ?)",
@@ -495,7 +495,7 @@ pub async fn unstick(db: &Db, now: i64, claimed_ms: i64, unclaimed_ms: i64) -> a
                 format!("approved {minutes} minutes ago and nothing took it (is the runner running?). Carry it out")
             }
         };
-        let mut tx = db.begin().await?;
+        let mut tx = crate::db::write_tx(&db).await?;
         sqlx::query("UPDATE decisions SET claimed_by = NULL, picked_up_at = NULL, handoff_reason = ? WHERE id = ?")
             .bind(&reason)
             .bind(id)
@@ -607,7 +607,7 @@ pub async fn runner_sort(
     let now = now_ms();
     let mut held = Vec::new();
     let mut touched = Vec::new();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     let mine = |id: i64| {
         sqlx::query_as::<_, (i64, i64)>(
             "SELECT d.card_id, d.card_version FROM decisions d JOIN cards c ON c.id = d.card_id \
@@ -796,7 +796,7 @@ pub async fn report(
 /// Stop: cancel every batch still in its undo window, and stop every approved action that hasn't started. Their cards
 /// go back to Actions for another try.
 pub async fn stop(db: &Db) -> anyhow::Result<StopResult> {
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     let decisions: (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM decisions WHERE batch IN (SELECT id FROM decision_batches WHERE released_at IS NULL)",
     )
@@ -858,7 +858,7 @@ pub async fn decide(db: &Db, card_id: i64, d: &Decide) -> Result<Card, AppError>
         return Err(AppError::Conflict(format!("card {card_id} is {}", enum_str(&card.state))));
     }
     let now = now_ms();
-    let mut tx = db.begin().await?;
+    let mut tx = crate::db::write_tx(&db).await?;
     match d.kind {
         DecisionKind::Later => {
             sqlx::query(

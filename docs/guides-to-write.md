@@ -344,3 +344,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   (QUIETDECK_ALERT_HEARTBEAT_CHANNEL) and pushes a Gatus heartbeat with `/healthz/runners`' verdict, which now
   includes the event log being unreadable and the runner's wake-ups not reaching triage (c45b071; homeserver's Gatus
   Cron Jobs / Alert Path, 65-minute window).
+- **SQLite in WAL mode: a transaction that reads and then writes can fail at once.** Triage's `quietdeck report set`
+  got "internal error" while the runner was writing: `database is locked (code: 517)`, SQLITE_BUSY_SNAPSHOT. A
+  deferred `BEGIN` takes a read snapshot at its first SELECT; when another connection commits before its first write,
+  the write fails immediately, and busy_timeout never retries that. Fix: every write transaction opens with
+  `BEGIN IMMEDIATE` (`db::write_tx`), which takes the write lock up front so a busy database is waited for. The test
+  `a_write_transaction_that_reads_first_waits_instead_of_failing` fails with a plain `BEGIN` (30 November, the
+  quietdeck tab; diagnosis from homeserver pve's Loki search).
