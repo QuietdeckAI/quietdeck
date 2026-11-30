@@ -510,10 +510,13 @@ fn card_does(input: &str) -> String {
 /// done." would hide it.
 pub async fn done(state: &AppState, doc: &Document) -> AppResult<()> {
     let mine = open_cards_of(&state.db, doc.id).await?;
+    // A card another document's writer posted (the overseer's session cards, on Work) is that document's to clear.
     let waiting: Vec<(i64,)> = sqlx::query_as(
-        "SELECT id FROM cards WHERE state IN ('open', 'handed_off', 'failed', 'approved', 'executing', 'revising') \
-         AND section != 'sent' ORDER BY id",
+        "SELECT id FROM cards c WHERE state IN ('open', 'handed_off', 'failed', 'approved', 'executing', 'revising') \
+         AND section != 'sent' AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.removed_at IS NULL AND d.id != ? \
+         AND d.writer_node = c.posted_node AND d.writer_tab = c.posted_tab) ORDER BY id",
     )
+    .bind(doc.id)
     .fetch_all(&state.db)
     .await?;
     // Approved and running cards aren't open, so they count for the Inbox as before; on another document, only its own.
@@ -1648,6 +1651,40 @@ mod tests {
         let r = current(&state.db, r.document_id).await.unwrap().unwrap();
         let got: Vec<(&str, &str)> = r.answers.iter().map(|a| (a.control.as_str(), a.value.as_str())).collect();
         assert_eq!(got, [("patronus", "Done"), ("fp", "Sent: he sent it in Gmail")]);
+    }
+
+    #[tokio::test]
+    async fn the_inbox_is_done_while_a_card_on_work_still_waits() {
+        let state = AppState::for_tests().await;
+        let overseer = SessionRef { node: "agents".into(), tab: "overseer".into(), session_id: None };
+        let work = crate::documents::add(
+            &state,
+            quietdeck_types::document::DocumentAdd {
+                slug: "work".into(),
+                name: "Work".into(),
+                tab: "Work".into(),
+                kind: DocumentKind::Work,
+                writer_node: Some("agents".into()),
+                writer_tab: Some("overseer".into()),
+                position: None,
+            },
+        )
+        .await
+        .unwrap();
+        let close: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
+            "account": "sessions", "thread_key": "t9", "subject": "s", "summary": "x", "section": "actions",
+            "reason": "r", "actions": [{"type": "session", "op": "close", "to": {"node": "mac", "tab": "research"}}]}))
+        .unwrap();
+        let open = quietdeck_types::card::CardState::Open;
+        crate::store::cards::add(&state.db, &overseer, &close, open, None).await.unwrap();
+        let inbox_doc = inbox(&state.db).await.unwrap();
+        let new =
+            |md: &str| quietdeck_types::report::ReportSet { markdown: md.into(), base: None, new: true, change: None };
+        super::set(&state, &me(), &inbox_doc, new("# Inbox\n")).await.unwrap();
+        super::done(&state, &inbox_doc).await.expect("the overseer's card is Work's, not the Inbox's");
+        super::set(&state, &overseer, &work, new("# Work\n")).await.unwrap();
+        let err = super::done(&state, &work).await.unwrap_err().to_string();
+        assert!(err.contains("cards still wait"), "{err}");
     }
 
     #[tokio::test]
