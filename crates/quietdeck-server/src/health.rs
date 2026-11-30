@@ -15,6 +15,10 @@ use crate::state::AppState;
 
 /// A runner's last good mail check may be this old.
 const MAIL_STALE_MS: i64 = 10 * 60_000;
+/// After the deck starts, a runner may take this long to report its first mail check (one check interval, and its
+/// reconnect): until then, having none isn't a problem. 30 Nov 2026: a deploy 18 s before Alertmanager's Watchdog
+/// failed the alert-path heartbeat for half an hour though nothing was wrong.
+const STARTUP_GRACE_MS: i64 = 15 * 60_000;
 /// An approved action may wait this long for its runner.
 const ACTION_STALE_MS: i64 = 15 * 60_000;
 /// The runner's wake-ups may fail to reach its agent this long (an alert not handed over) before it's a problem.
@@ -67,6 +71,7 @@ pub async fn report(state: &AppState, now: i64) -> anyhow::Result<(bool, Value)>
             Some(at) => {
                 problems.push(format!("no complete mail check since {} ({} min)", iso(at), (now - at) / 60_000))
             }
+            None if now - crate::state::STARTED_AT.as_millisecond() < STARTUP_GRACE_MS => {}
             None => problems.push("no complete mail check reported since the deck started".into()),
         }
         // What went wrong in its last check: an account, the support inbox, the lease filters. Each clears on the
@@ -184,6 +189,14 @@ mod tests {
         let (_, body) = report(&state, now).await.unwrap();
         let problems = body["runners"][0]["problems"].to_string();
         assert!(problems.contains("wake-ups haven't reached") && problems.contains("isn't running"), "{body}");
+
+        // Just after the deck starts, a runner that hasn't reported a check yet is fine; a while later it isn't.
+        state.runner_health.lock().unwrap().clear();
+        let started = crate::state::STARTED_AT.as_millisecond();
+        let (_, body) = report(&state, started + 60_000).await.unwrap();
+        assert!(!body["runners"][0]["problems"].to_string().contains("mail check"), "{body}");
+        let (_, body) = report(&state, started + 20 * 60_000).await.unwrap();
+        assert!(body["runners"][0]["problems"].to_string().contains("no complete mail check reported"), "{body}");
 
         // An approved action the runner hasn't run: fine at first, a problem after 15 minutes.
         let me = quietdeck_types::SessionRef { node: "box".into(), tab: "triage".into(), session_id: None };
