@@ -94,10 +94,12 @@ export function shorten(md: string): { title: string; rest: string } {
   return { title: `${whole.slice(0, cut > 30 ? cut : 70)}…`, rest: text };
 }
 
-function lead(md: string): { title: string; rest: string } | null {
-  const m = /^\*\*(.+?)\*\*[:.]?\s*/s.exec(md);
+function lead(md: string): { title: string; rest: string; label: boolean } | null {
+  const m = /^\*\*(.+?)\*\*([:.]?)\s*/s.exec(md);
   if (!m) return null;
-  return { title: m[1].replace(/[.:]\s*$/, "").trim(), rest: md.slice(m[0].length) };
+  // "**Acme's API v2 request:** they want…": a bold lead ending in a colon is a label, whatever follows it.
+  const label = /:\s*$/.test(m[1]) || m[2] === ":";
+  return { title: m[1].replace(/[.:]\s*$/, "").trim(), rest: md.slice(m[0].length), label };
 }
 
 export function reportItems(markdown: string): ReportItem[] {
@@ -145,7 +147,7 @@ export function reportItems(markdown: string): ReportItem[] {
         let body = (split ? split.rest : trimmed).trim();
         // "**docs** finished the guides…": the bold part is only the sentence's subject, so the title is the whole
         // first sentence, up to its control.
-        if (!split || /^[a-z(]/.test(body)) {
+        if (!split || (!split.label && /^[a-z(]/.test(body))) {
           const cut = trimmed.search(HAS_CONTROL);
           const first = cut === -1 ? trimmed : trimmed.slice(0, cut);
           const short = shorten(first);
