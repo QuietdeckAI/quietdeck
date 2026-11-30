@@ -155,10 +155,12 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<()> {
         tracing::warn!(error = %e, "resolving close cards for sessions that have ended");
     }
     // Seen working since it was named: its next idle is new work.
-    sqlx::query(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE overseer_told SET worked = 1 WHERE worked = 0 AND EXISTS (SELECT 1 FROM sessions s \
-         WHERE s.node = overseer_told.node AND s.session_id = overseer_told.session_id AND s.status = 'working')",
-    )
+         WHERE s.node = overseer_told.node AND s.session_id = overseer_told.session_id AND s.status = 'working' \
+           AND NOT {})",
+        crate::board::ANSWERING_CHECKIN
+    )))
     .execute(&state.db)
     .await?;
     let writers: Vec<(String, String)> = sqlx::query_as(
@@ -269,14 +271,16 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
     // While the person is away or asleep, a session starting work again isn't their answer (presence turns
     // semi_present when they look at their phone).
     if !on_work.is_empty() && !away {
-        let resumed: Vec<(String, String, String, String, i64)> = sqlx::query_as(
+        // A turn answering the status board's check-in isn't someone's answer either.
+        let resumed: Vec<(String, String, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at FROM sessions s \
              WHERE s.running = 1 AND s.tab IS NOT NULL AND s.closed_at IS NULL AND s.status = 'working' \
-               AND s.status_changed_at > ?1 - ?2 \
+               AND s.status_changed_at > ?1 - ?2 AND NOT {} \
                AND NOT EXISTS (SELECT 1 FROM overseer_told t WHERE t.node = s.node AND t.session_id = s.session_id \
                     AND t.status_changed_at = s.status_changed_at) \
              ORDER BY s.status_changed_at",
-        )
+            crate::board::ANSWERING_CHECKIN
+        )))
         .bind(now)
         .bind(RESUMED_MS)
         .fetch_all(&state.db)
@@ -565,6 +569,17 @@ mod tests {
         assert_eq!(first.iter().map(|c| c.session_id.as_str()).collect::<Vec<_>>(), ["s1"]);
         let away = changes_for(&state, "laptop", "overseer", now, true).await.unwrap();
         assert!(away.is_empty(), "starting work again isn't the person's answer while they're away: {away:?}");
+        // A turn that started a minute after the status board's check-in is the answer to it, not his.
+        let s1_node: (String,) =
+            sqlx::query_as("SELECT node FROM sessions WHERE session_id = 's1'").fetch_one(&state.db).await.unwrap();
+        sqlx::query("INSERT INTO board_watch (node, session_id, checkin_at) VALUES (?, 's1', ?)")
+            .bind(&s1_node.0)
+            .bind(now - 2 * 60_000)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert!(changes_for(&state, "laptop", "overseer", now, false).await.unwrap().is_empty(), "a check-in reply");
+        sqlx::query("DELETE FROM board_watch").execute(&state.db).await.unwrap();
         assert!(message(&first, now).contains("`security@laptop` started working again"), "{}", message(&first, now));
         sqlx::query("INSERT INTO overseer_told (node, session_id, status, status_changed_at, told_at) VALUES ('laptop', 's1', 'working', ?, ?)")
             .bind(now - 60_000)

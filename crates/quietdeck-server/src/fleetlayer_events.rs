@@ -199,11 +199,17 @@ async fn apply_status(state: &AppState, e: &Event) -> anyhow::Result<()> {
     .await?;
     if status == Some(AgentStatus::Working) {
         // Its next idle is new work for the overseer, however soon it comes.
-        sqlx::query("UPDATE overseer_told SET worked = 1 WHERE worked = 0 AND node = ? AND session_id = ?")
-            .bind(node)
-            .bind(session_id)
-            .execute(&state.db)
-            .await?;
+        // Unless the turn is answering the status board's check-in.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE overseer_told SET worked = 1 WHERE worked = 0 AND node = ? AND session_id = ? AND NOT EXISTS \
+             (SELECT 1 FROM sessions s WHERE s.node = overseer_told.node AND s.session_id = overseer_told.session_id \
+              AND {})",
+            crate::board::ANSWERING_CHECKIN
+        )))
+        .bind(node)
+        .bind(session_id)
+        .execute(&state.db)
+        .await?;
     }
     Ok(())
 }

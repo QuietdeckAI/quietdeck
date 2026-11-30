@@ -19,6 +19,13 @@ use crate::state::AppState;
 const MINUTE: i64 = 60_000;
 /// A turn that starts this soon after a check-in is the answer to it, not new work.
 const REPLY_WITHIN_MS: i64 = 2 * MINUTE;
+
+/// SQL: the session `s` (a `sessions` row) is answering a check-in, its current status having started within two
+/// minutes after one. The overseer's watch leaves such a turn alone too, so a round of check-ins isn't a round of
+/// "started working again" wakes.
+pub const ANSWERING_CHECKIN: &str = "EXISTS (SELECT 1 FROM board_watch w WHERE w.node = s.node \
+     AND w.session_id = s.session_id AND w.checkin_at IS NOT NULL AND s.status_changed_at >= w.checkin_at \
+     AND s.status_changed_at - w.checkin_at <= 120000)";
 /// A row at 100% stays on the board this long after.
 const SHIPPED_FOR_MS: i64 = 2 * 60 * MINUTE;
 const TICK: Duration = Duration::from_secs(60);
