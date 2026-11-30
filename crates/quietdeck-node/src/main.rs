@@ -1,14 +1,9 @@
 //! quietdeck-node: the daemon on each machine that runs agent sessions. It connects out to the deck, watches the orchestrator (herdr),
-//! delivers messages to sessions, writes their summaries, and hands session tokens to the
-//! CLI over its local socket.
-
-use std::path::PathBuf;
+//! delivers messages to sessions, and hands session tokens to the CLI over its local socket.
 
 use clap::{Parser, Subcommand};
 use quietdeck_node::config::{self, NodeConfig};
 use quietdeck_node::{RunOptions, service};
-use quietdeck_types::node::{LocalRequest, LocalResponse};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Parser)]
 #[command(name = "quietdeck-node", version, about = "Quietdeck's node daemon")]
@@ -21,11 +16,6 @@ struct Cli {
 enum Command {
     /// Run the daemon (the default).
     Run,
-    /// Import claude-summarizer's history into the running node, once per machine, before its first sweep.
-    ImportSummaries {
-        /// claude-summarizer's output directory (the one holding index.json).
-        dir: PathBuf,
-    },
     /// Run the node as a service: a launchd agent on macOS, a systemd user service on Linux. Run it again after
     /// moving the binary or changing PATH.
     Install {
@@ -54,28 +44,5 @@ async fn main() -> anyhow::Result<()> {
         Command::Install { no_start } => service::install(&config::home(), !no_start),
         Command::Uninstall => service::uninstall(&config::home()),
         Command::FleetlayerPlugin => quietdeck_node::fleetlayer::run_plugin().await,
-        Command::ImportSummaries { dir } => {
-            let dir = std::fs::canonicalize(&dir).map_err(|e| anyhow::anyhow!("{}: {e}", dir.display()))?;
-            match ask_local(&LocalRequest::ImportSummaries { dir: dir.display().to_string() }).await? {
-                LocalResponse::Imported { records } => {
-                    println!("Imported {records} summary records. The node's sweep runs now.");
-                    Ok(())
-                }
-                LocalResponse::Err { error } => anyhow::bail!(error),
-                other => anyhow::bail!("unexpected answer: {other:?}"),
-            }
-        }
     }
-}
-
-/// One request to the running node on this machine.
-async fn ask_local(req: &LocalRequest) -> anyhow::Result<LocalResponse> {
-    let path = config::socket_path();
-    let stream = tokio::net::UnixStream::connect(&path)
-        .await
-        .map_err(|e| anyhow::anyhow!("the node isn't running ({}: {e})", path.display()))?;
-    let (r, mut w) = stream.into_split();
-    w.write_all(format!("{}\n", serde_json::to_string(req)?).as_bytes()).await?;
-    let line = BufReader::new(r).lines().next_line().await?.ok_or_else(|| anyhow::anyhow!("the node hung up"))?;
-    Ok(serde_json::from_str(&line)?)
 }

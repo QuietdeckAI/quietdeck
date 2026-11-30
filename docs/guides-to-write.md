@@ -379,3 +379,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   in the spec as deprecated and answer 410 Gone with the pointer, like the leases routes, so v1 stays additive. The
   deployment must drop the 8081 Service, probe and tunnel ingress in the same rollout (1 December, the quietdeck
   features tab).
+- **Retiring a module whose helpers something else borrowed.** The node's summaries module is gone (sc-8259):
+  Fleetlayer's summaries plugin writes summaries, the deck's store, who-has and the Fleetlayer feed stay, and the
+  catch-up falls back to Fleetlayer as before. The footgun: the transcript viewer imported the module's noise filter
+  and tool-line helpers (`summaries::transcript`), so deleting the folder would have broken it; those moved to
+  `crates/quietdeck-node/src/transcript.rs`. node.yaml's `summaries:` key stays accepted, warning only when it turns
+  summaries on, since every live node had `enabled: false` and a warning on each would be noise (1 December, the
+  quietdeck features tab).

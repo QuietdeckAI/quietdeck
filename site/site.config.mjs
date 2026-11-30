@@ -46,5 +46,4 @@ export const pages = [
   { file: "configuration", group: "Reference", label: "Configuration" },
   { file: "orchestrators", group: "Reference", label: "Orchestrators" },
   { file: "claude-code-messaging", group: "Reference", label: "Claude Code messaging" },
-  { file: "summaries-interface", group: "Advanced", label: "Summaries interface" },
 ];

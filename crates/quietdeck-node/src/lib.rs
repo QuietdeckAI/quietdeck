@@ -11,7 +11,7 @@ pub mod orchestrator;
 pub mod prompts;
 pub mod runner;
 pub mod service;
-pub mod summaries;
+pub mod transcript;
 pub mod transcripts;
 pub mod viewer;
 pub mod watch;
@@ -21,8 +21,7 @@ use std::sync::Arc;
 
 use quietdeck_types::directory::SessionInfo;
 use quietdeck_types::node::NodeFrame;
-use quietdeck_types::summary::SessionSignal;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::Mutex;
 
 use crate::config::NodeConfig;
 
@@ -35,7 +34,6 @@ pub struct Node {
     /// The program that runs this machine's sessions (herdr's TUI).
     pub orchestrator: Arc<dyn orchestrator::Orchestrator>,
     pub sessions: Mutex<Vec<SessionInfo>>,
-    pub summaries: Option<summaries::SummariesHandle>,
     pub tokens: local::TokenCache,
     /// The runner's headless agent turns running now, for the identity of the CLI calls they make.
     pub headless_turns: Arc<local::HeadlessTurns>,
@@ -104,30 +102,13 @@ pub async fn run(config: NodeConfig, opts: RunOptions) -> anyhow::Result<()> {
         })));
     // A message the orchestrator types into a session by itself is typed like a person's: it isn't one.
     for message in orchestrator.own_messages() {
-        summaries::set_auto_continue_message(&message);
+        transcript::set_auto_continue_message(&message);
     }
     // Check the token now, so a bad one stops the daemon at start instead of looping on reconnects.
     config.node_token()?;
     let home = config::home();
     let state = config::state_dir();
     std::fs::create_dir_all(&state)?;
-
-    let (signal_tx, signal_rx) = mpsc::channel::<SessionSignal>(256);
-    let (summary_tx, mut summary_rx) = mpsc::channel(256);
-    let summaries = config.summaries.enabled.then(|| {
-        summaries::spawn(
-            config.summaries.clone(),
-            summaries::SummariesEnv {
-                state_dir: state.join("summaries"),
-                home: home.clone(),
-                claude_program: PathBuf::from(&config.programs.claude),
-                coordinator_socket: Some(rotator_dir(&home).join("coordinator.sock")),
-                time_zone: jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").to_string(),
-            },
-            signal_rx,
-            summary_tx,
-        )
-    });
 
     let node = Arc::new(Node {
         deliverer: deliver::Deliverer::new(&home, orchestrator.clone()),
@@ -136,7 +117,6 @@ pub async fn run(config: NodeConfig, opts: RunOptions) -> anyhow::Result<()> {
         home,
         link: link::Link::default(),
         sessions: Mutex::default(),
-        summaries,
         tokens: local::TokenCache::default(),
         headless_turns: Arc::default(),
         runner: std::sync::OnceLock::new(),
@@ -187,21 +167,9 @@ pub async fn run(config: NodeConfig, opts: RunOptions) -> anyhow::Result<()> {
         tracing::info!(agent = %cfg.agent.tab, "runner on");
     }
 
-    // Summaries go to the deck as they come.
-    {
-        let node = node.clone();
-        tokio::spawn(async move {
-            while let Some(event) = summary_rx.recv().await {
-                node.link.push_kept(NodeFrame::Summary { event }).await;
-            }
-        });
-    }
-
     if opts.watch_orchestrator {
-        tokio::spawn(watch::run(node.clone(), signal_tx));
+        tokio::spawn(watch::run(node.clone()));
         tokio::spawn(prompts::run(node.clone()));
-    } else {
-        drop(signal_tx);
     }
     tokio::spawn(link::run(node.clone()));
     let socket = config::socket_path();
@@ -211,12 +179,6 @@ pub async fn run(config: NodeConfig, opts: RunOptions) -> anyhow::Result<()> {
     }
     let _ = std::fs::remove_file(&socket);
     Ok(())
-}
-
-fn rotator_dir(home: &std::path::Path) -> PathBuf {
-    std::env::var_os("CLAUDE_ACCOUNT_ROTATOR_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".claude/account-rotator"))
 }
 
 async fn shutdown() {

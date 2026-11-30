@@ -13,7 +13,7 @@ None of the files hold a secret. Where a token or password is needed, the file n
 environment variable, and your secrets manager fills it ([Secrets for agents](secrets-management.md)).
 
 Both YAML files refuse a key they don't know, so a typo stops the program with an error instead of being ignored. The
-`summaries:` and `usage:` sections of `node.yaml` are the exception: they ignore unknown keys. Change a file, then
+`usage:` section of `node.yaml` is the exception: it ignores unknown keys. Change a file, then
 restart what reads it: `quietdeck-node install` restarts a node, and the deck reads `deck.yaml` again when its
 container restarts.
 
@@ -54,20 +54,9 @@ from the deck or a card ([Starting, resuming and closing sessions](getting-start
 
 ### summaries
 
-Session summaries, written by headless Claude Code on this machine ([Session
-summaries](getting-started.md#session-summaries), [the module's interface](summaries-interface.md)).
-
-| Key | Type | Default | What it does |
-|---|---|---|---|
-| `summaries.enabled` | bool | `true` | Summarise this machine's sessions. |
-| `summaries.idle_seconds` | number | `60` | How long a session must stay idle before it's summarised. |
-| `summaries.min_gap_seconds` | number | `1800` | At most one summary per session in this window. Raise it to spend less. |
-| `summaries.max_concurrent` | number | `2` | Summary calls at once on this machine. |
-| `summaries.input_cap_chars` | number | `48000` | The most new activity, in characters, one call reads. |
-| `summaries.daily_chunk_days` | number | `30` | Older history is summarised by day for this many days, then by week. |
-| `summaries.sweep` | bool | `true` | Run a sweep when the node starts and once a day, which catches sessions that crashed. |
-| `summaries.model` | string | `sonnet` | The model for summary and catch-up calls. |
-| `summaries.user_name` | string | `""` | Your name, as the prompts use it ("since Sam's last message"). Empty means "the user". |
+Retired. The node no longer writes session summaries: Fleetlayer's summaries plugin does ([Session
+summaries](getting-started.md#session-summaries)). A node still starts with a `summaries:` section and ignores it,
+with a warning in its log when the section turns summaries on.
 
 ### usage
 

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use futures::{SinkExt, StreamExt};
-use quietdeck_types::node::{CatchupReply, DeckFrame, DeckRequest, NodeFrame, NodeRequest, PROTOCOL_VERSION, Reply};
+use quietdeck_types::node::{DeckFrame, DeckRequest, NodeFrame, NodeRequest, PROTOCOL_VERSION, Reply};
 use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -246,13 +246,8 @@ async fn answer(node: &Node, request: DeckRequest) -> Reply {
         DeckRequest::SearchTranscripts { query, limit } => {
             Reply::ok(&crate::transcripts::search_here(node.home.clone(), query, limit.min(500) as usize).await)
         }
-        DeckRequest::Catchup { session_id } => match &node.summaries {
-            Some(s) => match s.catchup(crate::summaries::CatchupRequest { session_id, transcript: None }).await {
-                Ok(catchup) => Reply::ok(&CatchupReply { catchup }),
-                Err(e) => Reply::Err { error: e.to_string() },
-            },
-            None => Reply::Err { error: "summaries are off on this node".into() },
-        },
+        // Catch-ups are Fleetlayer's summaries plugin's (the deck asks it next); the node's own module is gone.
+        DeckRequest::Catchup { .. } => Reply::Err { error: "this node doesn't write catch-ups".into() },
         DeckRequest::Transcript { session_id, query } => {
             match crate::viewer::page(node.home.clone(), session_id, query).await {
                 Ok(page) => Reply::ok(&page),

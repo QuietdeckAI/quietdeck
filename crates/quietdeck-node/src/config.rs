@@ -5,7 +5,6 @@
 
 use std::path::{Path, PathBuf};
 
-use quietdeck_types::summary::SummariesConfig;
 use quietdeck_types::usage::UsageConfig;
 use serde::Deserialize;
 
@@ -13,8 +12,10 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct NodeConfig {
     pub node: NodeSection,
+    /// The old summaries module's section, retired (sc-8259): Fleetlayer's summaries plugin writes summaries now. Still
+    /// accepted so a node.yaml that has one starts; nothing reads it, and one that turns summaries on gets a warning.
     #[serde(default)]
-    pub summaries: SummariesConfig,
+    pub summaries: Option<serde_json::Value>,
     #[serde(default)]
     pub usage: UsageConfig,
     #[serde(default)]
@@ -140,6 +141,13 @@ impl NodeConfig {
         {
             r.check().map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         }
+        if c.summaries.as_ref().is_some_and(|s| s.get("enabled").and_then(serde_json::Value::as_bool) != Some(false)) {
+            tracing::warn!(
+                "{}: the summaries: section is ignored: the node no longer writes summaries, Fleetlayer's summaries \
+                 plugin does. Remove the section.",
+                path.display()
+            );
+        }
         if c.matrix.is_some() {
             tracing::warn!(
                 "{}: the matrix: section is ignored: Quietdeck's own Matrix reader is gone, and the deck reads rooms \
@@ -205,7 +213,6 @@ mod tests {
     fn the_example_parses() {
         let c: NodeConfig = yaml_serde::from_str(include_str!("../../../deploy/node.example.yaml")).unwrap();
         assert_eq!(c.node.name, "laptop");
-        assert!(c.summaries.enabled);
         let runner = c.runner.expect("the example has a runner section");
         assert!(!runner.enabled, "off unless the user turns it on");
         runner.check().unwrap();
@@ -216,6 +223,18 @@ mod tests {
         let yaml = "node: { name: m, deck: \"https://d.example\" }\nusage: { enabled: true, poll_minutes: 5, claude: false, codex: true, serve_coordinator_api: true }\n";
         let c: NodeConfig = yaml_serde::from_str(yaml).unwrap();
         assert!(c.usage.enabled && c.usage.codex);
+    }
+
+    #[test]
+    fn an_old_summaries_section_still_loads_and_is_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("node.yaml");
+        for section in
+            ["summaries: { enabled: false }", "summaries: { enabled: true, idle_seconds: 60, model: sonnet }"]
+        {
+            std::fs::write(&p, format!("node: {{ name: m, deck: \"https://d.example\" }}\n{section}\n")).unwrap();
+            assert!(NodeConfig::load(&p).unwrap().summaries.is_some(), "{section}");
+        }
     }
 
     #[test]

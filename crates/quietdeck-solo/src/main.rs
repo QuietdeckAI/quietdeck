@@ -214,7 +214,7 @@ fn label(id: &str, a: &Account) -> String {
     })
 }
 
-/// The node's settings: the runner on, gog for mail, the agent headless, and nothing else (no summaries, no usage).
+/// The node's settings: the runner on, gog for mail, the agent headless, and nothing else (no usage).
 pub fn node_config(c: &SoloConfig, token_file: &Path) -> anyhow::Result<quietdeck_node::config::NodeConfig> {
     let accounts: serde_json::Map<String, Value> =
         c.accounts.iter().map(|(id, a)| (id.clone(), json!({"address": a.address, "label": label(id, a)}))).collect();
@@ -237,7 +237,6 @@ pub fn node_config(c: &SoloConfig, token_file: &Path) -> anyhow::Result<quietdec
     }
     let v = json!({
         "node": {"name": NODE, "deck": deck_url(c), "token_file": token_file.display().to_string()},
-        "summaries": {"enabled": false},
         "usage": {"enabled": false},
         "runner": runner,
     });
@@ -558,7 +557,7 @@ mod tests {
         let c = solo("accounts:\n  personal: { address: me@example.com }\n");
         let n = node_config(&c, Path::new("/tmp/t")).unwrap();
         assert_eq!(n.node.deck, "http://127.0.0.1:7350");
-        assert!(!n.summaries.enabled && !n.usage.enabled);
+        assert!(n.summaries.is_none() && !n.usage.enabled);
         let r = n.runner.unwrap();
         assert!(r.enabled);
         assert_eq!(r.agent.tab, "email triage");

@@ -5,13 +5,12 @@ across machines: a node on each machine, plugins, and access rules that decide w
 of it, Quietdeck's messages go through those access rules, the deck reads Fleetlayer's session summaries, and a
 triage agent on its own Unix user can be woken by a runner that keeps the mail credential in your own user.
 
-Without Fleetlayer, Quietdeck's nodes deliver messages to agent sessions themselves and write their own session
-summaries, so solo on a laptop, or a deck on a server, needs nothing else. This guide covers the three places the two
-meet. You can set them up one at a time:
+Without Fleetlayer, Quietdeck's nodes deliver messages to agent sessions themselves, so solo on a laptop, or a deck on
+a server, needs nothing else; session summaries come only from Fleetlayer. This guide covers the places the two meet.
+You can set them up one at a time:
 
 - Quietdeck's messages go out through Fleetlayer, so Fleetlayer's access rules apply to them.
 - The deck reads the session summaries Fleetlayer's summaries plugin writes.
-- Quietdeck's summaries pick their Claude account from the socket Fleetlayer's Claude accounts plugin serves.
 
 The examples use two machines, `laptop` and `build-server`, and a triage agent in a tab named `email triage` on its
 own Unix user, `triage`, on `build-server` ([Run the triage agent on its own Unix user](triage-agent-own-user.md)).
@@ -170,8 +169,7 @@ node, whose token the agent can't read.
 ## Read Fleetlayer's summaries in the deck
 
 On a machine where Fleetlayer's [summaries plugin](https://fleetlayer.ai/docs/plugins/summaries/) writes the summaries, the
-deck can pull them into its own store, so the Sessions screen, search and the digest work as they do with Quietdeck's
-own. Give the deck Fleetlayer's control plane address and a read-scoped token:
+deck pulls them into its own store, for the Sessions screen, search, who-has and the digest. Give the deck Fleetlayer's control plane address and a read-scoped token:
 
 ```sh
 fleetlayer-control token add quietdeck-deck --scope read
@@ -192,12 +190,9 @@ status for each session. Fleetlayer keeps an ended session for an hour, so the d
 (`--all`, `--since`) and for machines without Fleetlayer. On a machine Fleetlayer knows, a running session Fleetlayer
 doesn't list is left out. When Fleetlayer doesn't answer within 3 seconds, the deck shows its own table.
 
-For "since your last message", the deck asks the session's Quietdeck node first and Fleetlayer when the node can't
-answer.
-
-Turn Quietdeck's own summaries off on a machine where Fleetlayer's plugin writes them (`summaries: { enabled: false }`
-in Quietdeck's `node.yaml`), or both spend tokens summarising the same sessions. A record for the same session and
-period replaces the older one, so nothing shows twice.
+For "since your last message", the deck asks Fleetlayer for the catch-up (an older Quietdeck node that still writes
+summaries is asked first). Quietdeck's node no longer writes summaries; a `summaries:` section in its `node.yaml` is
+ignored.
 
 ## Starting, resuming and closing sessions
 
@@ -334,9 +329,7 @@ plugin](https://fleetlayer.ai/docs/plugins/claude-auth-manager/), which serves t
 `coordinator.sock`. Quietdeck's node never reads a Claude sign-in or serves that socket; the old `usage.claude` and
 `usage.serve_coordinator_api` keys in its `node.yaml` are accepted and ignored.
 
-Quietdeck's summaries still read the socket to pick the account with the soonest weekly reset for their calls,
-whichever program serves it. They look in `~/.claude/account-rotator`, or `CLAUDE_ACCOUNT_ROTATOR_DIR`. Codex usage
-stays with Quietdeck's node.
+Codex usage stays with Quietdeck's node.
 
 ## Where this lives in Quietdeck
 
@@ -356,4 +349,3 @@ stays with Quietdeck's node.
   [crates/quietdeck-server/src/fleetlayer_handoffs.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-server/src/fleetlayer_handoffs.rs)
 - Every setting and environment variable: [Configuration](../configuration.md), and the deck's in
   [deploy/README.md](https://github.com/QuietdeckAI/quietdeck/blob/main/deploy/README.md)
-- The summaries module's contract: [summaries-interface.md](../summaries-interface.md)

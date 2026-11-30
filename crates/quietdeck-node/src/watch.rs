@@ -1,5 +1,5 @@
-//! The orchestrator's sessions, live: the node follows its event stream and pushes each change to the deck and the
-//! summaries module as it happens.
+//! The orchestrator's sessions, live: the node follows its event stream and pushes each change to the deck as it
+//! happens.
 //!
 //! - Status changes come straight from its status events.
 //! - Close events (a tab closed, an agent exited) say how a session ended.
@@ -18,8 +18,6 @@ use std::time::Duration;
 use quietdeck_types::AgentStatus;
 use quietdeck_types::directory::{SessionEnd, SessionInfo};
 use quietdeck_types::node::NodeFrame;
-use quietdeck_types::summary::{SessionFacts, SessionSignal};
-use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::Node;
@@ -35,8 +33,8 @@ const DOWN_AFTER: Duration = Duration::from_secs(10);
 /// Sessions recently pushed as not running: a close event that arrives just after still says how they ended.
 const GONE_LIMIT: usize = 64;
 
-pub async fn run(node: Arc<Node>, signals: mpsc::Sender<SessionSignal>) {
-    let mut w = Watcher { node, signals, gone: VecDeque::new() };
+pub async fn run(node: Arc<Node>) {
+    let mut w = Watcher { node, gone: VecDeque::new() };
     let mut backoff = Duration::from_secs(1);
     let mut down_since: Option<Instant> = None;
     let mut warned_old = false;
@@ -80,7 +78,6 @@ pub async fn run(node: Arc<Node>, signals: mpsc::Sender<SessionSignal>) {
 
 struct Watcher {
     node: Arc<Node>,
-    signals: mpsc::Sender<SessionSignal>,
     gone: VecDeque<String>,
 }
 
@@ -182,9 +179,6 @@ impl Watcher {
             .link
             .push(NodeFrame::SessionClosed { session_id: session_id.to_string(), at, ended: Some(end) })
             .await;
-        if known {
-            let _ = self.signals.send(SessionSignal::Closed { session_id: session_id.to_string(), at }).await;
-        }
     }
 
     async fn reconcile(&mut self) {
@@ -220,7 +214,6 @@ impl Watcher {
             let at = jiff::Timestamp::now();
             let gone = SessionInfo { running: false, status: AgentStatus::Unknown, status_changed_at: at, ..b.clone() };
             self.node.link.push(NodeFrame::Session { session: gone }).await;
-            let _ = self.signals.send(SessionSignal::Closed { session_id: b.session_id.clone(), at }).await;
             self.gone.push_back(b.session_id.clone());
             if self.gone.len() > GONE_LIMIT {
                 self.gone.pop_front();
@@ -228,19 +221,8 @@ impl Watcher {
         }
     }
 
-    /// A running session changed: tell the deck and the summaries module.
+    /// A running session changed: tell the deck.
     async fn pushed(&self, s: &SessionInfo) {
         self.node.link.push(NodeFrame::Session { session: s.clone() }).await;
-        let facts = SessionFacts {
-            session_id: s.session_id.clone(),
-            agent: s.agent,
-            tab: s.tab.clone(),
-            cwd: s.cwd.clone(),
-            transcript: None,
-        };
-        let _ = self
-            .signals
-            .send(SessionSignal::Status { session: facts, status: s.status, at: s.status_changed_at })
-            .await;
     }
 }

@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::session::{AgentKind, AgentStatus};
+use crate::session::AgentKind;
 
 /// The stretch of activity a record covers.
 ///
@@ -135,84 +135,6 @@ pub struct SummaryPush {
     pub event: SummaryEvent,
 }
 
-/// What the node tells the summaries module about a session: one per herdr status change, plus one for every
-/// session the node finds when it starts (so the module can sweep).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[ts(export)]
-pub enum SessionSignal {
-    /// herdr reported a status for the session (`pane.agent_status_changed`, or the snapshot at start-up).
-    Status {
-        session: SessionFacts,
-        status: AgentStatus,
-        #[ts(type = "string")]
-        #[schemars(with = "String")]
-        at: Timestamp,
-    },
-    /// The tab closed or the agent's process exited (not a herdr restart, not the machine sleeping).
-    Closed {
-        session_id: String,
-        #[ts(type = "string")]
-        #[schemars(with = "String")]
-        at: Timestamp,
-    },
-}
-
-/// What the node knows about a session from herdr, passed with each signal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export)]
-pub struct SessionFacts {
-    pub session_id: String,
-    pub agent: AgentKind,
-    /// The herdr tab label.
-    pub tab: Option<String>,
-    pub cwd: Option<String>,
-    /// The transcript file, when the node has resolved it. The module discovers it itself otherwise.
-    pub transcript: Option<String>,
-}
-
-/// The module's settings, from `summaries:` in node.yaml. Every field has the plan's default.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
-#[serde(default)]
-#[ts(export)]
-pub struct SummariesConfig {
-    pub enabled: bool,
-    /// How long a session must stay idle before it's summarised.
-    #[ts(type = "number")]
-    pub idle_seconds: u64,
-    /// At most one summary per session in this window; an idle inside it is scheduled for when it ends.
-    #[ts(type = "number")]
-    pub min_gap_seconds: u64,
-    /// Summary calls at once on this machine.
-    pub max_concurrent: u32,
-    /// Input cap per call, in characters.
-    pub input_cap_chars: u32,
-    /// Old history is chunked by day for this many days, by ISO week before that.
-    pub daily_chunk_days: u32,
-    /// Run a sweep when the node starts and once a day.
-    pub sweep: bool,
-    /// The model for summary and catch-up calls.
-    pub model: String,
-    /// The person's name the prompts use ("since Sam's last message"). Empty means "the user".
-    pub user_name: String,
-}
-
-impl Default for SummariesConfig {
-    fn default() -> Self {
-        SummariesConfig {
-            enabled: true,
-            idle_seconds: 60,
-            min_gap_seconds: 30 * 60,
-            max_concurrent: 2,
-            input_cap_chars: 48_000,
-            daily_chunk_days: 30,
-            sweep: true,
-            model: "sonnet".into(),
-            user_name: String::new(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,13 +143,5 @@ mod tests {
     fn period_serialises_with_kind_and_key() {
         let p = SummaryPeriod::Hour("2026-11-23T14".into());
         assert_eq!(serde_json::to_string(&p).unwrap(), r#"{"kind":"hour","key":"2026-11-23T14"}"#);
-    }
-
-    #[test]
-    fn config_fills_defaults() {
-        let c: SummariesConfig = serde_json::from_str(r#"{"idle_seconds": 90}"#).unwrap();
-        assert_eq!(c.idle_seconds, 90);
-        assert_eq!(c.min_gap_seconds, 1800);
-        assert_eq!(c.max_concurrent, 2);
     }
 }

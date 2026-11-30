@@ -176,12 +176,8 @@ async fn respond(node: &Node, req: LocalRequest, peer_pid: Option<u32>) -> Local
         }),
         // Usage readings are Fleetlayer's; kept answering, empty, for older callers.
         LocalRequest::Usage => LocalResponse::Usage { accounts: vec![] },
-        LocalRequest::ImportSummaries { dir } => match &node.summaries {
-            Some(s) => match s.import_claude_summarizer(dir.into()).await {
-                Ok(records) => LocalResponse::Imported { records },
-                Err(e) => LocalResponse::Err { error: e.to_string() },
-            },
-            None => LocalResponse::Err { error: "summaries are off in node.yaml".into() },
+        LocalRequest::ImportSummaries { .. } => LocalResponse::Err {
+            error: "the node's summaries module is gone: Fleetlayer's summaries plugin writes them".into(),
         },
         LocalRequest::Token { session_id, claude_pid, address } => {
             let session = verify_session(node, peer_pid, session_id, claude_pid, address).await;

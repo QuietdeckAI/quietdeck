@@ -6,15 +6,6 @@ node:
   deck: https://quietdeck.example.com           # the deck's URL (QUIETDECK_PUBLIC_URL)
   token_file: ~/.config/quietdeck/node-token    # mode 600; or token_env: QUIETDECK_NODE_TOKEN
 
-# Session summaries (headless Claude Code on this machine). Every key is optional; these are the defaults.
-summaries:
-  enabled: true
-  idle_seconds: 60          # summarise a session once it has been idle this long
-  min_gap_seconds: 1800     # at most one summary per session in this window
-  max_concurrent: 2         # summary calls at once on this machine
-  model: sonnet
-  user_name: ""             # your name, for the prompts ("since Sam's last message"); empty means "the user"
-
 # Account usage for this machine's Codex sign-in. No token leaves the machine. Claude sign-ins, their usage and the
 # account rotator's coordinator are Fleetlayer's claude-auth-manager plugin's.
 usage:
