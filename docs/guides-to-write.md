@@ -365,3 +365,9 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   node logs a warning naming the replacement (test `an_old_matrix_section_still_loads_and_is_ignored`). The reader went
   only after a real alert logged `room messages from Fleetlayer read=1` on the Fleetlayer path. Docs:
   `docs/guides/matrix-source.md` now describes the Fleetlayer path (1 December, the quietdeck features tab).
+- **A site's favicon set, not just an SVG.** quietdeck.ai had only /favicon.svg, so /favicon.ico and
+  /apple-touch-icon.png 404'd (iOS home screen, older Safari, tools that fetch /favicon.ico). The set now comes from the
+  RealFaviconGenerator CLI (`npx realfavicon generate site/public/favicon.svg site/favicon-settings.json <markups.json>
+  <dir>`): touch and manifest icons get an opaque background, since iOS fills transparency with black. Footgun:
+  Starlight's `favicon` option renders the SVG as `rel="shortcut icon"`, so the docs head links the .ico as
+  `rel="icon"` to avoid two shortcut icons (sc-8250, 1 December, the quietdeck features tab).

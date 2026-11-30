@@ -1,0 +1,21 @@
+{
+  "icon": {
+    "desktop": {
+      "regularIconTransformation": { "type": "none", "backgroundRadius": 0, "backgroundColor": "#090e12", "imageScale": 1, "brightness": 1 },
+      "darkIconType": "none",
+      "darkIconTransformation": { "type": "none", "backgroundRadius": 0, "backgroundColor": "#090e12", "imageScale": 1, "brightness": 1 }
+    },
+    "touch": {
+      "transformation": { "type": "background", "backgroundRadius": 0, "backgroundColor": "#090e12", "imageScale": 1, "brightness": 1 },
+      "appTitle": "Quietdeck"
+    },
+    "webAppManifest": {
+      "transformation": { "type": "background", "backgroundRadius": 0, "backgroundColor": "#090e12", "imageScale": 1, "brightness": 1 },
+      "backgroundColor": "#090e12",
+      "themeColor": "#090e12",
+      "name": "Quietdeck",
+      "shortName": "Quietdeck"
+    }
+  },
+  "path": "/"
+}
