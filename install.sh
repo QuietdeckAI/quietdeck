@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Quietdeck solo and the quietdeck command for this user from the latest GitHub release:
+# Install Quietdeck solo, quietdeck-node and the quietdeck command for this user from the latest GitHub release:
 #   curl -fsSL https://quietdeck.ai/install.sh | sh
 # They go into ~/.local/lib/quietdeck/<version>/, with symlinks in ~/.local/bin. The download is checked against the
 # release's SHA256SUMS. Set QUIETDECK_VERSION=v0.1.0 to pick a release.
@@ -31,7 +31,8 @@ lib="$HOME/.local/lib/quietdeck"
 mkdir -p "$lib" "$HOME/.local/bin"
 rm -rf "${lib:?}/$version"
 mv "$tmp/$name" "$lib/$version"
-for b in quietdeck-solo quietdeck; do
+for b in quietdeck-solo quietdeck-node quietdeck; do
+  [ -f "$lib/$version/$b" ] || continue
   ln -sfn "$lib/$version/$b" "$HOME/.local/bin/$b"
 done
 echo "Installed Quietdeck $version in $lib/$version, linked from ~/.local/bin."

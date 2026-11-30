@@ -1,4 +1,4 @@
-# On a version tag (v0.1.0), build quietdeck-solo and the quietdeck CLI for Linux and macOS, attest where each came
+# On a version tag (v0.1.0), build quietdeck-solo, quietdeck-node and the quietdeck CLI for Linux and macOS, attest where each came
 # from, and publish them with SHA-256 checksums as a GitHub release, for install.sh
 # (`curl -fsSL https://quietdeck.ai/install.sh | sh`).
 # Adapted from Fleetlayer's release.yml (Apache 2.0, see NOTICE): Quietdeck's binaries, and the web app built first,
@@ -46,18 +46,17 @@ jobs:
       - name: Check the web app is there to embed
         run: test -f web/dist/index.html
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p quietdeck-solo -p quietdeck-cli
+        run: cargo build --release --locked --target ${{ matrix.target }} -p quietdeck-solo -p quietdeck-node -p quietdeck-cli
       - name: Package
         shell: bash
         run: |
           set -euo pipefail
           name=quietdeck-${GITHUB_REF_NAME}-${{ matrix.target }}
           mkdir -p "dist/$name"
-          for b in quietdeck-solo quietdeck; do
+          for b in quietdeck-solo quietdeck-node quietdeck; do
             cp "target/${{ matrix.target }}/release/$b" "dist/$name/"
           done
           cp LICENSE NOTICE README.md "dist/$name/"
-          cp NOTICE "dist/$name/" 2>/dev/null || true
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - uses: actions/attest-build-provenance@v2
         with:
