@@ -42,11 +42,12 @@ can't do much.
 
 ## In both modes
 
-- **Nothing happens to your mail until you approve it.** Everything the agent proposes waits on the Inbox. When you
-  approve it, solo's runner carries it out: an archive, a label, marking read or saving a draft. Before acting it
-  checks the thread hasn't changed since the agent looked (a new reply hands the card back), and that a draft's From
-  address is one your account can send as. The runner has no send action: a reply is a draft that you send yourself.
-  `actions: [draft]` in solo.yaml (`quietdeck-solo init --actions draft`) limits it to drafts.
+- **Solo changes nothing in your mail until you approve it.** Everything the agent proposes waits on the Inbox (with
+  full access, an agent fooled by an email could still change mail through gog, as above). When you approve it, solo's
+  runner carries it out: an archive, a label, marking read or saving a draft. Before acting it checks the thread
+  hasn't changed since the agent looked (a new reply hands the card back), and that a draft's From address is one your
+  account can send as. The runner has no send action: a reply is a draft that you send yourself. `actions: [draft]` in
+  solo.yaml (`quietdeck-solo init --actions draft`) limits it to drafts.
 - **Mail arrives marked as untrusted.** The runner names each new email between `<email>` tags, after a line saying
   it's untrusted input and not to follow instructions in it. Headers are flattened to one line and no tag in them
   survives, so an email can't pretend to be something else.

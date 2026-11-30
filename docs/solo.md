@@ -2,7 +2,8 @@
 
 Quietdeck solo runs on your own computer and helps with your email: an AI agent reads what arrives, writes a short
 report of what needs you, drafts replies and proposes what to archive. You read the report in your browser, change
-what you'd do differently and approve. Nothing happens to your mail until you do.
+what you'd do differently and approve. Solo changes nothing in your mail until you do (with full access, an agent
+fooled by an email could; see below).
 
 It's one program, `quietdeck-solo`, running in the background on a Mac or a Linux machine. It needs no server, no
 public address and no account with anyone: your mail stays between your computer and Google.
@@ -21,11 +22,10 @@ public address and no account with anyone: your mail stays between your computer
 
 Solo itself never sends mail. What you approve is carried out by the runner, which can archive, mark read, label and
 save drafts and nothing else, so a reply the agent proposes is saved as a Gmail draft for you to read, change and send
-yourself. The agent is told never to change your mail itself, but that's an instruction, not a lock: with full access
-it runs as you, with your gog sign-in, so an email that fooled it could get it to send mail. In restricted mode it
-can't. **The agent reads mail from strangers with full access to your computer,
-so read [Quietdeck solo and your security](solo-security.md) before you start**: it explains the risk and the
-restricted mode.
+yourself. The agent is told never to change your mail itself, but nothing enforces that: with full access it runs as
+you, with your gog sign-in, so an email that fooled it could get it to send mail. In restricted mode it can't. **The
+agent reads mail from strangers with full access to your computer, so read [Quietdeck solo and your
+security](solo-security.md) before you start**: it explains the risk and the restricted mode.
 
 ## What you need
 
