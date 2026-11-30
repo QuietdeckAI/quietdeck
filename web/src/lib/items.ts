@@ -70,6 +70,30 @@ function plain(md: string): string {
 }
 
 /** Splits "**Lead.** the rest" into the lead (without its last full stop or colon) and the rest. */
+/** A title longer than this reads as a paragraph in Focus's heading. */
+const TITLE_MAX = 90;
+
+/**
+ * An item's first sentence as a heading-sized title, and the words left over for the body. "obsidian-livesync PR
+ * 1381: vrtmrz wants the separate branch…" is titled "obsidian-livesync PR 1381"; a long sentence without such a
+ * label keeps its first sentence; failing both, it's cut at a word, and the body keeps the whole text so nothing is
+ * lost.
+ */
+export function shorten(md: string): { title: string; rest: string } {
+  const text = md.trim();
+  const whole = plain(text).replace(/[.:]\s*$/, "");
+  if (whole.length <= TITLE_MAX) return { title: whole, rest: "" };
+  // A label before a colon ("API v2 choice for sc-7951: making…"), not a time (10:30) or a URL.
+  const colon = /^(.{8,70}?):\s+(\S[\s\S]*)$/.exec(text);
+  if (colon && !/https?$/.test(colon[1])) return { title: plain(colon[1]).trim(), rest: colon[2] };
+  const sentence = /^(.{20,}?[.?!])\s+(\S[\s\S]*)$/.exec(text);
+  if (sentence && plain(sentence[1]).length <= TITLE_MAX) {
+    return { title: plain(sentence[1]).replace(/\.$/, ""), rest: sentence[2] };
+  }
+  const cut = whole.lastIndexOf(" ", 70);
+  return { title: `${whole.slice(0, cut > 30 ? cut : 70)}…`, rest: text };
+}
+
 function lead(md: string): { title: string; rest: string } | null {
   const m = /^\*\*(.+?)\*\*[:.]?\s*/s.exec(md);
   if (!m) return null;
@@ -124,8 +148,13 @@ export function reportItems(markdown: string): ReportItem[] {
         if (!split || /^[a-z(]/.test(body)) {
           const cut = trimmed.search(HAS_CONTROL);
           const first = cut === -1 ? trimmed : trimmed.slice(0, cut);
-          title = plain(first).replace(/[.:]\s*$/, "");
-          body = cut === -1 ? "" : trimmed.slice(cut).trim();
+          const short = shorten(first);
+          title = short.title;
+          body = [short.rest, cut === -1 ? "" : trimmed.slice(cut).trim()].filter(Boolean).join("\n\n");
+        } else if (title.length > TITLE_MAX) {
+          const short = shorten(title);
+          title = short.title;
+          body = [short.rest, body].filter(Boolean).join("\n\n");
         }
         push({ section: [h1, h2].filter(Boolean), title, body }, text);
         groupStart = j;

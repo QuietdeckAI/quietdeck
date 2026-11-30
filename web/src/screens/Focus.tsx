@@ -451,7 +451,15 @@ function ItemView({
         </span>
       </div>
 
-      <h1 className="mt-12 font-display text-[2.125rem] leading-[1.15] tracking-tight text-ink sm:text-[2.5rem]">{item.title}</h1>
+      <h1
+        className={cn(
+          "mt-12 font-display leading-[1.15] tracking-tight text-ink",
+          item.title.length > 48 ? "text-[1.625rem] sm:text-[2rem]" : "text-[2.125rem] sm:text-[2.5rem]",
+        )}
+      >
+        {/* "sc-7951" and "PR 1381" stay on one line. */}
+        {item.title.replace(/\b([A-Za-z]+)-(\d+)\b/g, "$1\u2011$2").replace(/\b([A-Z]{2,}) (\d+)\b/g, "$1\u00a0$2")}
+      </h1>
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="rounded-full border border-rule px-2.5 py-0.5 text-neutral">{placeOf(doc)}</span>
         <span
