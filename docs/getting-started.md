@@ -28,8 +28,14 @@ This guide sets up the deck, enrols a machine, connects Claude Code and checks t
 
 ## Install the programs
 
-There are no prebuilt releases yet. Build the node and the CLI from source with a Rust toolchain (rustup installs the
-version the repository pins):
+On every machine that runs agent sessions:
+
+```sh
+curl -fsSL https://quietdeck.ai/install.sh | sh
+```
+
+That puts `quietdeck-node` and `quietdeck` in `~/.local/bin` (with `quietdeck-solo`, which the full deck doesn't
+use). To build from source instead, with a Rust toolchain (rustup installs the version the repository pins):
 
 ```sh
 git clone https://github.com/QuietdeckAI/quietdeck
@@ -38,7 +44,7 @@ cargo install --locked --path crates/quietdeck-node
 cargo install --locked --path crates/quietdeck-cli
 ```
 
-That puts `quietdeck-node` and `quietdeck` in `~/.cargo/bin`. Do this on every machine that runs agent sessions.
+That puts them in `~/.cargo/bin`.
 
 ## Run the deck
 

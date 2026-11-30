@@ -32,12 +32,20 @@ restricted mode.
 - **gog**, signed in to each Gmail account: see its [README](https://github.com/steipete/gogcli) for installing it and
   setting up its Google sign-in.
 - **Claude Code**, installed and signed in (a Claude subscription or an API key). The agent runs as `claude -p`.
-- **To build solo**: a Rust toolchain ([rustup](https://rustup.rs)) and Node.js 24 with pnpm. There are no prebuilt
-  releases yet.
 
 ## Install
 
-Build the web app first, so the Inbox is built into the program, then install `quietdeck-solo`:
+```sh
+curl -fsSL https://quietdeck.ai/install.sh | sh
+```
+
+It downloads the release for your machine (macOS or Linux, Apple silicon, Intel or ARM), checks it against the
+release's checksums and puts `quietdeck-solo` and `quietdeck` in `~/.local/bin`. Run it again to update.
+
+### From source
+
+With a Rust toolchain ([rustup](https://rustup.rs)) and Node.js 24 with pnpm, build the web app first, so the Inbox is
+built into the program, then install `quietdeck-solo`:
 
 ```sh
 git clone https://github.com/QuietdeckAI/quietdeck

@@ -472,16 +472,14 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
           <div class="band__copy">
             <h2 id="band-title">Start on your own computer.</h2>
             <p>
-              You need a Mac or a Linux machine, Gmail, <a href="https://github.com/steipete/gogcli">gog</a> and Claude Code. There are no prebuilt releases yet: build
-              it from the source in a few minutes, set it up with one command, and it runs as a service from then on.
+              You need a Mac or a Linux machine, Gmail, <a href="https://github.com/steipete/gogcli">gog</a> and Claude Code.
+              Install it with one line, set it up with one command, and it runs as a service from then on.
             </p>
             <p class="band__link"><a href="/docs/solo/">The guide</a></p>
           </div>
           <div class="band__code">
-            <p class="band__step">Build it</p>
-<pre><code><span class="t-prompt">$</span> git clone {repo}
-<span class="t-prompt">$</span> cd quietdeck && pnpm -C web install && pnpm -C web build
-<span class="t-prompt">$</span> cargo install --locked --path crates/quietdeck-solo</code></pre>
+            <p class="band__step">Install it</p>
+<pre><code><span class="t-prompt">$</span> curl -fsSL https://quietdeck.ai/install.sh | sh</code></pre>
             <p class="band__step">Set it up and open the Inbox</p>
 <pre><code><span class="t-prompt">$</span> quietdeck-solo init && quietdeck-solo install
 <span class="t-prompt">$</span> quietdeck-solo open</code></pre>

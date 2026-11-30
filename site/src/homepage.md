@@ -87,12 +87,10 @@ https://quietdeck.ai/docs/concepts.md
 
 ## Start on your own computer
 
-You need a Mac or Linux machine, Gmail, gog and Claude Code. No prebuilt releases yet:
+You need a Mac or Linux machine, Gmail, gog and Claude Code.
 
 ```sh
-git clone https://github.com/QuietdeckAI/quietdeck
-cd quietdeck && pnpm -C web install && pnpm -C web build
-cargo install --locked --path crates/quietdeck-solo
+curl -fsSL https://quietdeck.ai/install.sh | sh
 quietdeck-solo init && quietdeck-solo install
 quietdeck-solo open
 ```

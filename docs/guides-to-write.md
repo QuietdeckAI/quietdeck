@@ -351,3 +351,10 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   `BEGIN IMMEDIATE` (`db::write_tx`), which takes the write lock up front so a busy database is waited for. The test
   `a_write_transaction_that_reads_first_waits_instead_of_failing` fails with a plain `BEGIN` (30 November, the
   quietdeck tab; diagnosis from homeserver pve's Loki search).
+- **Solo on a machine that already runs a node took over the node's socket.** Testing a release, `quietdeck-solo run`
+  in a scratch HOME on the agents VM still bound `$XDG_RUNTIME_DIR/quietdeck/node.sock`, deleting the live node's
+  socket first, so every session's `quietdeck` command reached the test copy ("the deck doesn't know a session
+  running in shell@solo") until the node restarted. A node now refuses to start when another answers on its socket,
+  and names `QUIETDECK_NODE_SOCKET` (7fa8c85, test `a_second_node_leaves_a_live_socket_alone`). To try solo next to a
+  node, give it its own socket, with a short path: a Unix socket path over about 100 bytes fails with "path must be
+  shorter than SUN_LEN" (1 December, the quietdeck tab).
