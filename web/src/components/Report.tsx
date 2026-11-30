@@ -708,7 +708,7 @@ function Default({
   );
   return (
     <span
-      className="report-default relative rounded-md border border-rule bg-paper-2 py-1 pr-1 pl-3"
+      className="report-default relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5"
       data-card-ids={cardIds(cards).join(" ")}
     >
       <span className="-my-0.5 flex items-start gap-0.5">
@@ -810,7 +810,7 @@ function SnapshotDefault({ id, cards, children }: { id?: string; cards?: string;
   const { report, cards: byId } = useReport();
   const thread = threadOf(report, defaultKey(id, cards), cards);
   return (
-    <span className="report-default relative rounded-md border border-rule bg-paper-2 py-1 pr-1 pl-3">
+    <span className="report-default relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5">
       <span className="-my-0.5 flex items-start gap-0.5">
         <span className="min-w-0 flex-1 py-0.5 text-ink">{children}</span>
         <EmailMenu about={text(children).trim()} cards={namedCards(cards, byId)} />
@@ -832,7 +832,7 @@ function SnapshotAsk({ id, children }: { id?: string; children?: ReactNode }) {
   const thread = report.answers.filter((a) => a.control === key && (a.kind === "choice" || a.kind === "reply"));
   if (thread.length > 1 || thread.some((a) => a.kind === "reply")) {
     return (
-      <span className="report-default report-question rounded-md border border-rule bg-paper-2 py-1 pr-1 pl-3">
+      <span className="report-default report-question rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5">
         <span className="text-ink">{children}</span>
         <span className="mt-1.5 mb-1 flex flex-col gap-2 pr-1">
           <ThreadItems thread={thread} ownKey={key} ownLabel={key} />
@@ -885,7 +885,7 @@ function Ask({
   // On Work, a choice about a session (a Done for something only he can do) sits in a panel with the session's menu,
   // and the chat button sits beside that menu at the top right, as on a default.
   return (
-    <span className="report-default relative rounded-md border border-rule bg-paper-2 py-1 pr-1 pl-3">
+    <span className="report-default relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5">
       <span className="flex items-start gap-0.5">
         <span className="min-w-0 flex-1 py-0.5 [&_.report-ask]:block">{ask}</span>
         {chat.button}
@@ -1159,7 +1159,7 @@ function QuestionPanel({ id, session, children }: { id?: string; session?: strin
     setSending(null);
   };
   return (
-    <span className="report-default report-question relative rounded-md border border-accent/40 bg-paper-2 py-1.5 pr-1.5 pl-3">
+    <span className="report-default report-question relative rounded-lg border border-accent/40 bg-paper-2 py-2 pr-1.5 pl-3.5">
       <span className="flex items-start gap-2">
         <CircleHelp aria-hidden className="mt-[3px] size-4 shrink-0 text-accent" />
         <span className="min-w-0 flex-1 text-ink">{children}</span>
@@ -1224,7 +1224,7 @@ function FyiClear() {
     onError: (e) => notify(`Couldn't clear the list: ${e.message}`, { error: true, ms: 30_000 }),
   });
   return (
-    <span className="report-default report-fyi relative rounded-md border border-rule bg-paper-2 py-1 pr-1 pl-3">
+    <span className="report-default report-fyi relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5">
       <span className="-my-0.5 flex items-center gap-0.5">
         <span className="min-w-0 flex-1 py-0.5 text-ink">Archive all</span>
         <button
@@ -1503,6 +1503,7 @@ export function ReportBody({
   changed,
   finished,
   doc,
+  only,
 }: {
   report: Report;
   cards: Map<number, Card>;
@@ -1516,6 +1517,8 @@ export function ReportBody({
   changed?: Set<string>;
   finished?: Set<number>;
   doc?: Document;
+  /** One part of the report in place of the whole (the Focus screen's item), with the same answers and cards. */
+  only?: string;
 }) {
   const running = useRunningSessions();
   const kept = useKeptFields();
@@ -1524,7 +1527,7 @@ export function ReportBody({
   const parkedMarks = work ? marks.filter((m) => m.mark === "parked") : [];
   const timed = work ? withItemTimes(report.markdown, report.item_times) : report.markdown;
   const { main, parked } = splitParked(timed, new Set(parkedMarks.map((m) => `${m.tab}@${m.node}`)));
-  const markdown = work ? withFyiPanel(main) : report.markdown;
+  const markdown = only ?? (work ? withFyiPanel(main) : report.markdown);
   return (
     <ReportCtx
       value={{ report, cards, sessions: running.data ?? [], drafts, setDraft, kept, approved, approveOne, undoBatch, changed, finished, doc }}
@@ -1535,7 +1538,7 @@ export function ReportBody({
       >
         {onlyReportTags(withoutEmptyTop(markdown))}
       </Render>
-      {work && <ParkedPart marks={parkedMarks} entries={parked} />}
+      {work && only === undefined && <ParkedPart marks={parkedMarks} entries={parked} />}
     </ReportCtx>
   );
 }

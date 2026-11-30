@@ -9,6 +9,16 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Quietdeck</title>
+    <script>
+      // The theme before the first paint (lib/theme.ts owns it after): dark unless this browser chose light or system.
+      try {
+        var t = localStorage.getItem("quietdeck.theme");
+        if (t === "system") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

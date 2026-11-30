@@ -23,11 +23,6 @@ const LINKS = [
     match: (p: string) => p.startsWith("/sent"),
   },
   {
-    to: "/threads",
-    label: "Threads",
-    match: (p: string) => p.startsWith("/threads") || p.startsWith("/cards") || p.startsWith("/later"),
-  },
-  {
     to: "/sessions",
     label: "Sessions",
     match: (p: string) => p.startsWith("/sessions"),
@@ -66,6 +61,9 @@ export function Header() {
       .filter((t) => t.path !== "/")
       .map((t) => ({ to: t.path, label: t.name, match: (p: string) => p === t.path || p.startsWith(`${t.path}/`) })),
     { to: "/status", label: "Status", match: (p: string) => p.startsWith("/status") },
+    // Every item the reports wait on, as an inbox you open one at a time (in place of the old Threads tab, whose
+    // screen is still at /threads for the "threads aren't in the report yet" toast).
+    { to: "/focus", label: "Focus", match: (p: string) => p.startsWith("/focus") },
     ...LINKS.slice(1),
   ];
   const qc = useQueryClient();
@@ -74,7 +72,7 @@ export function Header() {
   return (
     // Stays at the top while the page scrolls.
     <header className="sticky top-0 z-20 border-b border-rule bg-paper/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-4 sm:gap-4">
+      <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 px-4 sm:gap-4">
         <Link
           to="/"
           className="flex shrink-0 items-center font-display text-xl font-medium tracking-tight text-ink"

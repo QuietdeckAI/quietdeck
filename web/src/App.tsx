@@ -5,6 +5,7 @@ import { api, setSignedOutHandler } from "@/lib/api";
 import { useDeckEvents } from "@/lib/events";
 import { navigate, usePath } from "@/lib/route";
 import { ThreadsScreen } from "@/screens/Threads";
+import { FocusScreen } from "@/screens/Focus";
 import { HistoryScreen } from "@/screens/History";
 import { StatusScreen } from "@/screens/Status";
 import { InboxScreen } from "@/screens/Inbox";
@@ -83,6 +84,7 @@ function Screen() {
   const tab = tabAt(docs, path);
   if (tab) return <InboxScreen key={tab.path} tab={tab} />;
   // `/cards` was the screen's old address.
+  if (path === "/focus" || path.startsWith("/focus/")) return <FocusScreen />;
   if (path.startsWith("/threads") || path.startsWith("/cards")) return <ThreadsScreen />;
   if (path.startsWith("/history/inbox/")) {
     const id = Number(path.split("/")[3]);

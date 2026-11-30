@@ -12,7 +12,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent text-accent-ink hover:bg-focus",
+        primary: "bg-accent text-accent-ink hover:bg-[color-mix(in_oklch,var(--color-accent),black_12%)]",
         secondary: "border border-rule-strong bg-paper-2 text-ink hover:border-neutral hover:bg-paper-3",
         quiet: "text-muted hover:bg-paper-3 hover:text-ink",
         danger: "border border-danger/50 text-danger hover:bg-danger-wash",

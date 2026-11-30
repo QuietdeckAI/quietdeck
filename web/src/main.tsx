@@ -5,6 +5,7 @@ import { App } from "@/App";
 import { TabBadge } from "@/components/TabBadge";
 import { DeckError } from "@/lib/api";
 import "@/app.css";
+import "@/lib/theme";
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,6 +1,6 @@
-/* Hallmark · app scope · genre: editorial (dark, by the owner's rule) · theme: custom
+/* Hallmark · app scope · genre: editorial (dark by default; a light theme since 30 Nov 2026) · theme: custom
  * vibe: "still water at dusk, letters waiting"
- * paper oklch(16% 0.012 250) · accent oklch(76% 0.085 240) calm blue (the owner's colour) · Newsreader + Geist +
+ * paper oklch(16% 0.012 250) · accent oklch(63.5% 0.147 251) = #3c8ee0, the DocSpring logo's blue (the owner's colour) · Newsreader + Geist +
  * Geist Mono (times and IDs only)
  * axes: dark / roman-serif / cool · motion: card arrival · undo hairline · enrichment: none
  */
@@ -18,9 +18,9 @@
   --color-neutral: oklch(64% 0.014 250);
   --color-muted: oklch(77% 0.012 250);
   --color-ink: oklch(94% 0.008 250);
-  --color-accent: oklch(76% 0.085 240);
-  --color-accent-ink: oklch(19% 0.035 245);
-  --color-focus: oklch(80% 0.1 238);
+  --color-accent: oklch(63.5% 0.147 251);
+  --color-accent-ink: oklch(99% 0.003 250);
+  --color-focus: oklch(72% 0.13 251);
   --color-danger: oklch(72% 0.13 28);
   --color-danger-wash: oklch(24% 0.04 28);
   /* An agent's status dot: idle, working. */
@@ -52,6 +52,32 @@
   --dur-base: 200ms;
   --dur-arrive: 320ms;
   color-scheme: dark;
+  /* Links and other accent text: the brand blue itself on dark paper. */
+  --color-accent-text: var(--color-accent);
+}
+
+/* The light theme (Settings, Appearance): cool white paper, ink near black, the same brand blue for buttons. On white,
+   #3c8ee0 is too faint for text (3.4:1), so links and accent text use a deeper shade of it (4.7:1). */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-paper: oklch(99% 0.002 250);
+  --color-paper-2: oklch(97.2% 0.004 250);
+  --color-paper-3: oklch(94.5% 0.006 250);
+  --color-rule: oklch(91% 0.007 250);
+  --color-rule-strong: oklch(83% 0.01 250);
+  --color-neutral: oklch(53% 0.014 250);
+  --color-muted: oklch(41% 0.014 250);
+  --color-ink: oklch(23% 0.014 250);
+  --color-accent-ink: oklch(99.5% 0.002 250);
+  --color-accent-text: oklch(56% 0.155 252);
+  --color-focus: oklch(60% 0.15 252);
+  --color-danger: oklch(52% 0.18 28);
+  --color-danger-wash: oklch(96% 0.03 28);
+  --color-ok: oklch(60% 0.15 150);
+  --color-busy: oklch(72% 0.15 80);
+}
+:root[data-theme="light"] .text-accent {
+  color: var(--color-accent-text);
 }
 
 @layer base {
@@ -176,13 +202,13 @@ input[type="file"]:not(:disabled),
 }
 /* The triage report: a skimmable document, headings that group it, nested lists for an item's detail. */
 .report {
-  font-size: 0.9375rem;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.6;
   /* No last line of one word ("do" alone under an item). */
   text-wrap: pretty;
 }
 .report > * + * {
-  margin-top: 0.45em;
+  margin-top: 0.75em;
 }
 .report li + li {
   margin-top: 0.1em;
@@ -190,8 +216,24 @@ input[type="file"]:not(:disabled),
 .report h1,
 .report h2,
 .report h3 {
-  margin-top: 1.4em;
+  margin-top: 2.25em;
   color: var(--color-ink);
+}
+.report h2 {
+  font-size: 1.3125rem;
+}
+.report h3 {
+  font-size: 1.125rem;
+}
+/* A heading sits closer to what it heads than to what's above it. */
+.report h2 + *,
+.report h3 + * {
+  margin-top: 0.6em;
+}
+/* An item's number, quieter than its words. */
+.report ol > li::marker {
+  color: var(--color-neutral);
+  font-variant-numeric: tabular-nums;
 }
 /* An item to act on (a bold headline, a description, then its default): the headline and the default in the page's
    ink, the description between them secondary. Only items with a default: a plain item that starts with a bold label
@@ -206,7 +248,7 @@ input[type="file"]:not(:disabled),
 /* An item's default always starts its own line, so the eye finds it in the same place every time. */
 .report-default {
   display: block;
-  margin-top: 0.35em;
+  margin-top: 0.7rem;
 }
 /* A default for a whole list sits under it, lined up with the list's text like a default inside one item. Not in
    the Archive part: Archive all covers every list there. */
@@ -255,8 +297,14 @@ input[type="file"]:not(:disabled),
 .report ol > li + li {
   margin-top: 0.45em;
 }
+/* Items to act on stand apart from each other, so each headline, its words and its default read as one block (Nathan,
+   30 Nov 2026: the action panels were "bunched up with the bullet point items"; the layout should breathe). */
+.report li:has(.report-default, .report-ask) + li,
+.report li + li:has(.report-default, .report-ask) {
+  margin-top: 1.75rem;
+}
 .md a {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -377,7 +425,7 @@ input[type="file"]:not(:disabled),
   transition: opacity 400ms var(--ease-out);
 }
 .report-busy-wrap::before {
-  background: oklch(16% 0.012 250 / 0.5);
+  background: color-mix(in oklch, var(--color-paper) 50%, transparent);
 }
 .report-busy-wrap::after {
   /* The layer is three times the width and doesn't tile; moving it from 100% to 0% keeps the whole report covered
@@ -385,9 +433,9 @@ input[type="file"]:not(:disabled),
      follows soon after. */
   background: linear-gradient(
       100deg,
-      oklch(16% 0.012 250 / 0.5) 40%,
-      oklch(30% 0.03 240 / 0.32) 50%,
-      oklch(16% 0.012 250 / 0.5) 60%
+      color-mix(in oklch, var(--color-paper) 50%, transparent) 40%,
+      color-mix(in oklch, var(--color-rule) 32%, transparent) 50%,
+      color-mix(in oklch, var(--color-paper) 50%, transparent) 60%
     )
     no-repeat;
   background-size: 300% 100%;
@@ -459,4 +507,17 @@ input[type="file"]:not(:disabled),
 /* Then the emptied parts are removed, so the space closes. */
 .report.gone > * {
   display: none;
+}
+
+/* Focus: one item on its own, in a larger, airier type than the page of items. */
+.focus-item .report {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.focus-item .report > :first-child {
+  margin-top: 0;
+}
+.focus-item .report-default,
+.focus-item .report-ask {
+  margin-top: 1.75rem;
 }

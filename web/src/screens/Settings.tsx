@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { appleMobile, currentSubscription, installed, pushPossible, subscribe } from "@/lib/push";
 import { agoShort, stampWithZone, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { setTheme, type ThemeChoice, useTheme } from "@/lib/theme";
 import { createPasskey, guessDeviceName } from "@/lib/webauthn";
 import type { AuthState } from "@/types/AuthState";
 import type { Ceremony } from "@/types/Ceremony";
@@ -28,6 +29,7 @@ import { useMarkSession } from "@/components/SessionMenu";
 export function SettingsScreen() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-12 px-4 py-8">
+      <Appearance />
       <DeckSettings />
       <ChatShortcutSettings />
       <Documents />
@@ -48,6 +50,39 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 className="mb-4 text-xl">{title}</h2>
       {children}
     </section>
+  );
+}
+
+const THEMES: { value: ThemeChoice; label: string }[] = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "system", label: "Same as this device" },
+];
+
+/** Light or dark, for this browser only. */
+function Appearance() {
+  const theme = useTheme();
+  return (
+    <Section title="Appearance">
+      <div role="radiogroup" aria-label="Theme" className="flex flex-wrap gap-2">
+        {THEMES.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.value}
+            onClick={() => setTheme(t.value)}
+            className={cn(
+              "rounded-full border px-3.5 py-1.5 text-sm transition-colors duration-(--dur-quick)",
+              theme === t.value ? "border-accent bg-accent/10 text-ink" : "border-rule text-neutral hover:text-ink",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-neutral">For this browser only.</p>
+    </Section>
   );
 }
 

@@ -25,14 +25,14 @@ import { cn } from "@/lib/utils";
 // The Inbox is the triage agent's report and nothing else. The cards under it have their own screen (Threads).
 
 /** Every card the Inbox holds, by ID: the report's defaults name them. */
-function cardsById(inbox: Inbox): Map<number, Card> {
+export function cardsById(inbox: Inbox): Map<number, Card> {
   const all = new Map<number, Card>();
   for (const c of [...inbox.actions, ...inbox.suggestions, ...inbox.archive_list, ...inbox.sent]) all.set(Number(c.id), c);
   return all;
 }
 
 /** The decision Approve All sends for a card: approve, or for a suggestion, its actions as they stand. */
-function decisionFor(c: Card): CardDecision {
+export function decisionFor(c: Card): CardDecision {
   return c.section === "suggestion"
     ? { card_id: c.id, version: c.version, kind: "edit", fields: c.actions, text: null }
     : { card_id: c.id, version: c.version, kind: "approve", fields: null, text: null };
