@@ -85,3 +85,37 @@ jobs:
           pre=""
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes $pre
+
+  # Install the published release the way a person would, on each platform, and check solo starts and serves the
+  # Inbox: a release that installs but can't run is caught here, not by someone's first try.
+  install:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: install.sh
+      - name: Install
+        env:
+          QUIETDECK_VERSION: ${{ github.ref_name }}
+        run: sh install.sh
+      - name: Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          for b in quietdeck-solo quietdeck-node quietdeck; do "$b" --version; done
+          quietdeck-solo init --account test@example.com --port 7399
+          # Its own socket, so it never meets another node on the runner.
+          export QUIETDECK_NODE_SOCKET="$RUNNER_TEMP/node.sock"
+          quietdeck-solo run > "$RUNNER_TEMP/solo.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -fs http://127.0.0.1:7399/api/solo/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:7399/api/solo/health
+          url=$(quietdeck-solo open --print 2>&1 | grep -o 'http://127.0.0.1:7399/solo/login[^ ]*' | head -1)
+          curl -fsS -c jar -b jar -L "$url" | grep -q '<div id="root">' || { cat "$RUNNER_TEMP/solo.log"; exit 1; }
+          echo "solo serves the Inbox"
