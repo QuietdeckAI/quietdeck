@@ -285,7 +285,12 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
         .bind(RESUMED_MS)
         .fetch_all(&state.db)
         .await?;
-        rows.extend(resumed.into_iter().filter(|(n, _, t, _, _)| on_work.contains(&format!("{t}@{n}"))));
+        // Only a turn the person started: Fleetlayer says what began each turn, and a peer's message, a webhook or
+        // a scheduler entry isn't anyone's answer.
+        let live = crate::board::live(state).await;
+        rows.extend(resumed.into_iter().filter(|(n, id, t, _, at)| {
+            on_work.contains(&format!("{t}@{n}")) && live.as_ref().is_none_or(|l| l.started_by_person(n, id, *at))
+        }));
     }
     // The agents runners work for (the triage agent) aren't the overseer's to watch.
     let runner_agents = runner_agents(&state.db).await?;

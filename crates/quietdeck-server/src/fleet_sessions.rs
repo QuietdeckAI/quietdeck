@@ -56,6 +56,25 @@ struct Meta {
     running: Option<bool>,
     open_url: Option<String>,
     opens_in: Option<String>,
+    turn: Option<Turn>,
+}
+
+/// What started a session's latest turn (`meta.turn`, Fleetlayer v0.4.x): `person` (typed in its tab, or an answer
+/// typed in for them), `message` (from `from`), `scheduler` or `unknown`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Turn {
+    pub cause: String,
+    pub at: Timestamp,
+    pub from: Option<String>,
+}
+
+impl Turn {
+    /// Whether the person started it: typed in the tab or answered a question, or a message from the deck itself
+    /// (the Work tab's chat and question panels, an approved forward). Peers' messages, webhooks, schedulers and
+    /// background work finishing aren't.
+    pub fn by_person(&self) -> bool {
+        self.cause == "person" || (self.cause == "message" && self.from.as_deref() == Some("Quietdeck"))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +172,8 @@ fn row(state: &AppState, online: &HashSet<String>, s: FleetSession) -> Option<Se
 pub struct Live {
     pub nodes: HashSet<String>,
     pub sessions: HashSet<(String, String)>,
+    /// What started each running session's latest turn, where Fleetlayer says.
+    pub turns: HashMap<(String, String), Turn>,
 }
 
 impl Live {
@@ -165,6 +186,21 @@ impl Live {
                 .filter(|s| s.ended.is_none() && s.meta.running.unwrap_or(true))
                 .map(|s| (s.node.clone(), s.session_id.clone()))
                 .collect(),
+            turns: fleet
+                .sessions
+                .iter()
+                .filter_map(|s| Some(((s.node.clone(), s.session_id.clone()), s.meta.turn.clone()?)))
+                .collect(),
+        }
+    }
+
+    /// False when Fleetlayer says the turn that began at `started_ms` (a session's status change to working) came
+    /// from someone other than the person. A turn signal more than two minutes from that change is another turn's;
+    /// without one, it's not known, so true.
+    pub fn started_by_person(&self, node: &str, session_id: &str, started_ms: i64) -> bool {
+        match self.turns.get(&(node.to_string(), session_id.to_string())) {
+            Some(t) if (t.at.as_millisecond() - started_ms).abs() <= 120_000 => t.by_person(),
+            _ => true,
         }
     }
 
@@ -318,5 +354,34 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(one.len(), 1);
+    }
+
+    #[test]
+    fn only_a_turn_the_person_started_counts_as_their_answer() {
+        let at = "2026-12-01T09:00:00Z";
+        let ms: i64 = at.parse::<Timestamp>().unwrap().as_millisecond();
+        let session = |id: &str, turn: serde_json::Value| {
+            serde_json::json!({"node": "agents", "sessionId": id,
+                "meta": {"harness": "claude", "named": true, "tab": id, "status": "working", "running": true, "turn": turn},
+                "ended": null})
+        };
+        let fleet: Fleet = serde_json::from_value(serde_json::json!({
+            "nodes": [{"name": "agents", "online": true}],
+            "sessions": [
+                session("typed", serde_json::json!({"cause": "person", "at": at, "detail": "typed"})),
+                session("deck", serde_json::json!({"cause": "message", "at": at, "from": "Quietdeck"})),
+                session("peer", serde_json::json!({"cause": "message", "at": at, "from": "talira worker (agents-talira)"})),
+                session("cron", serde_json::json!({"cause": "scheduler", "at": at})),
+                session("background", serde_json::json!({"cause": "unknown", "at": at, "detail": "background"})),
+                session("older", serde_json::json!({"cause": "message", "at": "2026-12-01T08:50:00Z", "from": "ci"})),
+                session("none", serde_json::Value::Null),
+            ]
+        }))
+        .unwrap();
+        let live = Live::of(&fleet);
+        let by = |id: &str| live.started_by_person("agents", id, ms + 3_000);
+        assert!(by("typed") && by("deck"), "typed in the tab, or from the Work tab");
+        assert!(!by("peer") && !by("cron") && !by("background"), "a peer, a schedule or background work isn't");
+        assert!(by("older") && by("none"), "another turn's signal, or none, isn't known");
     }
 }

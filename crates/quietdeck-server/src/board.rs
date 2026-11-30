@@ -277,7 +277,7 @@ pub fn group(
 
 /// The fleet's sessions, read at most every half minute (the board reloads every minute and on every change). None
 /// without Fleetlayer, or when it can't be read: then the deck's own table decides alone.
-async fn live(state: &AppState) -> Option<std::sync::Arc<crate::fleet_sessions::Live>> {
+pub async fn live(state: &AppState) -> Option<std::sync::Arc<crate::fleet_sessions::Live>> {
     type Cached = Option<(std::time::Instant, std::sync::Arc<crate::fleet_sessions::Live>)>;
     static CACHE: std::sync::Mutex<Cached> = std::sync::Mutex::new(None);
     if let Some((at, live)) = CACHE.lock().expect("live lock").as_ref()
