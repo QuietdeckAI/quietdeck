@@ -140,6 +140,28 @@ pub struct DeckConfig {
     /// Automatic resumes and new sessions allowed in any 24 hours; `null` for no cap (a fleet whose Fleetlayer
     /// decides them). 3 when left out.
     pub session_starts_per_day: SessionStartCap,
+    /// The Status board.
+    pub status: StatusConfig,
+}
+
+/// deck.yaml `status:`, the Status board's settings.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StatusConfig {
+    /// Whether the deck checks in with agents whose row is stale. Off until every node's CLI has `quietdeck status`.
+    pub checkins: bool,
+    /// How old a row may get, and how long since a session's last real work, before a check-in (minutes).
+    pub every_minutes: u32,
+    /// Tabs never checked in with (one-off jobs).
+    pub skip_tabs: Vec<String>,
+    /// The Shortcut workspace's slug (`app.shortcut.com/<slug>/story/123`), for links to stories.
+    pub shortcut_workspace: Option<String>,
+}
+
+impl Default for StatusConfig {
+    fn default() -> Self {
+        StatusConfig { checkins: false, every_minutes: 30, skip_tabs: vec![], shortcut_workspace: None }
+    }
 }
 
 /// `session_starts_per_day`: a number, or `null` for none.

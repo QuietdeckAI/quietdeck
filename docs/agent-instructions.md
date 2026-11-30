@@ -30,6 +30,11 @@ machine, as `<tab>@<machine>`.
 - **Pings.** Ping my phone only when I need to know right now and it can't wait a few hours. Use
   `quietdeck ping --title "…" --body "…" --reason "<why it can't wait>" [--link <url>] [--thread <id>]`. Before you
   ping, pick up my feedback on your earlier pings with `quietdeck pings feedback` and follow it.
+- **The Status board.** Keep your row current: your main task as a short title, how far along it is, and its story
+  and PR, with `quietdeck status "<short title>" --progress <0-100> [--story sc-N] [--pr N]`. Update it when your main
+  task changes, at each stage (plan agreed 20, tests pass 60, PR open and CI green 80, merged 90, live and checked
+  100), and when you finish. A role that never finishes uses `--ongoing`. When the deck checks in and nothing changed,
+  run `quietdeck status --same`; with nothing on, `quietdeck status --clear`.
 ```
 
 ## Why each line is there
@@ -48,3 +53,6 @@ machine, as `<tab>@<machine>`.
 - **Leases.** A filter an agent creates on its own outlives the session and keeps hiding mail nobody reads. A lease
   ends with its session, and approving each new filter once keeps you in charge of what leaves your inbox. Build slots
   stop several sessions from compiling at once and slowing every one of them down.
+- **The Status board.** The percentage follows fixed stages so it means the same for every agent: agents are as bad
+  at guessing a percentage as at guessing time. An agent that updates at each stage is never asked; the deck's
+  check-ins (deck.yaml `status.checkins`) only fill the gaps.

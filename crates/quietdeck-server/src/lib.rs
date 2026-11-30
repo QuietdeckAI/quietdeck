@@ -4,6 +4,7 @@
 pub mod api;
 pub mod approvals;
 pub mod auth;
+pub mod board;
 pub mod config;
 pub mod control;
 pub mod db;
@@ -141,6 +142,7 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
     );
     tokio::spawn(fleetlayer_events::ticker(state.clone(), env.fleetlayer_room_channels.clone(), heartbeat));
     tokio::spawn(overseer::ticker(state.clone()));
+    tokio::spawn(board::ticker(state.clone()));
     let presence_target = env.fleetlayer_presence.as_deref().and_then(presence::target);
     if env.fleetlayer_presence.is_some() && presence_target.is_none() {
         tracing::warn!("QUIETDECK_FLEETLAYER_PRESENCE is <person>@<node> (nathan@agents-presence): presence is off");

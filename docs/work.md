@@ -88,6 +88,31 @@ You chat with it in Work's threads. It answers from what it's read, or passes yo
 The overseer shares the runner with the triage agent. The runner carries out what you approve and hands anything it
 can't do back to the agent that posted the entry. [Set up an overseer](guides/overseer.md) walks through it.
 
+## The Status board
+
+The Status tab, next to Work, shows one row per agent: the main thing it's working on, how far along it is, and its
+Shortcut story and pull request. Agents set their own row with `quietdeck status` ([Instructions for your
+agents](agent-instructions.md)); the percentage follows fixed stages, so 60% means tests pass for every agent:
+
+| Progress | Stage |
+| --- | --- |
+| 0-20 | Understanding and planning |
+| 20-60 | Building |
+| 60 | Tests pass locally |
+| 80 | PR open and CI green |
+| 90 | Merged |
+| 95 | Deploying |
+| 100 | Live and checked |
+
+Rows waiting on you come first, then working, then agents idle with real work in the last half hour; a row at 100%
+stays for two hours. A session that hasn't reported shows Fleetlayer's one-line summary in italics, with no bar.
+
+With `status.checkins` on in deck.yaml ([Configuration](configuration.md)), the deck checks in with a session that's
+working, or did real work in the last half hour, when its row is older than that: one message asking it to update its
+row, or confirm it with `quietdeck status --same`. Answering a check-in doesn't count as work, so an idle agent isn't
+asked again and again. Sessions blocked on a prompt aren't asked, and nothing is sent while you're away or asleep.
+Every change to a row is kept, so how long work really took can be read back later.
+
 ## For your own frontend
 
 Documents and marks are in the [API](api.md): `/api/v1/documents` lists a deck's documents (kind `inbox` or `work`, and

@@ -36,7 +36,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.13.0";
+pub const API_VERSION: &str = "1.14.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -167,6 +167,12 @@ pub const TAGS: &[(&str, &str)] = &[
     ),
     ("push", "Web push: the deck's VAPID key, and the browsers subscribed to notifications."),
     (
+        "board",
+        "The Status board: one row per running agent with its main task, its progress (0-100, where 100 is live and \
+         checked), and its Shortcut story and pull request. Agents set their own row; the deck checks in with a \
+         session whose row is stale.",
+    ),
+    (
         "report",
         "The default web app's report: the triage agent's write-up of the Inbox, its answers, chat and snapshots. \
          A frontend of its own can ignore these (they carry `x-quietdeck-ui: report`), and with the `report` \
@@ -282,6 +288,8 @@ pub const OPERATIONS: &[Doc] = &[
     ui("report", "get", "/report", "report_show", "report", "The triage agent's current report"),
     ui("report", "post", "/report", "report_set", "report", "The triage agent writes a new version of the report"),
     ui("report", "post", "/report/done", "report_done", "report", "The triage agent marks the report done"),
+    op("get", "/board", "board_get", "board", "The Status board: each running agent's main task and progress"),
+    op("post", "/board", "board_set", "board", "An agent sets its row on the Status board (quietdeck status)"),
     ui(
         "report",
         "post",

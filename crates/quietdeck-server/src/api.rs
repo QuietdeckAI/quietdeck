@@ -98,6 +98,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/comments", post(comment_add))
         .api_route("/report", get(report_show).post(report_set))
         .api_route("/report/done", post(report_done))
+        .api_route("/board", get(board_get).post(board_set))
         .api_route("/chat/reply", post(chat_reply))
         .api_route("/hooks", get(hooks_list).post(hooks_create))
         .api_route("/hooks/{id}/approve", post(hooks_approve))
@@ -390,6 +391,19 @@ async fn chat_reply(
 ) -> AppResult<Json<serde_json::Value>> {
     let doc = crate::documents::resolve(&state.db, q.doc.as_deref(), Some(&me)).await?;
     crate::reports::chat_reply(&state, &doc, &req.text).await?;
+    Ok(Json(serde_json::json!({})))
+}
+
+async fn board_get(State(state): State<AppState>, _owner: Owner) -> AppResult<Json<quietdeck_types::board::Board>> {
+    Ok(Json(crate::board::board(&state).await?))
+}
+
+async fn board_set(
+    State(state): State<AppState>,
+    Agent(me): Agent,
+    Json(req): Json<quietdeck_types::board::BoardSet>,
+) -> AppResult<Json<serde_json::Value>> {
+    crate::board::set(&state, &me, &req).await?;
     Ok(Json(serde_json::json!({})))
 }
 

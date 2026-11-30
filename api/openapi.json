@@ -1154,6 +1154,205 @@
         ],
         "type": "object"
       },
+      "Board": {
+        "description": "`GET /board`.",
+        "properties": {
+          "checkins": {
+            "description": "Whether the deck checks in with agents (deck.yaml `status.checkins`).",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "Waiting first, then working, then idle; within each, the most recently changed first.",
+            "items": {
+              "$ref": "#/components/schemas/BoardRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "checkins"
+        ],
+        "type": "object"
+      },
+      "BoardGroup": {
+        "description": "Where a row sits on the board.",
+        "oneOf": [
+          {
+            "enum": [
+              "working"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "waiting",
+            "description": "Blocked on a prompt or question only the person can answer.",
+            "type": "string"
+          },
+          {
+            "const": "idle",
+            "description": "Idle, with real work in the last half hour, or shipped in the last two hours.",
+            "type": "string"
+          }
+        ]
+      },
+      "BoardRow": {
+        "description": "One agent's row.",
+        "properties": {
+          "checkin_at": {
+            "description": "The deck's last check-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "$ref": "#/components/schemas/BoardGroup"
+          },
+          "last_work_at": {
+            "description": "Its last real work (a turn that wasn't just answering a check-in).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "node": {
+            "type": "string"
+          },
+          "ongoing": {
+            "type": "boolean"
+          },
+          "pr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pr_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "status_since": {
+            "description": "Since when it's been in its current status (working, idle, blocked).",
+            "type": "string"
+          },
+          "story": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "story_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "description": "Fleetlayer's one-line summary of the session, shown while it hasn't reported.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tab": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "Its own title, or None before it has reported.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When its row was last set (or confirmed with `--same`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "node",
+          "session_id",
+          "group",
+          "ongoing",
+          "status_since"
+        ],
+        "type": "object"
+      },
+      "BoardSet": {
+        "description": "`quietdeck status`: set the caller's row. Fields left out keep their value.",
+        "properties": {
+          "clear": {
+            "default": false,
+            "description": "Nothing on now: the row is removed.",
+            "type": "boolean"
+          },
+          "ongoing": {
+            "description": "A role that never finishes (triage, the overseer): its line shows without a bar.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pr": {
+            "description": "`owner/repo#12` or a pull request's URL (the CLI turns `12` into `owner/repo#12` from the folder's git remote);\nan empty string removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "description": "0–100 by the stages in [`STAGES`].",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "same": {
+            "default": false,
+            "description": "Nothing changed: the row is current as it is.",
+            "type": "boolean"
+          },
+          "story": {
+            "description": "`sc-1234`, `1234` or a Shortcut story's URL; an empty string removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The main task, as a short title (\"Redesigned search filters for Talira\").",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Caller": {
         "description": "Who the deck thinks is calling.",
         "oneOf": [
@@ -6470,7 +6669,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.13.0"
+    "version": "1.14.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6778,6 +6977,85 @@
         "summary": "Whether this browser is signed in, and whether a passkey exists yet",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/board": {
+      "get": {
+        "operationId": "board_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            },
+            "description": "`GET /board`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          }
+        ],
+        "summary": "The Status board: each running agent's main task and progress",
+        "tags": [
+          "board"
+        ]
+      },
+      "post": {
+        "operationId": "board_set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoardSet"
+              }
+            }
+          },
+          "description": "`quietdeck status`: set the caller's row. Fields left out keep their value.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "An agent sets its row on the Status board (quietdeck status)",
+        "tags": [
+          "board"
         ]
       }
     },
@@ -12071,6 +12349,10 @@
     {
       "description": "Web push: the deck's VAPID key, and the browsers subscribed to notifications.",
       "name": "push"
+    },
+    {
+      "description": "The Status board: one row per running agent with its main task, its progress (0-100, where 100 is live and checked), and its Shortcut story and pull request. Agents set their own row; the deck checks in with a session whose row is stale.",
+      "name": "board"
     },
     {
       "description": "The default web app's report: the triage agent's write-up of the Inbox, its answers, chat and snapshots. A frontend of its own can ignore these (they carry `x-quietdeck-ui: report`), and with the `report` setting off they answer 404.",

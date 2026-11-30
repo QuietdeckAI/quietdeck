@@ -392,6 +392,9 @@ pub async fn report(db: &Db, now: i64) -> anyhow::Result<(bool, Value)> {
             problems.push(format!("wake-ups have failed since {}: {error}", iso(*since)));
         }
     }
+    if let Some(p) = crate::board::problem(now) {
+        problems.push(p);
+    }
     let ok = problems.is_empty();
     Ok((
         ok,

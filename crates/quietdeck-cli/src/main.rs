@@ -173,6 +173,39 @@ enum Command {
     /// The person's marks on sessions: the ones they ignore (leave them out of Work unless blocked on a prompt) and
     /// the ones they parked (leave their entries alone until the time given, or until unparked).
     Marks,
+    /// Your row on the Status board: your main task as a short title, how far along it is, and its story and PR.
+    ///
+    /// Update it when your main task changes, at each stage, and when you finish. Progress follows the stages, so it
+    /// means the same for every agent: 0-20 understanding and planning, 20-60 building, 60 tests pass locally, 80 PR
+    /// open and CI green, 90 merged, 95 deploying, 100 live and checked. Fields left out keep their value.
+    ///
+    ///   quietdeck status "Redesigned search filters for Talira" --progress 72 --story sc-8123 --pr 412
+    ///   quietdeck status --progress 90
+    ///   quietdeck status --same      (nothing changed: the row is current)
+    ///   quietdeck status --clear     (nothing on now)
+    #[command(verbatim_doc_comment)]
+    Status {
+        /// Your main task, as a short title.
+        title: Option<String>,
+        /// 0-100, by the stages above.
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+        progress: Option<u8>,
+        /// A role that never finishes (triage, the overseer): shown without a bar.
+        #[arg(long)]
+        ongoing: bool,
+        /// The Shortcut story: sc-1234, 1234 or its link ("" removes it).
+        #[arg(long)]
+        story: Option<String>,
+        /// The pull request: 412 (in this folder's GitHub repository), owner/repo#412 or its link ("" removes it).
+        #[arg(long)]
+        pr: Option<String>,
+        /// Nothing changed: mark the row current.
+        #[arg(long, conflicts_with_all = ["title", "progress", "story", "pr", "clear"])]
+        same: bool,
+        /// Nothing on now: remove your row.
+        #[arg(long, conflicts_with_all = ["title", "progress", "story", "pr", "same"])]
+        clear: bool,
+    },
     /// Your pings: `pings feedback` picks up the person's "Don't ping for this again" on them.
     Pings {
         #[command(subcommand)]
@@ -858,6 +891,26 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             let r: Vec<quietdeck_types::document::Document> = c.get("/api/documents", &[]).await?;
             print::out(json, &r, |r| print::documents(r))
         }
+        Command::Status { title, progress, ongoing, story, pr, same, clear } => {
+            if !same && !clear && title.is_none() && progress.is_none() && story.is_none() && pr.is_none() && !ongoing {
+                anyhow::bail!("say what changed: `quietdeck status \"<short title>\" --progress <0-100>`, or --same");
+            }
+            let pr = pr.map(|p| with_repo(&p)).transpose()?;
+            let req = quietdeck_types::board::BoardSet {
+                title,
+                progress,
+                ongoing: ongoing.then_some(true),
+                story,
+                pr,
+                same,
+                clear,
+            };
+            let c = Client::connect().await?;
+            let r: serde_json::Value = c.post("/api/board", &req).await?;
+            print::out(json, &r, |_| {
+                if clear { "Your row is off the Status board." } else { "Status board updated." }.to_string()
+            })
+        }
         Command::Marks => {
             let c = Client::connect().await?;
             let r: Vec<quietdeck_types::document::SessionMark> = c.get("/api/session-marks", &[]).await?;
@@ -1099,5 +1152,48 @@ mod tests {
     fn the_cli_parses() {
         use clap::CommandFactory;
         super::Cli::command().debug_assert();
+    }
+}
+
+/// A bare pull request number (`412`, `#412`) becomes `owner/repo#412` from this folder's GitHub remote, so the deck
+/// can link it; anything else goes as given.
+fn with_repo(pr: &str) -> anyhow::Result<String> {
+    let n = pr.trim().trim_start_matches('#');
+    if pr.trim().is_empty() || n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()) {
+        return Ok(pr.to_string());
+    }
+    let out = std::process::Command::new("git").args(["remote", "get-url", "origin"]).output();
+    let url = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    match url.as_deref().and_then(github_repo) {
+        Some(repo) => Ok(format!("{repo}#{n}")),
+        None => anyhow::bail!(
+            "this folder has no GitHub remote named origin, so #{n} can't be linked: give owner/repo#{n} or the PR's link"
+        ),
+    }
+}
+
+/// `owner/repo` from a GitHub remote URL (`git@github.com:o/r.git`, `https://github.com/o/r`).
+fn github_repo(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("git@github.com:")
+        .or_else(|| url.strip_prefix("https://github.com/"))
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
+    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
+    let mut parts = rest.split('/');
+    let (owner, repo) = (parts.next()?, parts.next()?);
+    (parts.next().is_none() && !owner.is_empty() && !repo.is_empty()).then(|| format!("{owner}/{repo}"))
+}
+
+#[cfg(test)]
+mod status_tests {
+    #[test]
+    fn a_github_remote_names_its_repository() {
+        assert_eq!(
+            super::github_repo("git@github.com:QuietdeckAI/quietdeck.git").as_deref(),
+            Some("QuietdeckAI/quietdeck")
+        );
+        assert_eq!(super::github_repo("https://github.com/o/r").as_deref(), Some("o/r"));
+        assert_eq!(super::github_repo("https://gitea.example.com/o/r.git"), None);
+        assert_eq!(super::with_repo("owner/repo#3").unwrap(), "owner/repo#3");
     }
 }

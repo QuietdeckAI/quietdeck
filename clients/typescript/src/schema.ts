@@ -140,6 +140,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Status board: each running agent's main task and progress */
+        get: operations["board_get"];
+        put?: never;
+        /** An agent sets its row on the Status board (quietdeck status) */
+        post: operations["board_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cards": {
         parameters: {
             query?: never;
@@ -2090,6 +2108,70 @@ export interface components {
             tool?: string | null;
             /** @default null */
             tool_input?: string | null;
+        };
+        /** @description `GET /board`. */
+        Board: {
+            /** @description Whether the deck checks in with agents (deck.yaml `status.checkins`). */
+            checkins: boolean;
+            /** @description Waiting first, then working, then idle; within each, the most recently changed first. */
+            rows: components["schemas"]["BoardRow"][];
+        };
+        /** @description Where a row sits on the board. */
+        BoardGroup: "working" | "waiting" | "idle";
+        /** @description One agent's row. */
+        BoardRow: {
+            /** @description The deck's last check-in. */
+            checkin_at?: string | null;
+            group: components["schemas"]["BoardGroup"];
+            /** @description Its last real work (a turn that wasn't just answering a check-in). */
+            last_work_at?: string | null;
+            node: string;
+            ongoing: boolean;
+            pr?: string | null;
+            pr_url?: string | null;
+            /** Format: uint8 */
+            progress?: number | null;
+            session_id: string;
+            /** @description Since when it's been in its current status (working, idle, blocked). */
+            status_since: string;
+            story?: string | null;
+            story_url?: string | null;
+            /** @description Fleetlayer's one-line summary of the session, shown while it hasn't reported. */
+            summary?: string | null;
+            tab?: string | null;
+            /** @description Its own title, or None before it has reported. */
+            title?: string | null;
+            /** @description When its row was last set (or confirmed with `--same`). */
+            updated_at?: string | null;
+        };
+        /** @description `quietdeck status`: set the caller's row. Fields left out keep their value. */
+        BoardSet: {
+            /**
+             * @description Nothing on now: the row is removed.
+             * @default false
+             */
+            clear?: boolean;
+            /** @description A role that never finishes (triage, the overseer): its line shows without a bar. */
+            ongoing?: boolean | null;
+            /**
+             * @description `owner/repo#12` or a pull request's URL (the CLI turns `12` into `owner/repo#12` from the folder's git remote);
+             *     an empty string removes it.
+             */
+            pr?: string | null;
+            /**
+             * Format: uint8
+             * @description 0–100 by the stages in [`STAGES`].
+             */
+            progress?: number | null;
+            /**
+             * @description Nothing changed: the row is current as it is.
+             * @default false
+             */
+            same?: boolean;
+            /** @description `sc-1234`, `1234` or a Shortcut story's URL; an empty string removes it. */
+            story?: string | null;
+            /** @description The main task, as a short title ("Redesigned search filters for Talira"). */
+            title?: string | null;
         };
         /** @description Who the deck thinks is calling. */
         Caller: {
@@ -4198,6 +4280,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthState"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    board_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `GET /board`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Board"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    board_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description `quietdeck status`: set the caller's row. Fields left out keep their value. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardSet"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description An error, with its message. */
