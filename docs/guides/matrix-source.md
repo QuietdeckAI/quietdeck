@@ -11,7 +11,7 @@ about them. It never holds a Matrix token.
 
 This guide assumes a deck, a node on each machine and the runner waking a triage agent, as in
 [Getting started](../getting-started.md), on [Fleetlayer](with-fleetlayer.md). Without Fleetlayer, anything that can
-send an HTTP request (a bot, Alertmanager, Gatus) can reach the agent through a webhook endpoint instead: see
+send an HTTP request (a bot, Alertmanager, Gatus) can reach an agent through a Fleetlayer webhook endpoint: see
 [Send alerts to the agent that owns them](alerts-to-owners.md).
 
 Quietdeck used to read Matrix itself, with a `matrix:` section in a node's `node.yaml`. That reader is gone: a node
@@ -62,8 +62,7 @@ m_41 2026-11-27T09:14:02.481Z in Ops Alerts (matrix), from @alertbot:example.org
 
 - `--new` gives the messages since that session's last `--new` read, and marks them read. A session's first read
   gives the last day's.
-- `--source matrix` leaves out the other sources (webhook events share the same store, as in
-  [Send alerts to the agent that owns them](alerts-to-owners.md)).
+- `--source matrix` leaves out the other sources (events the deck's old webhooks kept share the same store).
 - `--after m_41` reads after a message without marking anything. `--limit` sets how many (50 by default, up to 200);
   when more wait, the output says so.
 

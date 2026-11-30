@@ -14,7 +14,8 @@
 
 use std::time::Duration;
 
-use quietdeck_types::message::IncomingMessage;
+use quietdeck_types::message::{ChannelCount, IncomingMessage};
+use quietdeck_types::node::DeckRequest;
 use serde::Deserialize;
 
 use crate::fleetlayer::Client;
@@ -241,24 +242,77 @@ async fn set_cursor(state: &AppState, value: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Channels whose events go straight to the session that owns them, such as a Fleetlayer webhook endpoint's alerts
+/// (QUIETDECK_FLEETLAYER_HANDLED_CHANNELS, `talira-alerts=talira infra@agents-talira,ci`). The deck keeps none of their
+/// events: it counts them into the triage agent's next wake-up as handled, for the report's archive line.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Handled(Vec<(String, Option<String>)>);
+
+impl Handled {
+    pub fn from_env(v: Option<&str>) -> Handled {
+        Handled(
+            v.unwrap_or_default()
+                .split(',')
+                .filter_map(|item| {
+                    let (channel, owner) = match item.split_once('=') {
+                        Some((c, o)) => (c.trim(), Some(o.trim()).filter(|o| !o.is_empty())),
+                        None => (item.trim(), None),
+                    };
+                    (!channel.is_empty() && channel != STATUS_CHANNEL)
+                        .then(|| (channel.to_string(), owner.map(str::to_string)))
+                })
+                .collect(),
+        )
+    }
+
+    fn owner(&self, channel: &str) -> Option<String> {
+        self.0.iter().find(|(c, _)| c == channel).map(|(_, o)| o.clone().unwrap_or_else(|| "its owner".into()))
+    }
+
+    fn channels(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|(c, _)| c.as_str())
+    }
+}
+
 /// How many room messages one answer had, and how many of them the deck didn't have yet (the rest came first from the
-/// node's own reader).
+/// node's old reader).
 #[derive(Debug, Default, PartialEq)]
 pub struct Stored {
     pub read: u32,
     pub new: u32,
     /// Heartbeat messages in the answer.
     pub beats: u32,
+    /// Events on the handled channels, per channel with its owner.
+    pub handled: Vec<ChannelCount>,
 }
 
 /// Stores one answer's room messages, grouped by the node that read them.
-async fn store(state: &AppState, events: &[Event], heartbeat: Option<&Heartbeat>) -> anyhow::Result<Stored> {
+async fn store(
+    state: &AppState,
+    events: &[Event],
+    heartbeat: Option<&Heartbeat>,
+    handled: &Handled,
+) -> anyhow::Result<Stored> {
     let mut by_node: Vec<(String, Vec<IncomingMessage>)> = Vec::new();
     let mut statuses = false;
     let mut beats = 0;
+    let mut counts: Vec<ChannelCount> = Vec::new();
     for e in events {
         if heartbeat.is_some_and(|h| h.channel == e.channel) {
             beats += 1;
+            continue;
+        }
+        if let Some(owner) = handled.owner(&e.channel) {
+            match counts.iter_mut().find(|c| c.channel_name == e.channel) {
+                Some(c) => c.count += 1,
+                None => counts.push(ChannelCount {
+                    source: "fleetlayer".into(),
+                    channel_name: e.channel.clone(),
+                    count: 1,
+                    let_through: vec![],
+                    handled_by: Some(owner),
+                }),
+            }
             continue;
         }
         if e.channel == STATUS_CHANNEL {
@@ -273,7 +327,13 @@ async fn store(state: &AppState, events: &[Event], heartbeat: Option<&Heartbeat>
             None => by_node.push((node, vec![m])),
         }
     }
-    let mut stored = Stored { beats, ..Stored::default() };
+    if !counts.is_empty() {
+        let (state, channels) = (state.clone(), counts.clone());
+        tokio::spawn(async move {
+            crate::runner::tell_runners(&state, DeckRequest::MessagesArrived { channels }).await;
+        });
+    }
+    let mut stored = Stored { beats, handled: counts, ..Stored::default() };
     for (node, ms) in by_node {
         stored.read += ms.len() as u32;
         for chunk in ms.chunks(quietdeck_types::message::MAX_INGEST) {
@@ -292,40 +352,48 @@ pub async fn read_once(
     client: &Client,
     channels: &str,
     heartbeat: Option<&Heartbeat>,
+    handled: &Handled,
 ) -> anyhow::Result<Option<Stored>> {
     let after = cursor(state).await?.unwrap_or_else(|| "latest".into());
     let Some(feed) = client.events_after(&after, channels, WAIT_SECS).await? else { return Ok(None) };
     let Some(next) = feed.next else { return Ok(None) };
-    let stored = store(state, &feed.events, heartbeat).await?;
+    let stored = store(state, &feed.events, heartbeat, handled).await?;
     set_cursor(state, next).await?;
     Ok(Some(stored))
 }
 
-/// The channels to read: the status channel and the rooms.
-fn channels(rooms: Option<&str>, heartbeat: Option<&str>) -> String {
+/// The channels to read: the status channel, the heartbeat's, the rooms and the handled channels.
+fn channels(rooms: Option<&str>, heartbeat: Option<&str>, handled: &Handled) -> String {
     let mut all = vec![STATUS_CHANNEL];
     all.extend(heartbeat);
     all.extend(rooms.unwrap_or_default().split(',').map(str::trim).filter(|c| !c.is_empty() && *c != STATUS_CHANNEL));
+    for c in handled.channels() {
+        if !all.contains(&c) {
+            all.push(c);
+        }
+    }
     all.join(",")
 }
 
 /// Runs for as long as the deck does, when it has a Fleetlayer address and token.
-pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<Heartbeat>) {
+pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<Heartbeat>, handled: Handled) {
     let Some(client) = state.fleetlayer.clone() else { return };
-    let channels = channels(rooms.as_deref(), heartbeat.as_ref().map(|h| h.channel.as_str()));
+    let channels = channels(rooms.as_deref(), heartbeat.as_ref().map(|h| h.channel.as_str()), &handled);
     tracing::info!(%channels, "reading Fleetlayer's event log");
     let (mut failing, mut absent) = (false, false);
     loop {
         // A read waits up to WAIT_SECS for an event; stopping the deck doesn't wait for it.
         let read = tokio::select! {
-            r = read_once(&state, &client, &channels, heartbeat.as_ref()) => r,
+            r = read_once(&state, &client, &channels, heartbeat.as_ref(), &handled) => r,
             _ = crate::state::until_stopping(state.stopping.clone()) => return,
         };
         let pause = match read {
             Ok(Some(s)) => {
-                // Logged when they were all already kept too: while the node's reader still runs, it often wins.
                 if s.read > 0 {
                     tracing::info!(read = s.read, new = s.new, "room messages from Fleetlayer");
+                }
+                for c in &s.handled {
+                    tracing::info!(channel = %c.channel_name, count = c.count, "events handled by their owner");
                 }
                 if s.beats > 0
                     && let Some(h) = &heartbeat
@@ -430,13 +498,21 @@ mod tests {
     #[tokio::test]
     async fn status_changes_reach_the_deck_and_an_older_one_doesnt_undo_a_newer() {
         let state = AppState::for_tests().await;
-        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None).await.unwrap();
+        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
         let t = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_millisecond();
         assert_eq!(status_of(&state).await, ("working".into(), t("2026-11-29T05:00:00Z"), 1));
-        store(&state, &[status_event(2, "session.idle", "2026-11-29T05:02:00Z")], None).await.unwrap();
-        store(&state, &[status_event(3, "session.blocked", "2026-11-29T05:01:00Z")], None).await.unwrap();
+        store(&state, &[status_event(2, "session.idle", "2026-11-29T05:02:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
+        store(&state, &[status_event(3, "session.blocked", "2026-11-29T05:01:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
         assert_eq!(status_of(&state).await.0, "idle", "the older change is ignored");
-        store(&state, &[status_event(4, "session.gone", "2026-11-29T05:03:00Z")], None).await.unwrap();
+        store(&state, &[status_event(4, "session.gone", "2026-11-29T05:03:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
         assert_eq!(status_of(&state).await.2, 0);
     }
 
@@ -450,20 +526,22 @@ mod tests {
         .execute(&state.db)
         .await
         .unwrap();
-        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None).await.unwrap();
+        store(&state, &[status_event(1, "session.working", "2026-11-29T05:00:00Z")], None, &Handled::default())
+            .await
+            .unwrap();
         let (worked,): (i64,) = sqlx::query_as("SELECT worked FROM overseer_told").fetch_one(&state.db).await.unwrap();
         assert_eq!(worked, 1);
     }
 
     #[test]
     fn the_status_channel_is_always_read() {
-        assert_eq!(channels(None, None), "session.status");
+        assert_eq!(channels(None, None, &Handled::default()), "session.status");
         assert_eq!(
-            channels(Some("infrastructure-alerts, family,"), None),
+            channels(Some("infrastructure-alerts, family,"), None, &Handled::default()),
             "session.status,infrastructure-alerts,family"
         );
         assert_eq!(
-            channels(Some("infrastructure-alerts"), Some("alert-heartbeat")),
+            channels(Some("infrastructure-alerts"), Some("alert-heartbeat"), &Handled::default()),
             "session.status,alert-heartbeat,infrastructure-alerts"
         );
     }
@@ -479,17 +557,55 @@ mod tests {
     async fn a_message_read_twice_is_kept_once_and_the_cursor_is_kept() {
         let state = AppState::for_tests().await;
         assert_eq!(
-            store(&state, &[room_event(4, "$e1"), room_event(5, "$e2")], None).await.unwrap(),
-            Stored { read: 2, new: 2, beats: 0 }
+            store(&state, &[room_event(4, "$e1"), room_event(5, "$e2")], None, &Handled::default()).await.unwrap(),
+            Stored { read: 2, new: 2, ..Stored::default() }
         );
         assert_eq!(
-            store(&state, &[room_event(5, "$e2")], None).await.unwrap(),
-            Stored { read: 1, new: 0, beats: 0 },
+            store(&state, &[room_event(5, "$e2")], None, &Handled::default()).await.unwrap(),
+            Stored { read: 1, new: 0, ..Stored::default() },
             "the same event from the node's reader"
         );
         assert!(cursor(&state).await.unwrap().is_none());
         set_cursor(&state, 5).await.unwrap();
         assert_eq!(cursor(&state).await.unwrap().as_deref(), Some("5"));
+    }
+
+    #[test]
+    fn handled_channels_come_from_the_environment_with_the_owner_optional() {
+        let h = Handled::from_env(Some(" talira-alerts=talira infra@agents-talira, ci ,session.status,, x= "));
+        assert_eq!(h.owner("talira-alerts").as_deref(), Some("talira infra@agents-talira"));
+        assert_eq!(h.owner("ci").as_deref(), Some("its owner"));
+        assert_eq!(h.owner("x").as_deref(), Some("its owner"));
+        assert_eq!(h.owner("session.status"), None, "the status channel is never a handled one");
+        assert_eq!(h.owner("infrastructure-alerts"), None);
+        assert_eq!(
+            channels(Some("infrastructure-alerts,ci"), None, &h),
+            "session.status,infrastructure-alerts,ci,talira-alerts,x",
+            "read once each"
+        );
+        assert_eq!(Handled::from_env(None), Handled::default());
+    }
+
+    #[tokio::test]
+    async fn events_on_a_handled_channel_are_counted_for_their_owner_and_never_stored() {
+        let state = AppState::for_tests().await;
+        let handled = Handled::from_env(Some("talira-alerts=talira infra@agents-talira"));
+        let alert = |id: i64| -> Event {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "channel": "talira-alerts", "kind": "alertmanager.alert", "subject": "PodCrashLooping",
+                "summary": "PodCrashLooping firing", "source": "endpoint:talira-alerts", "at": 1764300000000i64,
+                "body": {"status": "firing"}
+            }))
+            .unwrap()
+        };
+        let stored = store(&state, &[alert(8), alert(9), room_event(10, "$e4")], None, &handled).await.unwrap();
+        assert_eq!((stored.read, stored.new), (1, 1), "only the room message is kept");
+        assert_eq!(stored.handled.len(), 1);
+        let c = &stored.handled[0];
+        assert_eq!((c.source.as_str(), c.channel_name.as_str(), c.count), ("fleetlayer", "talira-alerts", 2));
+        assert_eq!(c.handled_by.as_deref(), Some("talira infra@agents-talira"));
+        let kept: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM messages").fetch_one(&state.db).await.unwrap();
+        assert_eq!(kept.0, 1);
     }
 
     #[tokio::test]
@@ -513,8 +629,8 @@ mod tests {
 
         let mut watchdog = room_event(6, "$w1");
         watchdog.channel = "alert-heartbeat".into();
-        let stored = store(&state, &[watchdog, room_event(7, "$e3")], Some(&beat)).await.unwrap();
-        assert_eq!(stored, Stored { read: 1, new: 1, beats: 1 }, "only the alert is kept");
+        let stored = store(&state, &[watchdog, room_event(7, "$e3")], Some(&beat), &Handled::default()).await.unwrap();
+        assert_eq!(stored, Stored { read: 1, new: 1, beats: 1, ..Stored::default() }, "only the alert is kept");
 
         // No runner is switched on in this deck, so the heartbeat fails and says why.
         beat.push(&state).await;

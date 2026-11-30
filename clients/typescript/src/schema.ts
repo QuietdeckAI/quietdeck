@@ -561,10 +561,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Webhook endpoints */
+        /**
+         * Retired: answers 410 Gone (webhooks moved to Fleetlayer)
+         * @deprecated
+         */
         get: operations["hooks_list"];
         put?: never;
-        /** Propose a webhook endpoint; it receives nothing until approved */
+        /**
+         * Retired: answers 410 Gone (webhooks moved to Fleetlayer)
+         * @deprecated
+         */
         post: operations["hooks_create"];
         delete?: never;
         options?: never;
@@ -582,7 +588,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a webhook endpoint */
+        /**
+         * Retired: answers 410 Gone (webhooks moved to Fleetlayer)
+         * @deprecated
+         */
         delete: operations["hooks_delete"];
         options?: never;
         head?: never;
@@ -598,7 +607,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve a webhook endpoint */
+        /**
+         * Retired: answers 410 Gone (webhooks moved to Fleetlayer)
+         * @deprecated
+         */
         post: operations["hooks_approve"];
         delete?: never;
         options?: never;
@@ -2809,46 +2821,6 @@ export interface components {
          * @enum {string}
          */
         HitSource: "summary" | "transcript";
-        /** @description `quietdeck hooks create`: an agent proposes an endpoint; it receives nothing until the person approves it. */
-        HookCreate: {
-            kind: components["schemas"]["HookKind"];
-            /** @description What it's for, as the person reads it ("Ops alerts"). */
-            label: string;
-            /** @description The session its events go to, as `<tab>@<node>` ("alerts@server"). */
-            to: string;
-        };
-        /** @description What `hooks create` answers: the endpoint and its URL, shown this once. */
-        HookCreated: {
-            endpoint: components["schemas"]["HookEndpoint"];
-            url: string;
-        };
-        /** @description One endpoint, as Settings and `hooks list` show it. The secret is never shown again after creation. */
-        HookEndpoint: {
-            /** @description None until the person approves it: until then it receives nothing (404). */
-            approved_at?: string | null;
-            created_at: string;
-            /** Format: int64 */
-            event_count: number;
-            id: string;
-            kind: components["schemas"]["HookKind"];
-            label: string;
-            last_event_at?: string | null;
-            /**
-             * @description The latest time its owner couldn't be reached (the events went to the triage agent instead).
-             * @default null
-             */
-            last_failure?: components["schemas"]["HookFailure"] | null;
-            /** @description Who proposed it (`<tab>@<node>`), when an agent did. */
-            proposed_by?: string | null;
-            /** @description `<tab>@<node>`. */
-            to: string;
-        };
-        HookFailure: {
-            at: string;
-            reason: string;
-        };
-        /** @description How the deck reads what arrives. */
-        HookKind: "generic" | "alertmanager";
         /**
          * @description The Inbox, for one account or all of them. Nothing here is a count: `has_later` only says whether to show the
          *     Later link.
@@ -5248,14 +5220,6 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HookEndpoint"][];
-                };
-            };
             /** @description An error, with its message. */
             default: {
                 headers: {
@@ -5274,22 +5238,8 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description `quietdeck hooks create`: an agent proposes an endpoint; it receives nothing until the person approves it. */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HookCreate"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description What `hooks create` answers: the endpoint and its URL, shown this once. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HookCreated"];
-                };
-            };
             /** @description An error, with its message. */
             default: {
                 headers: {
@@ -5334,15 +5284,6 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One endpoint, as Settings and `hooks list` show it. The secret is never shown again after creation. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HookEndpoint"];
-                };
-            };
             /** @description An error, with its message. */
             default: {
                 headers: {

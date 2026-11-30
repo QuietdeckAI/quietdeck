@@ -162,8 +162,8 @@ pub const TAGS: &[(&str, &str)] = &[
     ),
     (
         "hooks",
-        "Webhook endpoints that wake agents. An agent proposes one; it receives nothing until the owner approves \
-         it.",
+        "Retired: webhook endpoints moved to Fleetlayer (`fleetlayer endpoint`). These routes stay within v1 and \
+         answer 410 Gone with an `ApiError` saying so.",
     ),
     ("push", "Web push: the deck's VAPID key, and the browsers subscribed to notifications."),
     (
@@ -277,10 +277,10 @@ pub const OPERATIONS: &[Doc] = &[
     op("post", "/leases/{id}/release", "lease_release", "leases", "Retired: answers 410 Gone (leases moved to Fleetlayer)"),
     op("post", "/leases/{id}/cleaned", "lease_cleaned", "leases", "Retired: answers 410 Gone (leases moved to Fleetlayer)"),
     op("post", "/lease-patterns/{id}/revoke", "lease_pattern_revoke", "leases", "Retired: answers 410 Gone (leases moved to Fleetlayer)"),
-    op("get", "/hooks", "hooks_list", "hooks", "Webhook endpoints"),
-    op("post", "/hooks", "hooks_create", "hooks", "Propose a webhook endpoint; it receives nothing until approved"),
-    op("post", "/hooks/{id}/approve", "hooks_approve", "hooks", "Approve a webhook endpoint"),
-    op("delete", "/hooks/{id}", "hooks_delete", "hooks", "Delete a webhook endpoint"),
+    op("get", "/hooks", "hooks_list", "hooks", "Retired: answers 410 Gone (webhooks moved to Fleetlayer)"),
+    op("post", "/hooks", "hooks_create", "hooks", "Retired: answers 410 Gone (webhooks moved to Fleetlayer)"),
+    op("post", "/hooks/{id}/approve", "hooks_approve", "hooks", "Retired: answers 410 Gone (webhooks moved to Fleetlayer)"),
+    op("delete", "/hooks/{id}", "hooks_delete", "hooks", "Retired: answers 410 Gone (webhooks moved to Fleetlayer)"),
     op("get", "/push", "push_config", "push", "Web push on this deck: the VAPID public key, or none when push is off"),
     op("get", "/push/devices", "push_devices", "push", "The devices that get push notifications"),
     op("post", "/push/devices", "push_subscribe", "push", "Subscribe this browser to push notifications"),
@@ -526,7 +526,7 @@ fn describe(spec: &mut Value, card_input: Value, changed: Value) {
         if let Some(ui) = doc.ui {
             operation[UI_EXTENSION] = json!(ui);
         }
-        if doc.tag == "leases" {
+        if doc.tag == "leases" || doc.tag == "hooks" {
             operation["deprecated"] = json!(true);
         }
     }

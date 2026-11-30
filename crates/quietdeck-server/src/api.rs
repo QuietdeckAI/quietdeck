@@ -100,6 +100,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/report/done", post(report_done))
         .api_route("/board", get(board_get).post(board_set))
         .api_route("/chat/reply", post(chat_reply))
+        // Retired: webhooks moved to Fleetlayer's endpoints (sc-8207). Kept within v1, answering 410 Gone.
         .api_route("/hooks", get(hooks_list).post(hooks_create))
         .api_route("/hooks/{id}/approve", post(hooks_approve))
         .api_route("/hooks/{id}", delete(hooks_delete))
@@ -346,41 +347,25 @@ async fn session_marks_remove(
     Ok(Json(crate::documents::mark_remove(&state, req).await?))
 }
 
-async fn hooks_list(
-    State(state): State<AppState>,
-    Authed(_): Authed,
-) -> AppResult<Json<Vec<quietdeck_types::hooks::HookEndpoint>>> {
-    Ok(Json(crate::hooks::list(&state.db).await?))
+/// What every retired webhook route answers.
+fn hooks_gone() -> AppError {
+    AppError::Gone(quietdeck_types::hooks::HOOKS_RETIRED.to_string())
 }
 
-/// An agent proposes an endpoint (or the owner makes one); it receives nothing until the owner approves it.
-async fn hooks_create(
-    State(state): State<AppState>,
-    Authed(caller): Authed,
-    Json(req): Json<quietdeck_types::hooks::HookCreate>,
-) -> AppResult<Json<quietdeck_types::hooks::HookCreated>> {
-    let by = match &caller {
-        quietdeck_types::api::Caller::Session { session } => Some(session.clone()),
-        _ => None,
-    };
-    Ok(Json(crate::hooks::create(&state, by.as_ref(), req).await?))
+async fn hooks_list(Authed(_): Authed) -> AppError {
+    hooks_gone()
 }
 
-async fn hooks_approve(
-    State(state): State<AppState>,
-    _owner: Owner,
-    Path(TextId { id }): Path<TextId>,
-) -> AppResult<Json<quietdeck_types::hooks::HookEndpoint>> {
-    Ok(Json(crate::hooks::approve(&state, &id).await?))
+async fn hooks_create(Authed(_): Authed) -> AppError {
+    hooks_gone()
 }
 
-async fn hooks_delete(
-    State(state): State<AppState>,
-    _owner: Owner,
-    Path(TextId { id }): Path<TextId>,
-) -> AppResult<axum::http::StatusCode> {
-    crate::hooks::delete(&state, &id).await?;
-    Ok(axum::http::StatusCode::NO_CONTENT)
+async fn hooks_approve(_owner: Owner, Path(TextId { id: _ }): Path<TextId>) -> AppError {
+    hooks_gone()
+}
+
+async fn hooks_delete(_owner: Owner, Path(TextId { id: _ }): Path<TextId>) -> AppError {
+    hooks_gone()
 }
 
 async fn chat_reply(

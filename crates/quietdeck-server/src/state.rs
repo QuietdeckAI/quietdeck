@@ -27,7 +27,6 @@ pub struct AppState {
     pub release: Arc<tokio::sync::Notify>,
     /// Web push, when the deck has VAPID keys.
     pub pusher: Option<Arc<crate::push::Pusher>>,
-    pub hooks_public_url: Option<String>,
     /// Fleetlayer's control plane, when the deck has its address and a token.
     pub fleetlayer: Option<Arc<crate::fleetlayer::Client>>,
     /// Signing the owner in through Fleetlayer's sign-in service, when it's configured.
@@ -71,7 +70,6 @@ impl AppState {
             events: tokio::sync::broadcast::channel(64).0,
             release: Arc::default(),
             pusher: None,
-            hooks_public_url: Some("https://hooks.example.com".into()),
             fleetlayer: None,
             signin: None,
             stopping: tokio::sync::watch::channel(false).1,

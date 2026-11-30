@@ -13,8 +13,9 @@ pub struct Env {
     /// The deck's one stable HTTPS origin, on a private network. Passkeys are tied to its host name.
     #[arg(long, env = "QUIETDECK_PUBLIC_URL")]
     pub public_url: String,
-    /// The public origin of the hooks port.
-    #[arg(long, env = "QUIETDECK_HOOKS_PUBLIC_URL")]
+    /// Retired with the deck's own webhooks (sc-8207; Fleetlayer's endpoints replace them). Accepted so an older
+    /// deployment's environment still starts the deck, which warns and ignores it.
+    #[arg(long, env = "QUIETDECK_HOOKS_PUBLIC_URL", hide = true)]
     pub hooks_public_url: Option<String>,
     /// Fleetlayer's control plane, for the summaries its plugin writes on machines that use it.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_URL")]
@@ -58,6 +59,11 @@ pub struct Env {
     /// stores their messages (Quietdeck's own Matrix reader is gone, sc-8211).
     #[arg(long, env = "QUIETDECK_FLEETLAYER_ROOM_CHANNELS")]
     pub fleetlayer_room_channels: Option<String>,
+    /// Fleetlayer channels whose events go straight to the session that owns them (a webhook endpoint's alerts), with
+    /// the owner optional: `talira-alerts=talira infra@agents-talira,ci`. The deck reads them with the rooms, keeps
+    /// nothing, and counts each event into the triage agent's next wake-up as handled, for the report's archive line.
+    #[arg(long, env = "QUIETDECK_FLEETLAYER_HANDLED_CHANNELS")]
+    pub fleetlayer_handled_channels: Option<String>,
     /// A Fleetlayer channel that carries Alertmanager's Watchdog (`alert-heartbeat`): read with the rooms but never
     /// stored or handed to triage. Each message pushes the alert-path heartbeat (QUIETDECK_ALERT_HEARTBEAT_URL), failing
     /// when `/healthz/runners` has a problem, so a broken path from Alertmanager to triage alerts.
@@ -87,8 +93,9 @@ pub struct Env {
     pub data: DataEnv,
     #[arg(long, env = "QUIETDECK_LISTEN", default_value = "0.0.0.0:8080")]
     pub listen: String,
-    #[arg(long, env = "QUIETDECK_HOOKS_LISTEN", default_value = "0.0.0.0:8081")]
-    pub hooks_listen: String,
+    /// Retired with the deck's own webhooks, like QUIETDECK_HOOKS_PUBLIC_URL: warned about and ignored.
+    #[arg(long, env = "QUIETDECK_HOOKS_LISTEN", hide = true)]
+    pub hooks_listen: Option<String>,
     /// Development only: treat every browser request as signed in, with no passkey. Never set this on a deck
     /// that's reachable from anywhere but your own machine.
     #[arg(long, env = "QUIETDECK_DEV_TRUST_LOCAL", action = clap::ArgAction::SetTrue, value_parser = clap::builder::BoolishValueParser::new())]

@@ -3032,140 +3032,6 @@
         ],
         "type": "string"
       },
-      "HookCreate": {
-        "description": "`quietdeck hooks create`: an agent proposes an endpoint; it receives nothing until the person approves it.",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/HookKind"
-          },
-          "label": {
-            "description": "What it's for, as the person reads it (\"Ops alerts\").",
-            "type": "string"
-          },
-          "to": {
-            "description": "The session its events go to, as `<tab>@<node>` (\"alerts@server\").",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label",
-          "kind",
-          "to"
-        ],
-        "type": "object"
-      },
-      "HookCreated": {
-        "description": "What `hooks create` answers: the endpoint and its URL, shown this once.",
-        "properties": {
-          "endpoint": {
-            "$ref": "#/components/schemas/HookEndpoint"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "endpoint",
-          "url"
-        ],
-        "type": "object"
-      },
-      "HookEndpoint": {
-        "description": "One endpoint, as Settings and `hooks list` show it. The secret is never shown again after creation.",
-        "properties": {
-          "approved_at": {
-            "description": "None until the person approves it: until then it receives nothing (404).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "event_count": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/HookKind"
-          },
-          "label": {
-            "type": "string"
-          },
-          "last_event_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "last_failure": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HookFailure"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "The latest time its owner couldn't be reached (the events went to the triage agent instead)."
-          },
-          "proposed_by": {
-            "description": "Who proposed it (`<tab>@<node>`), when an agent did.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "to": {
-            "description": "`<tab>@<node>`.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "kind",
-          "to",
-          "created_at",
-          "event_count"
-        ],
-        "type": "object"
-      },
-      "HookFailure": {
-        "properties": {
-          "at": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "at",
-          "reason"
-        ],
-        "type": "object"
-      },
-      "HookKind": {
-        "description": "How the deck reads what arrives.",
-        "oneOf": [
-          {
-            "const": "generic",
-            "description": "Any JSON (or text): a title is taken from the usual fields. Lenient, for Gatus, which doesn't escape its JSON.",
-            "type": "string"
-          },
-          {
-            "const": "alertmanager",
-            "description": "Alertmanager's `webhook_configs` format: one event per alert, firing and resolved.",
-            "type": "string"
-          }
-        ]
-      },
       "Inbox": {
         "description": "The Inbox, for one account or all of them. Nothing here is a count: `has_later` only says whether to show the\nLater link.",
         "properties": {
@@ -8385,21 +8251,9 @@
     },
     "/api/v1/hooks": {
       "get": {
+        "deprecated": true,
         "operationId": "hooks_list",
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/HookEndpoint"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": ""
-          },
           "default": {
             "content": {
               "application/json": {
@@ -8422,35 +8276,15 @@
             "node": []
           }
         ],
-        "summary": "Webhook endpoints",
+        "summary": "Retired: answers 410 Gone (webhooks moved to Fleetlayer)",
         "tags": [
           "hooks"
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "hooks_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HookCreate"
-              }
-            }
-          },
-          "description": "`quietdeck hooks create`: an agent proposes an endpoint; it receives nothing until the person approves it.",
-          "required": true
-        },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HookCreated"
-                }
-              }
-            },
-            "description": "What `hooks create` answers: the endpoint and its URL, shown this once."
-          },
           "default": {
             "content": {
               "application/json": {
@@ -8473,7 +8307,7 @@
             "node": []
           }
         ],
-        "summary": "Propose a webhook endpoint; it receives nothing until approved",
+        "summary": "Retired: answers 410 Gone (webhooks moved to Fleetlayer)",
         "tags": [
           "hooks"
         ]
@@ -8481,6 +8315,7 @@
     },
     "/api/v1/hooks/{id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "hooks_delete",
         "parameters": [
           {
@@ -8510,7 +8345,7 @@
             "owner": []
           }
         ],
-        "summary": "Delete a webhook endpoint",
+        "summary": "Retired: answers 410 Gone (webhooks moved to Fleetlayer)",
         "tags": [
           "hooks"
         ]
@@ -8518,6 +8353,7 @@
     },
     "/api/v1/hooks/{id}/approve": {
       "post": {
+        "deprecated": true,
         "operationId": "hooks_approve",
         "parameters": [
           {
@@ -8531,16 +8367,6 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HookEndpoint"
-                }
-              }
-            },
-            "description": "One endpoint, as Settings and `hooks list` show it. The secret is never shown again after creation."
-          },
           "default": {
             "content": {
               "application/json": {
@@ -8557,7 +8383,7 @@
             "owner": []
           }
         ],
-        "summary": "Approve a webhook endpoint",
+        "summary": "Retired: answers 410 Gone (webhooks moved to Fleetlayer)",
         "tags": [
           "hooks"
         ]
@@ -12343,7 +12169,7 @@
       "name": "leases"
     },
     {
-      "description": "Webhook endpoints that wake agents. An agent proposes one; it receives nothing until the owner approves it.",
+      "description": "Retired: webhook endpoints moved to Fleetlayer (`fleetlayer endpoint`). These routes stay within v1 and answer 410 Gone with an `ApiError` saying so.",
       "name": "hooks"
     },
     {

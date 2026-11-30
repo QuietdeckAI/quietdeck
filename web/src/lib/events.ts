@@ -8,7 +8,7 @@ const STALE: Record<Changed, string[][]> = {
   timeline: [["inbox"], ["history"]],
   sessions: [["sessions"], ["work"], ["board"]],
   settings: [["settings"], ["info"]],
-  nodes: [["nodes"], ["hooks"]],
+  nodes: [["nodes"]],
   rules: [["rules"], ["reading-rules"], ["inbox"]],
   pings: [["pings"], ["watches"]],
   push: [["push"]],

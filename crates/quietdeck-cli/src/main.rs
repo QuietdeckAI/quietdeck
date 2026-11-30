@@ -79,12 +79,11 @@ enum Command {
         #[arg(required = true)]
         query: Vec<String>,
     },
-    /// Webhook endpoints: a secret URL a service (Alertmanager, Argo CD, Gatus) posts to, whose events go straight to
-    /// one session as outside data. `hooks create` proposes one; it receives nothing until the person approves it in
-    /// Settings
+    /// Retired: webhooks moved to Fleetlayer (`fleetlayer endpoint`). Kept hidden to say so.
+    #[command(hide = true)]
     Hooks {
-        #[command(subcommand)]
-        command: HooksCommand,
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
     /// Chat with the person in the Inbox: `chat reply` answers what they wrote in the chat box, as a toast on the page.
     Chat {
@@ -277,25 +276,6 @@ enum ReportCommand {
         /// The text (or - for stdin).
         text: String,
     },
-}
-
-#[derive(Subcommand)]
-enum HooksCommand {
-    /// Propose an endpoint. Prints its URL once (the secret isn't kept); it receives nothing until the person approves
-    /// it in Settings.
-    Create {
-        /// What it's for, as the person reads it ("Ops alerts").
-        #[arg(long)]
-        label: String,
-        /// How to read what arrives: `generic` (any JSON or text) or `alertmanager` (its webhook_configs format).
-        #[arg(long, default_value = "generic")]
-        kind: String,
-        /// The session its events go to: `<tab>@<node>` ("alerts@server").
-        #[arg(long)]
-        to: String,
-    },
-    /// Every endpoint, approved or waiting.
-    List,
 }
 
 #[derive(Subcommand)]
@@ -794,51 +774,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 })
             }
         }
-        Command::Hooks { command } => {
-            let c = Client::connect().await?;
-            match command {
-                HooksCommand::Create { label, kind, to } => {
-                    let kind = quietdeck_types::hooks::HookKind::parse(&kind)
-                        .ok_or_else(|| anyhow::anyhow!("--kind is generic or alertmanager"))?;
-                    let r: quietdeck_types::hooks::HookCreated =
-                        c.post("/api/hooks", &quietdeck_types::hooks::HookCreate { label, kind, to }).await?;
-                    print::out(json, &r, |r| {
-                        format!(
-                            "Endpoint {} proposed: events go to {}. It receives nothing until the person approves it \
-                             in Settings.\nURL (shown once; store it with the sender's settings): {}",
-                            r.endpoint.id, r.endpoint.to, r.url
-                        )
-                    })
-                }
-                HooksCommand::List => {
-                    let r: Vec<quietdeck_types::hooks::HookEndpoint> = c.get("/api/hooks", &[]).await?;
-                    print::out(json, &r, |r| {
-                        if r.is_empty() {
-                            return "No webhook endpoints.".to_string();
-                        }
-                        r.iter()
-                            .map(|e| {
-                                let failed = e
-                                    .last_failure
-                                    .as_ref()
-                                    .map(|f| format!("\n    last failure {}: {}", f.at, f.reason))
-                                    .unwrap_or_default();
-                                format!(
-                                    "{}  {} ({}) → {}  {}  {} events{failed}",
-                                    e.id,
-                                    e.label,
-                                    e.kind.as_str(),
-                                    e.to,
-                                    if e.approved_at.is_some() { "approved" } else { "waiting for approval" },
-                                    e.event_count
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    })
-                }
-            }
-        }
+        Command::Hooks { .. } => anyhow::bail!("{}", quietdeck_types::hooks::HOOKS_RETIRED),
         Command::Chat { doc, command: ChatCommand::Reply { text } } => {
             let c = Client::connect().await?;
             let path = format!("/api/chat/reply{}", doc_query(&doc));

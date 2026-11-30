@@ -233,7 +233,6 @@ has the ports, volume and ingress around them.
 | Variable | Required | Default | What it does |
 |---|---|---|---|
 | `QUIETDECK_PUBLIC_URL` | yes | | The deck's one stable HTTPS origin, a host name rather than an IP address: the passkey relying party, the origin push links open, and the address nodes connect to. Changing it means registering passkeys again. `http://localhost:<port>` works for a deck on your own machine. |
-| `QUIETDECK_HOOKS_PUBLIC_URL` | for webhooks | | The public origin of the hooks port, such as `https://hooks.example.com`, for printing endpoint URLs ([Send alerts to the agent that owns them](guides/alerts-to-owners.md)). |
 | `QUIETDECK_FLEETLAYER_URL` | no | | Fleetlayer's control plane. With the token, the deck pulls the summaries Fleetlayer's summaries plugin writes. |
 | `QUIETDECK_FLEETLAYER_TOKEN` | with the URL | | A read-scoped Fleetlayer token. A secret. Set both or neither. |
 | `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` | no | | A delegate-scoped Fleetlayer token. With the URL and Fleetlayer sign-in, the person's answer on the Work tab to a question about a session is typed into that session as their own words (`From the Work tab: …`), so the session acts on it as theirs; otherwise the deck sends it as its own message. A secret. |
@@ -242,6 +241,7 @@ has the ports, volume and ingress around them.
 | `QUIETDECK_FLEETLAYER_APPROVE_TOKEN` | no | | An approve-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-approve --scope approve --owner <you>`). With the URL, Fleetlayer's access requests and open admin windows show on the Work tab, decided there as you. It can't do anything else, but whoever reads it can approve any request except a window, so keep it with the deck only, never where an agent can read it. A secret. |
 | `QUIETDECK_FLEETLAYER_SIGNIN_URL` | no | | Fleetlayer's sign-in service. Opening an admin window from the deck sends you to its `/stepup` page to confirm with your passkey, and back; list the deck's address in its `stepup_return_origins`. Without it, windows can't be opened from the deck. |
 | `QUIETDECK_FLEETLAYER_ROOM_CHANNELS` | no | | Matrix rooms read through Fleetlayer's Matrix plugin: their channel names, comma-separated (`infrastructure-alerts,family`). The deck reads their messages from the control plane's event log with `QUIETDECK_FLEETLAYER_TOKEN` and stores them ([Read Matrix rooms through Fleetlayer](guides/with-fleetlayer.md#read-matrix-rooms-through-fleetlayer)). |
+| `QUIETDECK_FLEETLAYER_HANDLED_CHANNELS` | no | | Fleetlayer channels whose events go straight to the session that owns them, such as webhook endpoints' alerts, each with its owner if you like: `talira-alerts=talira infra@agents-talira,ci-failures`. Read with the rooms, never stored; each event counts into the triage agent's next wake-up as handled ([Send alerts to the agent that owns them](guides/alerts-to-owners.md)). |
 | `QUIETDECK_ALERT_HEARTBEAT_CHANNEL` | no | | A Fleetlayer channel carrying Alertmanager's Watchdog (`alert-heartbeat`). Read with the rooms, never stored or handed to an agent; each message pushes the alert-path heartbeat with `/healthz/runners`' verdict. |
 | `QUIETDECK_ALERT_HEARTBEAT_URL` | no | | Gatus's external endpoint for that heartbeat (`https://<gatus>/api/v1/endpoints/<key>/external`). |
 | `QUIETDECK_ALERT_HEARTBEAT_TOKEN` | no | | The endpoint's bearer token. |
@@ -255,10 +255,10 @@ has the ports, volume and ingress around them.
 | `QUIETDECK_DATA_DIR` | no | `/data` | Where the database lives. |
 | `QUIETDECK_CONFIG` | no | `$QUIETDECK_DATA_DIR/deck.yaml` | Where `deck.yaml` is. |
 | `QUIETDECK_LISTEN` | no | `0.0.0.0:8080` | The app's address: web app, API, node WebSocket and MCP. Private network only. |
-| `QUIETDECK_HOOKS_LISTEN` | no | `0.0.0.0:8081` | The webhook receiver's address. |
+| `QUIETDECK_HOOKS_LISTEN`, `QUIETDECK_HOOKS_PUBLIC_URL` | no | | Retired with the deck's own webhooks (Fleetlayer's endpoints replace them). Ignored, with a warning in the log; remove them. |
 | `RUST_LOG` | no | `info` | Log level. |
 | `QUIETDECK_DEV_TRUST_LOCAL` | no | off | Development only: every browser request counts as the signed-in owner. Never on a deck anyone else can reach. |
-| `QUIETDECK_LOCAL_ONLY` | no | off | Quietdeck solo's mode: loopback only, no passkeys, no webhook receiver. `quietdeck-solo` turns it on itself; don't set it on a deck. |
+| `QUIETDECK_LOCAL_ONLY` | no | off | Quietdeck solo's mode: loopback only, no passkeys. `quietdeck-solo` turns it on itself; don't set it on a deck. |
 
 `QUIETDECK_COMMIT` and `QUIETDECK_BUILT_AT` are read when the image is built, not when it runs: they're what Settings'
 Release panel shows.
@@ -329,7 +329,6 @@ projects:
 
 ```sh
 QUIETDECK_PUBLIC_URL=https://deck.example.com
-QUIETDECK_HOOKS_PUBLIC_URL=https://hooks.example.com
 QUIETDECK_VAPID_PUBLIC_KEY=<from quietdeck-server vapid-keys>
 QUIETDECK_VAPID_PRIVATE_KEY=<from your secrets manager>
 QUIETDECK_VAPID_SUBJECT=mailto:you@example.com

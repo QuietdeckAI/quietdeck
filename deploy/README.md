@@ -24,27 +24,16 @@ Quietdeck has two parts to deploy:
 | Port | Serves | Exposure |
 |---|---|---|
 | 8080 | The web app, the REST API (`/api/*`), server-sent events, the node WebSocket (`/api/nodes/ws`), terminal WebSockets, and MCP at `/mcp` | **Private network only**, through an HTTPS ingress. WebSocket upgrades and server-sent events must pass through unbuffered. Never behind Cloudflare or any other public proxy |
-| 8081 | Incoming webhooks: `POST /hooks/<endpoint id>/<secret>`. Nothing else | Public, through a Cloudflare Tunnel whose ingress sends only `^/hooks/` here and answers everything else with `http_status:404` |
 
-Health: `GET /healthz` on both ports answers `200 ok` once the database is open and migrated, and 503 before that. Use
+Health: `GET /healthz` answers `200 ok` once the database is open and migrated, and 503 before that. Use
 it for liveness and readiness probes.
 
 ### Webhooks
 
-`POST /hooks/<endpoint id>/<secret>` on port 8081 (public only through the tunnel; everything else answers 404).
-
-- An agent proposes an endpoint: `quietdeck hooks create --label "Server alerts" --kind alertmanager --to
-  "alerts@server"`. It prints the URL once (the deck keeps only the secret's hash). The endpoint answers 404 until the
-  owner approves it in Settings → Webhooks.
-- Kinds: `generic` (any JSON, or text: a title is taken from the first of `title`, `summary`, `message`, `text`,
-  `description`, `alert.description`, `app` and `name`; lenient for Gatus, which doesn't escape its values) and `alertmanager` (its `webhook_configs` JSON, one event per
-  alert, firing and resolved).
-- Each event is kept once (a retry of the same call within ten minutes, or the same Alertmanager alert, is dropped;
-  the same generic alert later counts again), delivered straight to the `--to` session as
-  outside data, and readable later with `quietdeck messages --new --source webhook`. The triage agent isn't woken for
-  it: its next wake-up counts it as handled, for a line in the report. If the owner can't be reached, the failure is
-  recorded (`quietdeck hooks list` shows the latest) and the event goes to the triage agent instead.
-- The service always gets 200. At most 120 events per endpoint per minute and 256 KB per call.
+The deck no longer receives webhooks: Fleetlayer's endpoints do ([Send alerts to the agent that owns
+them](../docs/guides/alerts-to-owners.md)), and the deck counts their channels for the triage agent
+(`QUIETDECK_FLEETLAYER_HANDLED_CHANNELS`). It has one port; remove an older deployment's 8081 service, its tunnel
+ingress and `QUIETDECK_HOOKS_*`.
 
 ### Data volume
 
@@ -71,7 +60,6 @@ below). Never run two replicas.
 | Variable | Required | Default | What |
 |---|---|---|---|
 | `QUIETDECK_PUBLIC_URL` | yes | | The app's one stable HTTPS origin, e.g. `https://quietdeck.example.com`: a host name, not an IP address. It's the passkey relying party (its host is the RP ID), the only origin whose pages may act with the sign-in cookie, the origin push links open, and the URL nodes connect to. Changing it means registering passkeys and installing the web app again. `http://localhost:<port>` works for a deck on your own machine |
-| `QUIETDECK_HOOKS_PUBLIC_URL` | yes, for webhooks | | The public origin of the hooks port through the tunnel, e.g. `https://hooks.example.com`. Used to print endpoint URLs |
 | `QUIETDECK_FLEETLAYER_URL` | no | | Fleetlayer's control plane, e.g. `https://fleetlayer.example.com`. With the token, the deck pulls the session summaries Fleetlayer's summaries plugin writes (every minute, into its own store) and asks Fleetlayer for a catch-up when a session's node can't write one |
 | `QUIETDECK_FLEETLAYER_TOKEN` | with the URL | | A read-scoped Fleetlayer token: `fleetlayer-control token add quietdeck-deck --scope read`. A secret |
 | `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` | no | | A delegate-scoped Fleetlayer token: `fleetlayer-control token add quietdeck-delegate --scope delegate`. With Fleetlayer sign-in, the person's Work-tab answers are typed into the session they're about as theirs. Keep it with the deck only. A secret |
@@ -83,9 +71,8 @@ below). Never run two replicas.
 | `QUIETDECK_DATA_DIR` | no | `/data` | |
 | `QUIETDECK_CONFIG` | no | `$QUIETDECK_DATA_DIR/deck.yaml` | |
 | `QUIETDECK_LISTEN` | no | `0.0.0.0:8080` | |
-| `QUIETDECK_HOOKS_LISTEN` | no | `0.0.0.0:8081` | |
 | `RUST_LOG` | no | `info` | Logs never contain message bodies, webhook payloads or card contents |
-| `QUIETDECK_LOCAL_ONLY` | no | off | Quietdeck solo's mode: loopback only, no passkeys, no webhook receiver. `quietdeck-solo` sets it itself; never set it on a deck |
+| `QUIETDECK_LOCAL_ONLY` | no | off | Quietdeck solo's mode: loopback only, no passkeys. `quietdeck-solo` sets it itself; never set it on a deck |
 | `QUIETDECK_DEV_TRUST_LOCAL` | no | off | Development only: every browser request counts as the signed-in owner. Never set it on a deck anyone else can reach |
 
 `QUIETDECK_COMMIT` and `QUIETDECK_BUILT_AT` are baked into the image when it's built (see "Continuous deployment"), not set at run time.

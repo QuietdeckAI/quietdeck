@@ -1,10 +1,14 @@
-//! Webhook endpoints: a secret URL a service posts to (Alertmanager, Argo CD notifications, Gatus). Each event goes
-//! straight to the session that owns it, as outside data; the triage agent only hears a count for its report.
+//! Webhooks, retired (sc-8207): Fleetlayer's endpoints receive them now (`fleetlayer endpoint`) and deliver each event
+//! to the session that owns it. What's left is the kind the deck's old endpoints read, for timeline rows they wrote,
+//! and the sentence the retired routes and command answer with.
 
-use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+/// What the retired `/api/hooks` routes (410 Gone) and `quietdeck hooks` say.
+pub const HOOKS_RETIRED: &str = "webhooks moved to Fleetlayer: `fleetlayer-control endpoint add --label <label> \
+    --channel <channel>` makes an endpoint, and `fleetlayer endpoints` lists them";
 
 /// How the deck reads what arrives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -31,59 +35,4 @@ impl HookKind {
             _ => None,
         }
     }
-}
-
-/// `quietdeck hooks create`: an agent proposes an endpoint; it receives nothing until the person approves it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export)]
-pub struct HookCreate {
-    /// What it's for, as the person reads it ("Ops alerts").
-    pub label: String,
-    pub kind: HookKind,
-    /// The session its events go to, as `<tab>@<node>` ("alerts@server").
-    pub to: String,
-}
-
-/// One endpoint, as Settings and `hooks list` show it. The secret is never shown again after creation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export)]
-pub struct HookEndpoint {
-    pub id: String,
-    pub label: String,
-    pub kind: HookKind,
-    /// `<tab>@<node>`.
-    pub to: String,
-    /// Who proposed it (`<tab>@<node>`), when an agent did.
-    pub proposed_by: Option<String>,
-    #[ts(type = "string")]
-    #[schemars(with = "String")]
-    pub created_at: Timestamp,
-    /// None until the person approves it: until then it receives nothing (404).
-    #[ts(type = "string | null")]
-    #[schemars(with = "Option<String>")]
-    pub approved_at: Option<Timestamp>,
-    pub event_count: i64,
-    #[ts(type = "string | null")]
-    #[schemars(with = "Option<String>")]
-    pub last_event_at: Option<Timestamp>,
-    /// The latest time its owner couldn't be reached (the events went to the triage agent instead).
-    #[serde(default)]
-    pub last_failure: Option<HookFailure>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export)]
-pub struct HookFailure {
-    #[ts(type = "string")]
-    #[schemars(with = "String")]
-    pub at: Timestamp,
-    pub reason: String,
-}
-
-/// What `hooks create` answers: the endpoint and its URL, shown this once.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[ts(export)]
-pub struct HookCreated {
-    pub endpoint: HookEndpoint,
-    pub url: String,
 }

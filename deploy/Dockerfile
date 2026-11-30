@@ -28,7 +28,7 @@ COPY --from=build /quietdeck-server /usr/local/bin/quietdeck-server
 USER 65532:65532
 ENV QUIETDECK_DATA_DIR=/data
 VOLUME /data
-# The app (behind a private HTTPS ingress) and the webhook receiver (behind the public tunnel).
-EXPOSE 8080 8081
+# The app, behind a private HTTPS ingress.
+EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/quietdeck-server"]
 CMD ["serve"]

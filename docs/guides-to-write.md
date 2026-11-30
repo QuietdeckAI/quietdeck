@@ -371,3 +371,11 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   <dir>`): touch and manifest icons get an opaque background, since iOS fills transparency with black. Footgun:
   Starlight's `favicon` option renders the SVG as `rel="shortcut icon"`, so the docs head links the .ico as
   `rel="icon"` to avoid two shortcut icons (sc-8250, 1 December, the quietdeck features tab).
+- **Retiring a deck port and its env without breaking a deployment.** The deck's own webhooks are gone (sc-8207):
+  Fleetlayer's endpoints receive them, and the deck only counts their channels for triage's wake-up
+  (QUIETDECK_FLEETLAYER_HANDLED_CHANNELS, `channel=owner`, owner optional). Footguns handled: QUIETDECK_HOOKS_LISTEN
+  had a default, so "warn when set" needed it to become an Option, or every deck (and solo) would have warned; the env
+  keys stay accepted (hidden) so an old Helm values file still starts the deck; the four `/api/v1/hooks` routes stay
+  in the spec as deprecated and answer 410 Gone with the pointer, like the leases routes, so v1 stays additive. The
+  deployment must drop the 8081 Service, probe and tunnel ingress in the same rollout (1 December, the quietdeck
+  features tab).

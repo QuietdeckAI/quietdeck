@@ -36,15 +36,9 @@ token can't do it, whatever the agent tries.
 
 ### A webhook endpoint
 
-The agent that owns a service proposes an endpoint for its alerts:
-
-```sh
-quietdeck hooks create --label "Cluster alerts" --kind alertmanager --to "infra@build-server"
-```
-
-It shows in Settings → Webhooks with its label, where its events go and which session proposed it. Until you press
-**Approve**, the URL answers 404 and receives nothing. **Delete** turns it off for good.
-[Send alerts to the agent that owns them](alerts-to-owners.md) walks through it.
+Webhook endpoints are Fleetlayer's now ([its events page](https://fleetlayer.ai/docs/events/#webhooks-a-senders-deliveries-as-events)):
+an endpoint puts a sender's deliveries on a channel, and the session that owns the service subscribes to it.
+[Send alerts to the agent that owns them](alerts-to-owners.md) shows how the triage agent still hears a count.
 
 ### A temporary Gmail filter
 
@@ -152,8 +146,6 @@ planned, not built.
 
 ## Where this lives in Quietdeck
 
-- Webhook endpoints and their approval:
-  [crates/quietdeck-server/src/hooks.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-server/src/hooks.rs)
 - The Gmail filters for Fleetlayer's leases:
   [crates/quietdeck-node/src/runner/leases.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-node/src/runner/leases.rs)
 - Rules, policies and the daily cap on automatic sessions:

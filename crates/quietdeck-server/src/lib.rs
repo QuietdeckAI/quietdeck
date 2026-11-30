@@ -17,7 +17,6 @@ pub mod fleetlayer_events;
 pub mod fleetlayer_handoffs;
 pub mod handoffs;
 pub mod health;
-pub mod hooks;
 pub mod hub;
 pub mod mail;
 pub mod mcp;
@@ -71,10 +70,16 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         false => None,
     };
     let app_listener = tokio::net::TcpListener::bind(&env.listen).await?;
-    let hooks_listener = match local_only {
-        Some(_) => None,
-        None => Some(tokio::net::TcpListener::bind(&env.hooks_listen).await?),
-    };
+    for (var, value) in
+        [("QUIETDECK_HOOKS_LISTEN", &env.hooks_listen), ("QUIETDECK_HOOKS_PUBLIC_URL", &env.hooks_public_url)]
+    {
+        if value.as_deref().is_some_and(|v| !v.trim().is_empty()) {
+            tracing::warn!(
+                "{var} is set but ignored: the deck no longer receives webhooks. Fleetlayer's endpoints do \
+                 (`fleetlayer endpoint`); remove it from the deck's environment."
+            );
+        }
+    }
 
     let db = db::open(&env.data.db_path()).await?;
     ensure_owner(&db).await?;
@@ -111,7 +116,6 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         events: tokio::sync::broadcast::channel(256).0,
         release: Arc::default(),
         pusher,
-        hooks_public_url: env.hooks_public_url.clone(),
         fleetlayer: match (&env.fleetlayer_url, &env.fleetlayer_token) {
             (Some(url), Some(token)) => Some(Arc::new(fleetlayer::Client::new(url, token)?)),
             (Some(_), None) | (None, Some(_)) => {
@@ -140,7 +144,8 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         env.alert_heartbeat_url.as_deref(),
         env.alert_heartbeat_token.as_deref(),
     );
-    tokio::spawn(fleetlayer_events::ticker(state.clone(), env.fleetlayer_room_channels.clone(), heartbeat));
+    let handled = fleetlayer_events::Handled::from_env(env.fleetlayer_handled_channels.as_deref());
+    tokio::spawn(fleetlayer_events::ticker(state.clone(), env.fleetlayer_room_channels.clone(), heartbeat, handled));
     tokio::spawn(overseer::ticker(state.clone()));
     tokio::spawn(board::ticker(state.clone()));
     let presence_target = env.fleetlayer_presence.as_deref().and_then(presence::target);
@@ -229,16 +234,12 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
     let app = app.layer(TraceLayer::new_for_http());
 
     let app_server = axum::serve(app_listener, app).with_graceful_shutdown(state::until_stopping(stop_rx.clone()));
-    let Some(hooks_listener) = hooks_listener else {
+    if state.solo {
         tracing::info!(listen = %env.listen, "solo deck serving, on this machine only");
-        app_server.await?;
-        return Ok(());
-    };
-    let hooks = hooks::router(state.clone());
-    tracing::info!(listen = %env.listen, hooks = %env.hooks_listen, "deck serving");
-    let hooks_server =
-        axum::serve(hooks_listener, hooks).with_graceful_shutdown(state::until_stopping(stop_rx.clone()));
-    tokio::try_join!(async { app_server.await }, async { hooks_server.await })?;
+    } else {
+        tracing::info!(listen = %env.listen, "deck serving");
+    }
+    app_server.await?;
     Ok(())
 }
 
