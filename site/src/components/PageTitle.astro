@@ -4,7 +4,7 @@ const PAGE_TITLE_ID = "_top"; // Starlight's id for the page title (not exported
 
 const { entry, id } = Astro.locals.starlightRoute;
 // The API reference's pages are generated from the OpenAPI spec and have no Markdown copy: they link the spec instead.
-const api = id?.startsWith("api/v1");
+const api = id?.startsWith("docs/api/v1");
 const markdown = id && !api ? `/${id.replace(/\/$/, "")}.md` : null;
 ---
 
@@ -13,7 +13,7 @@ const markdown = id && !api ? `/${id.replace(/\/$/, "")}.md` : null;
   <p class="as-markdown">
     <a href="/api/openapi.json">The OpenAPI spec (JSON)</a>
     <span aria-hidden="true">·</span>
-    <a href="/api/">Licence, versions and sign-in</a>
+    <a href="/docs/api/">Licence, versions and sign-in</a>
   </p>
 )}
 {markdown && (

@@ -3,11 +3,15 @@
 // Adapted from Fleetlayer's site (Apache 2.0): see NOTICE.
 export const repo = "https://github.com/QuietdeckAI/quietdeck";
 
+// Every docs page is published under /docs/ (quietdeck.ai's root is for the product), as on Fleetlayer's site. The
+// repo's docs/ folder and its relative links don't change: docs/work.md is /docs/work/ and /docs/work.md.
+export const docsBase = "docs";
+
 export const site = {
   url: "https://quietdeck.ai",
   title: "Quietdeck",
   summary:
-    "Quietdeck turns your inbox into one page you clear in a single pass: an AI agent sorts every email into decisions and things to archive, drafts replies, and proposes which AI session should do the work. Nothing happens until you approve it. Start with Quietdeck solo on your own computer, with your Gmail and Claude Code. Open source (Apache 2.0), self-hosted.",
+    "Quietdeck gives you three pages your AI agents keep up to date: an Inbox that sorts every email into decisions and things to archive, Work with what your agents are waiting on you for, and Status with what each agent is doing and how close it is to shipped. Nothing happens until you approve it. Start with Quietdeck solo on your own computer, with your Gmail and Claude Code. Open source (Apache 2.0), self-hosted.",
   // Working files that stay in the repo only. An entry ending in "/" leaves out a whole folder.
   unpublished: ["guides-to-write", "drafts/"],
 };
@@ -26,6 +30,7 @@ export const pages = [
   { file: "executor", group: "A deck for many machines", label: "Executor and the runner" },
   { file: "guides/while-you-read", group: "Guides", label: "While you read, nothing lands" },
   { file: "guides/archive-in-gmail", group: "Guides", label: "Archive in Gmail" },
+  { file: "guides/spam-and-phishing", group: "Guides", label: "Spam and phishing" },
   { file: "guides/headless-agent-one-cli", group: "Guides", label: "Untrusted mail, one command" },
   { file: "guides/localhost-web-app", group: "Guides", label: "Localhost isn't safe by itself" },
   { file: "guides/mail-through-gog", group: "Guides", label: "Gmail through gog" },

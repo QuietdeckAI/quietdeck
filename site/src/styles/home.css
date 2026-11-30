@@ -813,3 +813,57 @@ main > section {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Homepage v3: the three pages (Inbox, Work, Status) right under the hero, and each section tagged with its page. */
+.three {
+  padding-block: var(--space-xl) var(--space-3xl);
+}
+.three .fixes__list {
+  margin-top: 0;
+}
+.three h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.three h3 a:hover {
+  text-decoration: underline;
+}
+@media (min-width: 60rem) {
+  .fixes__list--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.section-tag {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  margin-bottom: var(--space-xs);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* Lists in the argument sections read at the paragraphs' size, with room before the paragraph after them. */
+.pain li,
+.safe li {
+  font-size: var(--text-lg);
+}
+.pain ul + p,
+.safe ul + p {
+  margin-top: var(--space-lg);
+}
+/* The two ways to run it: equal-height cards, each card's link at its bottom. */
+.runs__card {
+  display: flex;
+  flex-direction: column;
+}
+.runs__card > p:last-child {
+  margin-top: auto;
+  padding-top: var(--space-md);
+}

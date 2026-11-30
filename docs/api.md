@@ -4,7 +4,7 @@ Every deck has an HTTP API under `/api/v1`: cards, decisions, actions, rules, se
 and sign-in. Quietdeck's own web app is one client of it. Use it to build your own frontend, a client library, or a
 tool that works with a deck.
 
-The [API reference](/api/v1/) lists every operation, with its parameters, request and response bodies and a code
+The [API reference](https://quietdeck.ai/docs/api/v1/) lists every operation, with its parameters, request and response bodies and a code
 sample. It's generated from [`api/openapi.json`](https://github.com/QuietdeckAI/quietdeck/blob/main/api/openapi.json),
 the OpenAPI 3.1 description in the repository, so this site always matches the main branch. Every deck also serves
 the spec it runs at `/api/v1/openapi.json`, so a client can check what its deck supports.

@@ -330,3 +330,126 @@
 .mock h4 + ol {
   margin-top: 0;
 }
+
+/* The Status tab: one row per agent, its task, a progress bar with the stages as ticks, and its links. */
+.mock__group {
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--m-muted);
+  margin: 1rem 0 0.1rem;
+}
+.mock__agent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem 1.25rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--m-rule);
+}
+.mock__agent:last-child {
+  border-bottom: 0;
+}
+@media (min-width: 40rem) {
+  .mock__agent {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+}
+.mock__who-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--m-ink);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.mock__machine {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--m-muted);
+}
+.mock__when {
+  padding-left: 1rem;
+  font-size: 0.75rem;
+  color: var(--m-muted);
+}
+.mock__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex: none;
+  transform: translateY(-1px);
+}
+.mock__dot--work {
+  background: oklch(84% 0.14 90);
+}
+.mock__dot--wait {
+  background: oklch(72% 0.13 28);
+}
+.mock__dot--idle {
+  background: var(--m-ok);
+}
+.mock__task {
+  color: var(--m-ink);
+  margin: 0 0 0.45rem;
+}
+.mock__barline {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.mock__bar-track {
+  position: relative;
+  flex: 1;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--m-panel-2);
+  overflow: hidden;
+}
+.mock__bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--m-accent);
+}
+/* The stages as ticks, over the fill: plan 20, build 60, PR 80, merged 90. */
+.mock__bar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent calc(20% - 1px), var(--m-bg) calc(20% - 1px), var(--m-bg) 20%, transparent 20%),
+    linear-gradient(90deg, transparent calc(60% - 1px), var(--m-bg) calc(60% - 1px), var(--m-bg) 60%, transparent 60%),
+    linear-gradient(90deg, transparent calc(80% - 1px), var(--m-bg) calc(80% - 1px), var(--m-bg) 80%, transparent 80%),
+    linear-gradient(90deg, transparent calc(90% - 1px), var(--m-bg) calc(90% - 1px), var(--m-bg) 90%, transparent 90%);
+}
+.mock__bar-fill--shipped {
+  background: var(--m-ok);
+}
+.mock__pct {
+  width: 2.6rem;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--m-ink);
+}
+.mock__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  color: var(--m-muted);
+}
+.mock__chip {
+  font-family: var(--font-mono);
+  border: 1px solid var(--m-rule);
+  border-radius: 5px;
+  padding: 0 0.35rem;
+  color: var(--m-accent);
+}
+.mock__waiting {
+  color: oklch(72% 0.13 28);
+}

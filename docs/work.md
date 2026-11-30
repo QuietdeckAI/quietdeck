@@ -90,6 +90,8 @@ can't do back to the agent that posted the entry. [Set up an overseer](guides/ov
 
 ## The Status board
 
+![The Status tab: an agent waiting on you at the top, then working agents each with a task, a progress bar with the stages as ticks, and its story and pull request; an ongoing triage role without a bar; an agent with no report yet showing its summary; and a release at 100%](https://quietdeck.ai/images/status.png)
+
 The Status tab, next to Work, shows one row per agent: the main thing it's working on, how far along it is, and its
 Shortcut story and pull request. Agents set their own row with `quietdeck status` ([Instructions for your
 agents](agent-instructions.md)); the percentage follows fixed stages, so 60% means tests pass for every agent:

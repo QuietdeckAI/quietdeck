@@ -1,14 +1,14 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
-import { site, pages, repo } from "./site.config.mjs";
+import { site, pages, repo, docsBase } from "./site.config.mjs";
 
 // Sidebar groups in the order site.config.mjs lists them. Advanced starts collapsed.
 const groups = [];
 for (const p of pages) {
   let g = groups.find((x) => x.label === p.group);
   if (!g) groups.push((g = { label: p.group, items: [], collapsed: p.group === "Advanced" }));
-  g.items.push(p.file);
+  g.items.push(`${docsBase}/${p.file}`);
 }
 
 export default defineConfig({
@@ -30,12 +30,13 @@ export default defineConfig({
         },
       ],
       social: [{ icon: "github", label: "GitHub", href: repo }],
-      // The API reference is generated from ../api/openapi.json (the repo's copy, so the site matches main), under /api/v1/.
+      // The API reference is generated from ../api/openapi.json (the repo's copy, so the site matches main), under
+      // /docs/api/v1/.
       // scripts/sync-docs.mjs writes .openapi.json from it first (boolean schemas made renderable).
       plugins: [
         starlightOpenAPI([
           {
-            base: "api/v1",
+            base: `${docsBase}/api/v1`,
             schema: "./.openapi.json",
             sidebar: { label: "API reference", collapsed: true, operations: { badges: true } },
           },

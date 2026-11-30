@@ -4,8 +4,8 @@ dist/
 # Generated from ../docs by scripts/sync-docs.mjs
 src/content/docs/
 public/*.md
-public/plugins/
-public/guides/
+public/docs/
+public/_redirects
 public/llms.txt
 public/llms-full.txt
 public/install.sh

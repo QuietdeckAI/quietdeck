@@ -6,7 +6,7 @@ import "../styles/home.css";
 import "../styles/inbox-mock.css";
 import mark from "../assets/mark.svg?raw";
 import { site, repo } from "../../site.config.mjs";
-const title = "Quietdeck: clear your inbox in one pass, and let your agents do the work";
+const title = "Quietdeck: clear your inbox, unblock your AI agents, and see what each one is doing";
 const description = site.summary;
 const chat = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
 const mail = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>`;
@@ -44,11 +44,11 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
           <span>Quietdeck</span>
         </a>
         <nav class="nav__links" aria-label="Main">
-          <a href="/concepts/">How it works</a>
-          <a href="/solo/">Docs</a>
+          <a href="/docs/concepts/">How it works</a>
+          <a href="/docs/">Docs</a>
           <a href={repo}>GitHub</a>
         </nav>
-        <a class="btn btn--primary nav__cta" href="/solo/">Get started</a>
+        <a class="btn btn--primary nav__cta" href="/docs/solo/">Get started</a>
       </div>
     </header>
 
@@ -56,15 +56,16 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
       <section class="hero hero--stack" aria-labelledby="hero-title">
         <div class="hero__copy">
           <p class="status-line"><span class="dot" aria-hidden="true"></span> Open source · early · built in public</p>
-          <h1 id="hero-title">Clear your inbox in one pass. Your agents do the work.</h1>
+          <h1 id="hero-title">Clear your inbox, unblock your AI agents, and see what each one is doing.</h1>
           <p class="lede">
-            An AI agent reads every email and writes you one page: what needs a decision at the top, everything that can
-            just be archived at the bottom. You change what you'd do differently and press Approve All. Work goes to the
-            AI session that should handle it, and nothing happens to your mail until you approve it.
+            Quietdeck gives you three pages that agents keep up to date. The Inbox sorts every email into decisions and
+            things to archive. Work lists what your agents are waiting on you for. Status shows what each agent is
+            working on right now, and how close it is to shipped. You read, change what you'd do differently, and press
+            Approve All.
           </p>
           <div class="actions">
-            <a class="btn btn--primary" href="/solo/">Run it on your computer</a>
-            <a class="btn btn--quiet" href="/concepts/">See how it works</a>
+            <a class="btn btn--primary" href="/docs/solo/">Run it on your computer</a>
+            <a class="btn btn--quiet" href="/docs/concepts/">See how it works</a>
           </div>
         </div>
 
@@ -72,9 +73,9 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
           <div class="mock__nav" aria-hidden="true">
             <span class="mock__brand">Quietdeck</span>
             <span class="mock__tab mock__tab--on">Inbox<span class="mock__count">23</span></span>
+            <span class="mock__tab">Work<span class="mock__count">3</span></span>
+            <span class="mock__tab">Status</span>
             <span class="mock__tab">Drafts</span>
-            <span class="mock__tab">Threads</span>
-            <span class="mock__tab">Sessions</span>
             <span class="mock__tab">History</span>
             <span class="mock__tab">Rules</span>
           </div>
@@ -121,23 +122,55 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
         </figure>
       </section>
 
+      <section class="three" aria-labelledby="three-title">
+        <h2 id="three-title" class="sr-only">Three pages</h2>
+        <ul class="fixes__list fixes__list--three">
+          <li>
+            <p class="fixes__was">forty emails, one at a time</p>
+            <h3><a href="#inbox-title">Inbox</a></h3>
+            <p>
+              One page per round. What needs a decision is numbered at the top, receipts and newsletters are one line each
+              under Archive all, and work goes to the agent that should do it.
+            </p>
+          </li>
+          <li>
+            <p class="fixes__was">a session stuck on a prompt for an hour</p>
+            <h3><a href="#work-title">Work</a></h3>
+            <p>
+              An agent watches your other sessions and lists what needs you: a permission prompt, a question, a pull
+              request to review, a finished session to wrap up.
+            </p>
+          </li>
+          <li>
+            <p class="fixes__was">asking each agent how it's going</p>
+            <h3><a href="#status-title">Status</a></h3>
+            <p>
+              One row per agent: its main task, a bar showing how close it is to shipped, and its ticket and pull
+              request. Agents keep their own row current.
+            </p>
+          </li>
+        </ul>
+      </section>
+
       <section class="pain" aria-labelledby="pain-title">
-        <h2 id="pain-title">Email is where the work starts</h2>
+        <h2 id="pain-title">You're the bottleneck between your inbox and your agents</h2>
         <p>
-          A customer asks for something, a build fails, an invoice arrives, a vendor says the certificate is ready. Most
-          of it is work for an agent, and AI agents are good at that work now. Getting it from your inbox to the right
-          agent is still on you.
+          A customer asks for something, a build fails, an invoice arrives. Most of it is work for an agent, and AI
+          agents are good at that work now. Getting it from your inbox to the right agent is still on you, and so is
+          keeping up with them once they start.
         </p>
         <ul>
           <li>Gmail's notifications are too noisy, so mail piles up until you get round to it.</li>
           <li>Each email that's really a task means reading it, working out which session should handle it, and pasting it in.</li>
-          <li>CI failures and alerts land in your inbox even when an agent is already watching that build.</li>
           <li>You still want to see every receipt, with its amount, before it's archived. Forty emails one at a time takes the entire morning.</li>
+          <li>With ten sessions running, you find the one stuck on a permission prompt when you happen to open its tab.</li>
+          <li>Which agent is nearly done and which has barely started? You find out by asking each one.</li>
         </ul>
       </section>
 
-      <section class="fixes" aria-labelledby="fixes-title">
-        <h2 id="fixes-title">One pass, and the work is handed out</h2>
+      <section class="fixes" aria-labelledby="inbox-title">
+        <p class="section-tag">Inbox</p>
+        <h2 id="inbox-title">One pass, and the work is handed out</h2>
         <ul class="fixes__list">
           <li>
             <p class="fixes__was">forty emails, one at a time</p>
@@ -205,7 +238,7 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
         <div class="feature__copy">
           <h2 id="thread-title">Say what you'd do instead</h2>
           <p>
-            Every item has a thread. Type what you want in your own words: a different session, a reply in your tone, keep
+            Every item has a chat thread. Type what you want in your own words: a different session, a reply in your tone, keep
             it for later. The agent rewrites the item, and nothing runs until you approve the new version.
           </p>
         </div>
@@ -231,15 +264,16 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
 
       <section class="feature" aria-labelledby="work-title">
         <div class="feature__copy">
-          <h2 id="work-title">Your agents' work, on the same kind of page</h2>
+          <p class="section-tag">Work</p>
+          <h2 id="work-title">What your agents are waiting on you for</h2>
           <p>
-            The Work tab is one more document, kept by an agent that watches your other sessions. At the top is what's
+            The Work tab is one more document, kept up to date by an agent that watches your other sessions. At the top is what's
             waiting on you: a session stuck on a prompt, a question, a finished session to wrap up, a pull request to
             review, today's tasks. Progress and completions go in an FYI list underneath. Every entry has its own thread
             and proposed actions, and its session icon shows a summary and the transcript.
           </p>
           <p>
-            Park a project you won't touch this week, or snooze it until Monday. Name your own tabs and split Work into
+            Park a project you won't touch this week, or snooze it until Monday. You can name your own tabs and split Work into
             documents, one for each part of your life.
           </p>
         </div>
@@ -286,30 +320,68 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
         </figure>
       </section>
 
-      <section class="feature" aria-labelledby="spam-title">
+      <section class="feature" aria-labelledby="status-title">
         <div class="feature__copy">
-          <h2 id="spam-title">Real mail out of spam, fake mail out of your inbox</h2>
+          <p class="section-tag">Status</p>
+          <h2 id="status-title">See what every agent is doing</h2>
           <p>
-            Gmail's spam filter gets it wrong in both directions. The agent reads what lands in spam as well as your
-            inbox, and checks each email's sender, whether DKIM and SPF pass, and the domain letter by letter:
-            <code>ledgerIine.com</code> with a capital I where the l should be.
-          </p>
-          <p>
-            Obvious spam stays where it is. A real invoice that landed in spam comes to the report with Mark as not spam
-            as its default. An email that fails those checks goes to the top as likely phishing, with what gave it away,
-            and nothing in it is passed to an agent.
+            The Status tab has one row per agent: the main thing it's working on, a bar showing how far along it is, and
+            its ticket and pull request. Agents keep their own row up to date, so you can see at a glance which one is
+            nearly done.
           </p>
         </div>
-        <figure class="mock" aria-label="A report item flagging likely phishing: an email from a lookalike domain with a capital I in place of an l, failing SPF, proposing to move it to spam">
+        <figure class="mock" aria-label="The Status tab: an agent waiting on you at the top, then four working agents, each with its task, a progress bar and its ticket and pull request, and one that shipped">
+          <div class="mock__nav" aria-hidden="true">
+            <span class="mock__brand">Quietdeck</span>
+            <span class="mock__tab">Inbox<span class="mock__count">4</span></span>
+            <span class="mock__tab">Work<span class="mock__count">1</span></span>
+            <span class="mock__tab mock__tab--on">Status</span>
+          </div>
           <div class="mock__body">
-            <ol>
-              <li>
-                <b>Likely phishing: "Your November invoice is overdue"</b> from <code>billing@ledgerIine.com</code>.
-                The domain has a capital I where Ledgerline's l should be, SPF fails, and the link goes to a page asking
-                for your card. Your real Ledgerline invoice came yesterday and is paid.
-                <div class="mock__default"><span>Move to spam</span><span class="mock__icons"><Fragment set:html={chat} /><Fragment set:html={mail} /><Fragment set:html={check} /></span></div>
-              </li>
-            </ol>
+            <h4>Status</h4>
+            <p class="mock__group">Waiting on you</p>
+            <div class="mock__agent">
+              <div><div class="mock__who-row"><span class="mock__dot mock__dot--wait"></span>billing<span class="mock__machine">laptop</span></div><div class="mock__when">blocked 6 min</div></div>
+              <div>
+                <p class="mock__task">Annual invoices for Northwind Bakery</p>
+                <div class="mock__barline"><div class="mock__bar-track"><div class="mock__bar-fill" style="width:45%"></div></div><span class="mock__pct">45%</span></div>
+                <div class="mock__links"><span>Building</span><span class="mock__chip">sc-412</span><span class="mock__waiting">Waiting on you: see Work →</span></div>
+              </div>
+            </div>
+            <p class="mock__group">Working</p>
+            <div class="mock__agent">
+              <div><div class="mock__who-row"><span class="mock__dot mock__dot--work"></span>web<span class="mock__machine">server</span></div><div class="mock__when">updated 4 min ago</div></div>
+              <div>
+                <p class="mock__task">Search filters on the pricing page</p>
+                <div class="mock__barline"><div class="mock__bar-track"><div class="mock__bar-fill" style="width:80%"></div></div><span class="mock__pct">80%</span></div>
+                <div class="mock__links"><span>PR open, CI green</span><span class="mock__chip">sc-388</span><span class="mock__chip">PR #151</span></div>
+              </div>
+            </div>
+            <div class="mock__agent">
+              <div><div class="mock__who-row"><span class="mock__dot mock__dot--work"></span>mobile<span class="mock__machine">laptop</span></div><div class="mock__when">updated 12 min ago</div></div>
+              <div>
+                <p class="mock__task">Push notifications for the iOS app</p>
+                <div class="mock__barline"><div class="mock__bar-track"><div class="mock__bar-fill" style="width:30%"></div></div><span class="mock__pct">30%</span></div>
+                <div class="mock__links"><span>Building</span><span class="mock__chip">sc-402</span></div>
+              </div>
+            </div>
+            <div class="mock__agent">
+              <div><div class="mock__who-row"><span class="mock__dot mock__dot--work"></span>certs<span class="mock__machine">server</span></div><div class="mock__when">updated 2 min ago</div></div>
+              <div>
+                <p class="mock__task">Install the new certificate for sign.example.com</p>
+                <div class="mock__barline"><div class="mock__bar-track"><div class="mock__bar-fill" style="width:95%"></div></div><span class="mock__pct">95%</span></div>
+                <div class="mock__links"><span>Deploying</span></div>
+              </div>
+            </div>
+            <p class="mock__group">Idle in the last 30 minutes</p>
+            <div class="mock__agent">
+              <div><div class="mock__who-row"><span class="mock__dot mock__dot--idle"></span>release<span class="mock__machine">server</span></div><div class="mock__when">idle 9 min</div></div>
+              <div>
+                <p class="mock__task">Ship 0.4.2</p>
+                <div class="mock__barline"><div class="mock__bar-track"><div class="mock__bar-fill mock__bar-fill--shipped" style="width:100%"></div></div><span class="mock__pct">100%</span></div>
+                <div class="mock__links"><span>Live and checked</span><span class="mock__chip">PR #149</span></div>
+              </div>
+            </div>
           </div>
         </figure>
       </section>
@@ -321,16 +393,10 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
         </p>
         <ul>
           <li>Every archive, label and draft waits on the page until you approve it, and the runner checks the thread hasn't changed since the agent looked.</li>
-          <li>Nothing is ever sent. A reply is saved as a Gmail draft for you to edit and send.</li>
           <li>Approve All waits a few seconds with an Undo button, and leaves out anything that changed while you were reading.</li>
           <li>Mail you archive in Gmail yourself drops off the report.</li>
         </ul>
-        <p>
-          By default solo's agent is your own Claude Code with full access, so it can read whole threads, your notes and
-          the web to work out what each email needs. It reads strangers' mail with that access, and an email written to
-          fool it could act as you. A restricted mode limits it to Quietdeck's own command.
-        </p>
-        <p class="safe__more"><a href="/solo-security/">Quietdeck solo and your security</a></p>
+        <p class="safe__more"><a href="/docs/solo-security/">Quietdeck solo and your security</a></p>
       </section>
 
       <section class="runs" aria-labelledby="runs-title">
@@ -343,17 +409,18 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
               One program on your Mac or Linux machine. It reads Gmail through <a href="https://github.com/steipete/gogcli">gog</a>, runs Claude Code as the agent, and
               carries out archives, labels and drafts. Your mail never passes through anyone else's server.
             </p>
-            <p><a href="/solo/">Set up solo</a></p>
+            <p><a href="/docs/solo/">Set up solo</a></p>
           </div>
           <div class="runs__card">
             <p class="fixes__was">all your agents</p>
-            <h3>A deck on your own server</h3>
+            <h3>Quietdeck on your own server</h3>
             <p>
               The full Quietdeck connects agent sessions on every machine you use. Approve All forwards work to them,
-              resumes and starts sessions, and alerts, Matrix rooms and pings on your phone come in too. It's designed to run on{" "}
+              resumes and starts sessions, and Work and Status follow every session on every machine. Alerts, Matrix
+              rooms and pings on your phone come in too. It's designed to run on{" "}
               <a href="https://fleetlayer.ai">Fleetlayer</a>, but works without it.
             </p>
-            <p><a href="/getting-started/">Set up a deck</a></p>
+            <p><a href="/docs/getting-started/">Set it up on your server</a></p>
           </div>
         </div>
       </section>
@@ -366,7 +433,7 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
               You need a Mac or a Linux machine, Gmail, <a href="https://github.com/steipete/gogcli">gog</a> and Claude Code. There are no prebuilt releases yet: build
               it from the source in a few minutes, set it up with one command, and it runs as a service from then on.
             </p>
-            <p class="band__link"><a href="/solo/">The guide</a></p>
+            <p class="band__link"><a href="/docs/solo/">The guide</a></p>
           </div>
           <div class="band__code">
             <p class="band__step">Build it</p>
@@ -386,8 +453,8 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
           <div>
             <h3><span class="dot" aria-hidden="true"></span> Runs now</h3>
             <p>
-              Quietdeck solo on macOS and Linux, and the full deck with agents on several machines. The author triages
-              their own mail with it every day.
+              Quietdeck solo on macOS and Linux, and the full deck with its Inbox, Work and Status tabs, following
+              agents on several machines. The author runs their own mail and agents with it every day.
             </p>
           </div>
           <div>
@@ -409,7 +476,7 @@ const done = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
         <a class="wordmark wordmark--small" href="/"><span class="wordmark__mark" set:html={mark} /><span>Quietdeck</span></a>
         <p>Open source (Apache 2.0)</p>
         <nav aria-label="Footer">
-          <a href="/solo/">Docs</a>
+          <a href="/docs/">Docs</a>
           <a href={repo}>GitHub</a>
           <a href="/llms.txt">llms.txt</a>
         </nav>

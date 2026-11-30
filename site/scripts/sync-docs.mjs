@@ -1,10 +1,13 @@
 // Turns the repo's docs/ folder (the one source of truth, plain GitHub-readable Markdown with no frontmatter) into
 // the site's content, and writes the Markdown copies agents read:
 //
-//   src/content/docs/<slug>.md   Starlight pages: title from the first "# " heading, links rewritten to site URLs
-//   public/<slug>.md             the page as Markdown, links pointing at the other .md copies
-//   public/llms.txt              an index of every page (llmstxt.org)
-//   public/llms-full.txt         every page in one file
+//   src/content/docs/docs/<slug>.md   Starlight pages at /docs/<slug>/: title from the first "# " heading, links
+//                                     rewritten to site URLs
+//   src/content/docs/docs/index.md    /docs/: every page, by sidebar group
+//   public/docs/<slug>.md             the page as Markdown, links pointing at the other .md copies
+//   public/llms.txt                   an index of every page (llmstxt.org), at the site's root by convention
+//   public/llms-full.txt              every page in one file
+//   public/_redirects                 each page's old address at the root (/work/, /work.md) to its /docs/ one
 //
 // Run before `astro dev` and `astro build` (package.json does it). Generated files are gitignored.
 // Adapted from Fleetlayer's site (Apache 2.0, see NOTICE): `unpublished` takes folders, and the index names the site.
@@ -12,13 +15,18 @@
 import { readFile, writeFile, mkdir, rm, readdir, copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { site as SITE, pages as PAGES, repo as REPO } from "../site.config.mjs";
+import { site as SITE, pages as PAGES, repo as REPO, docsBase as BASE } from "../site.config.mjs";
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = resolve(siteDir, "..");
 const docsDir = join(repoDir, "docs");
-const contentDir = join(siteDir, "src/content/docs");
-const publicDir = join(siteDir, "public");
+const contentRoot = join(siteDir, "src/content/docs");
+const contentDir = join(contentRoot, BASE);
+const publicRoot = join(siteDir, "public");
+const publicDir = join(publicRoot, BASE);
+// A doc's address on the site, and its Markdown copy's.
+const pageUrl = (slug) => `/${BASE}/${slug}/`;
+const mdUrl = (slug) => `${SITE.url}/${BASE}/${slug}.md`;
 
 async function walk(dir) {
   const out = [];
@@ -98,7 +106,8 @@ function withoutBooleanSchemas(node, key) {
 }
 
 async function main() {
-  await rm(contentDir, { recursive: true, force: true });
+  await rm(contentRoot, { recursive: true, force: true });
+  await rm(publicDir, { recursive: true, force: true });
   await mkdir(contentDir, { recursive: true });
 
   // The API reference reads a copy of ../api/openapi.json in which boolean schemas (`true`, valid OpenAPI 3.1) become
@@ -106,12 +115,12 @@ async function main() {
   await writeFile(join(siteDir, ".openapi.json"), JSON.stringify(withoutBooleanSchemas(JSON.parse(await readFile(join(repoDir, "api/openapi.json"), "utf8"))), null, 1));
 
   // The spec itself, as published, at /api/openapi.json.
-  await mkdir(join(publicDir, "api"), { recursive: true });
-  await copyFile(join(repoDir, "api/openapi.json"), join(publicDir, "api/openapi.json"));
+  await mkdir(join(publicRoot, "api"), { recursive: true });
+  await copyFile(join(repoDir, "api/openapi.json"), join(publicRoot, "api/openapi.json"));
 
   // The installer lives at the repo root (one source); the site serves a copy at /install.sh.
-  await rm(join(publicDir, "install.sh"), { force: true });
-  await copyFile(join(repoDir, "install.sh"), join(publicDir, "install.sh")).catch((e) => {
+  await rm(join(publicRoot, "install.sh"), { force: true });
+  await copyFile(join(repoDir, "install.sh"), join(publicRoot, "install.sh")).catch((e) => {
     if (e.code !== "ENOENT") throw e;
   });
 
@@ -134,7 +143,7 @@ async function main() {
     const { title, body } = splitTitle(source, relative(repoDir, file));
     const description = page.description ?? describe(body);
 
-    const siteBody = rewriteLinks(body, file, (s) => `/${s}/`);
+    const siteBody = rewriteLinks(body, file, pageUrl);
     const front = [
       "---",
       `title: ${JSON.stringify(page.title ?? title)}`,
@@ -150,7 +159,7 @@ async function main() {
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, front + siteBody);
 
-    const mdBody = rewriteLinks(body, file, (s) => `${SITE.url}/${s}.md`);
+    const mdBody = rewriteLinks(body, file, mdUrl);
     const markdown = `# ${page.title ?? title}\n\n${mdBody}`;
     const mdOut = join(publicDir, `${slug}.md`);
     await mkdir(dirname(mdOut), { recursive: true });
@@ -180,18 +189,39 @@ async function main() {
       "",
       `## ${g.name}`,
       "",
-      ...g.docs.map((d) => `- [${d.title}](${SITE.url}/${d.slug}.md)${d.description ? `: ${d.description}` : ""}`),
+      ...g.docs.map((d) => `- [${d.title}](${mdUrl(d.slug)})${d.description ? `: ${d.description}` : ""}`),
     ]),
     "",
   ].join("\n");
-  await writeFile(join(publicDir, "llms.txt"), index);
-  await writeFile(join(publicDir, "index.md"), homepage);
+  await writeFile(join(publicRoot, "llms.txt"), index);
+  await writeFile(join(publicRoot, "index.md"), homepage);
+
+  // /docs/: every page by group, so the address works on its own.
+  const listing = groups
+    .map((g) => [`## ${g.name}`, "", ...g.docs.map((d) => `- [${d.title}](LINK:${d.slug})${d.description ? `: ${d.description}` : ""}`)].join("\n"))
+    .join("\n\n");
+  const intro = `Everything about running ${SITE.title}: start with [Quietdeck solo](LINK:solo) on your own computer, or [a deck on your own server](LINK:getting-started) for agents on several machines, then the guides for what you want to do.`;
+  const docsIndex = (link) => `${intro}\n\n${listing}\n`.replace(/LINK:([a-z0-9/-]+)/g, (_, s) => link(s));
+  await writeFile(
+    join(contentDir, "index.md"),
+    `---\ntitle: "Documentation"\ndescription: "Every page of ${SITE.title}'s docs and guides."\nsidebar:\n  hidden: true\n---\n\n${docsIndex(pageUrl)}`,
+  );
+  await writeFile(join(publicRoot, `${BASE}.md`), `# Documentation\n\n${docsIndex(mdUrl)}`);
+
+  // The pages' old addresses at the root, from before /docs/: links in older messages and agent instructions keep working.
+  const redirects = docs.flatMap((d) => [
+    `/${d.slug} /${BASE}/${d.slug}/ 301`,
+    `/${d.slug}/ /${BASE}/${d.slug}/ 301`,
+    `/${d.slug}.md /${BASE}/${d.slug}.md 301`,
+  ]);
+  redirects.push(`/api/v1/* /${BASE}/api/v1/:splat 301`);
+  await writeFile(join(publicRoot, "_redirects"), redirects.join("\n") + "\n");
 
   const ordered = PAGES.map((p) => docs.find((d) => d.slug === p.file));
-  const full = [homepage.trim(), ...ordered.map((d) => `<!-- ${SITE.url}/${d.slug}/ -->\n\n${d.markdown.trim()}`)].join(
+  const full = [homepage.trim(), ...ordered.map((d) => `<!-- ${SITE.url}${pageUrl(d.slug)} -->\n\n${d.markdown.trim()}`)].join(
     "\n\n---\n\n",
   );
-  await writeFile(join(publicDir, "llms-full.txt"), full + "\n");
+  await writeFile(join(publicRoot, "llms-full.txt"), full + "\n");
 
   console.log(`sync-docs: ${docs.length} pages`);
 }
