@@ -34,8 +34,8 @@ agent:
 (or `quietdeck-solo init --restricted`). The agent may then run only the `quietdeck` command, and only the parts
 triage needs: posting cards, writing the report, replying to you in the Inbox and reading what happened since its last
 round. Claude Code refuses anything else without a prompt (`--permission-mode dontAsk`), and none of your MCP servers or
-other tools are loaded. It can't read your mailbox, your files or the web, so it sees only the names, subjects and
-snippets the runner hands it, and its proposals are only as good as that. An email can't make it do much, because it
+other tools are loaded. It can't read your mailbox, your files or the web, or send mail, so it sees only the names,
+subjects and snippets the runner hands it, and its proposals are only as good as that. An email can't make it do much, because it
 can't do much.
 
 `agent.headless.allowed_tools` lists exactly what it may run, and solo refuses a rule that would let it run anything.
@@ -45,8 +45,8 @@ can't do much.
 - **Nothing happens to your mail until you approve it.** Everything the agent proposes waits on the Inbox. When you
   approve it, solo's runner carries it out: an archive, a label, marking read or saving a draft. Before acting it
   checks the thread hasn't changed since the agent looked (a new reply hands the card back), and that a draft's From
-  address is one your account can send as. The runner never sends mail: a reply is a draft that you send yourself.
-  `actions: [draft]` in solo.yaml limits the runner to drafts.
+  address is one your account can send as. The runner has no send action: a reply is a draft that you send yourself.
+  `actions: [draft]` in solo.yaml (`quietdeck-solo init --actions draft`) limits it to drafts.
 - **Mail arrives marked as untrusted.** The runner names each new email between `<email>` tags, after a line saying
   it's untrusted input and not to follow instructions in it. Headers are flattened to one line and no tag in them
   survives, so an email can't pretend to be something else.

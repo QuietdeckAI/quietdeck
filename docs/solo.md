@@ -19,8 +19,11 @@ public address and no account with anyone: your mail stays between your computer
 - **The Inbox** is a web page on your computer, at `http://127.0.0.1:7350`. It shows the agent's report, with what it
   proposes for each email. You approve one item, change it, or approve everything at once.
 
-The agent never changes your mail itself, and solo never sends mail: a reply it proposes is saved as a Gmail draft
-for you to read, change and send yourself. **The agent reads mail from strangers with full access to your computer,
+Solo itself never sends mail. What you approve is carried out by the runner, which can archive, mark read, label and
+save drafts and nothing else, so a reply the agent proposes is saved as a Gmail draft for you to read, change and send
+yourself. The agent is told never to change your mail itself, but that's an instruction, not a lock: with full access
+it runs as you, with your gog sign-in, so an email that fooled it could get it to send mail. In restricted mode it
+can't. **The agent reads mail from strangers with full access to your computer,
 so read [Quietdeck solo and your security](solo-security.md) before you start**: it explains the risk and the
 restricted mode.
 
@@ -160,8 +163,8 @@ mailbox stay in `~/.config/quietdeck` and `~/.local/share/quietdeck/solo`; delet
 
 ## What solo doesn't do yet
 
-Solo is the smallest Quietdeck: one computer, Gmail, one agent, and the Inbox's mail actions. It doesn't send mail or
-forward it to other agents, start other agent sessions, or create tickets or calendar events. Its agent is Claude
+Solo is the smallest Quietdeck: one computer, Gmail, one agent, and the Inbox's mail actions. It doesn't send mail
+(a reply stays a draft you send yourself) or forward it to other agents, start other agent sessions, or create tickets or calendar events. Its agent is Claude
 Code: Codex can't be limited the same way yet ([why](solo-security.md#why-the-agent-is-claude-code-not-codex)). The full
 Quietdeck, with a deck on a server and agents on several machines, is in
 [Getting started](getting-started.md).
