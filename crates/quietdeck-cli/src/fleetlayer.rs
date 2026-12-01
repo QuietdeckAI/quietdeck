@@ -33,13 +33,14 @@ fn caller() -> Value {
 }
 
 /// None when no Fleetlayer node answers here. A refusal from Fleetlayer is an answer: its message says why ("…; did
-/// you mean 'x@n'?"), and the caller doesn't try the deck after it.
-pub async fn send(socket: &Path, to: &str, text: &str) -> Option<anyhow::Result<Delivered>> {
+/// you mean 'x@n'?"), and the caller doesn't try the deck after it. `queue` delivers to a session waiting on its
+/// person anyway, for when it's free, where Fleetlayer would refuse (its refusal suggests it).
+pub async fn send(socket: &Path, to: &str, text: &str, queue: bool) -> Option<anyhow::Result<Delivered>> {
     let stream = tokio::net::UnixStream::connect(socket).await.ok()?;
     let ask = async move {
         let (r, mut w) = stream.into_split();
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": "_fleetlayer.dev/message/send",
-                         "params": {"to": to, "text": text, "caller": caller()}});
+                         "params": {"to": to, "text": text, "caller": caller(), "queue": queue}});
         w.write_all(format!("{req}\n").as_bytes()).await?;
         let mut lines = BufReader::new(r).lines();
         while let Some(line) = lines.next_line().await? {
@@ -73,7 +74,7 @@ mod tests {
     #[tokio::test]
     async fn no_node_means_the_deck_carries_it() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(send(&dir.path().join("node.sock"), "triage", "hi").await.is_none());
+        assert!(send(&dir.path().join("node.sock"), "triage", "hi", false).await.is_none());
     }
 
     /// A fake Fleetlayer node that answers one request with `answer` (its `id` filled in) and returns the request.
@@ -96,13 +97,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("node.sock");
         let seen = node(&socket, json!({"jsonrpc": "2.0", "result": {"via": "harness_channel"}})).await;
-        let r = send(&socket, "planning@nathans-mac", "hello").await.unwrap().unwrap();
+        let r = send(&socket, "planning@nathans-mac", "hello", true).await.unwrap().unwrap();
         assert_eq!(r, Delivered::Socket);
         let req = seen.await.unwrap();
         assert_eq!(req["method"], "_fleetlayer.dev/message/send");
         assert_eq!(req["params"]["to"], "planning@nathans-mac");
         assert_eq!(req["params"]["text"], "hello");
         assert!(req["params"]["caller"].is_object());
+        assert_eq!(req["params"]["queue"], true);
     }
 
     #[tokio::test]
@@ -115,7 +117,7 @@ mod tests {
             "message": "no session named 'planing' here or on any other node; did you mean 'planning@nathans-mac'?"}}),
         )
         .await;
-        let e = send(&socket, "planing", "hello").await.unwrap().unwrap_err();
+        let e = send(&socket, "planing", "hello", false).await.unwrap().unwrap_err();
         assert!(e.to_string().contains("did you mean 'planning@nathans-mac'"), "{e}");
     }
 }

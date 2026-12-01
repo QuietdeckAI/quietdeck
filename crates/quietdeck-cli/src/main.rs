@@ -547,6 +547,10 @@ enum MsgCommand {
     Send {
         #[arg(long)]
         to: String,
+        /// Deliver it even when the session is waiting on its person (a prompt or question), for when it's free,
+        /// instead of being refused. Needs this machine's Fleetlayer node.
+        #[arg(long)]
+        queue: bool,
         /// The text (or - for stdin).
         text: String,
     },
@@ -784,12 +788,13 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 c.post(&path, &quietdeck_types::report::ChatReply { text: read_arg(&text)? }).await?;
             print::out(json, &r, |_| "Shown on the Inbox page.".to_string())
         }
-        Command::Msg { command: MsgCommand::Send { to, text } } => {
+        Command::Msg { command: MsgCommand::Send { to, queue, text } } => {
             let text = read_arg(&text)?;
             // Through Fleetlayer where this machine runs its node; the deck's relay otherwise.
-            if let Some(r) = fleetlayer::send(&fleetlayer::node_socket(), &to, &text).await {
+            if let Some(r) = fleetlayer::send(&fleetlayer::node_socket(), &to, &text, queue).await {
                 return print::out(json, &r?, |_| format!("Delivered to {to}."));
             }
+            anyhow::ensure!(!queue, "--queue needs a Fleetlayer node on this machine, and none answers here");
             // 5 seconds end to end: the token, the deck, and the deck's delivery to the session (4 seconds).
             let send = async {
                 let c = Client::connect_with(MSG_TIMEOUT).await?;
