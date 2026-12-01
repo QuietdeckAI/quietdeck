@@ -106,7 +106,8 @@ jobs:
         env:
           VISUALCI_TOKEN: ${{ secrets.VISUALCI_TOKEN }}
         run: |
-          visualci upload --platform chromium-linux
+          # The folder and threshold are named here as well as in visualci.yml: CLI 0.1.1 doesn't read its uploads.
+          visualci upload --platform chromium-linux --threshold 0.1 web/screenshots
           visualci build finalize
       - uses: actions/upload-artifact@v4
         if: failure()
