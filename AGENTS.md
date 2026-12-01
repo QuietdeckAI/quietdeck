@@ -47,6 +47,18 @@ from the handlers by aide, so every route must be visible to it:
   Then `pnpm install && pnpm generate` in `clients/typescript` and commit `src/schema.ts` (and `API_VERSION` in
   `src/index.ts` when the spec's version moved): CI checks that too.
 
+## VisualCI
+
+VisualCI checks the deck's main screens on every push: `web/e2e/screens.spec.ts` (Inbox, Work, Status and Sessions,
+light and dark, desktop and phone) in CI's `web` job, uploaded as `visualci.yml` says. The spec answers the API itself
+from a made-up fleet at a fixed time (`web/e2e/screens.fixtures.ts`), so only a change to the app changes a picture.
+A change never fails CI: the pull request's VisualCI check waits. After a push that touches `web/`, read the build over
+the VisualCI MCP server (`get_build`, then `get_snapshot` with `crop: changed` for each change), approve the changes
+you meant with `review`, and fix the code and push again when a change wasn't meant. Keep the fixtures' data and clock
+fixed, and never commit screenshots. Run the shots locally with `pnpm build && pnpm exec vite preview --port 4400`, then
+`QUIETDECK_E2E_BASE_URL=http://localhost:4400 pnpm exec playwright test e2e/screens.spec.ts`. Set up an agent with
+`claude plugin marketplace add DocSpring/visualci && claude plugin install visualci@visualci` (`/mcp` signs in once).
+
 ## Watching CI
 
 Pushing main deploys the deck, and CI takes about 15 minutes. Watch it with

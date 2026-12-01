@@ -71,6 +71,8 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # VisualCI finds each build's baseline from the history
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
@@ -85,7 +87,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p quietdeck-server
       - run: pnpm exec playwright install --with-deps chromium
+      # VisualCI: e2e/screens.spec.ts writes the main screens to web/screenshots, which go up for comparison
+      # (visualci.yml). A change never fails this job: the pull request's VisualCI check waits for a review.
+      - name: VisualCI build
+        working-directory: .
+        continue-on-error: true # VisualCI being down never fails CI
+        env:
+          VISUALCI_TOKEN: ${{ secrets.VISUALCI_TOKEN }}
+        run: |
+          curl -fsSL https://visualci.com/install.sh | VISUALCI_INSTALL_DIR="$RUNNER_TEMP" sh
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "VISUALCI_BUILD_ID=$("$RUNNER_TEMP/visualci" build create)" >> "$GITHUB_ENV"
       - run: pnpm exec playwright test
+      - name: VisualCI upload
+        if: always() && env.VISUALCI_BUILD_ID != ''
+        working-directory: .
+        continue-on-error: true
+        env:
+          VISUALCI_TOKEN: ${{ secrets.VISUALCI_TOKEN }}
+        run: |
+          visualci upload --platform chromium-linux
+          visualci build finalize
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
