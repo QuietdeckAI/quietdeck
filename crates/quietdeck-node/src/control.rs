@@ -59,7 +59,16 @@ fn resume_params(spec: &SessionResume, cwd: &str) -> serde_json::Value {
 
 /// A start or resume through Fleetlayer's node at `socket`. None when no Fleetlayer node answers there.
 async fn fleetlayer_open(socket: &Path, params: serde_json::Value) -> Option<Result<SessionStarted, String>> {
-    let answer = crate::fleetlayer::node_call(socket, "node/session_open", params, FLEETLAYER_OPENS_WITHIN).await?;
+    Some(fleetlayer_open_with_data(socket, params).await?.map_err(|(e, _)| e))
+}
+
+/// [`fleetlayer_open`], with a refusal's `data` (Null when it has none).
+async fn fleetlayer_open_with_data(
+    socket: &Path,
+    params: serde_json::Value,
+) -> Option<Result<SessionStarted, (String, serde_json::Value)>> {
+    let answer =
+        crate::fleetlayer::node_call_with_data(socket, "node/session_open", params, FLEETLAYER_OPENS_WITHIN).await?;
     Some(match answer {
         Ok(v) => serde_json::from_value::<FlStarted>(v)
             .map(|f| SessionStarted {
@@ -69,15 +78,19 @@ async fn fleetlayer_open(socket: &Path, params: serde_json::Value) -> Option<Res
                 session_id: f.session_id,
                 prompt_error: f.prompt_error,
             })
-            .map_err(|e| format!("Fleetlayer's answer to the start: {e}")),
-        Err(e) => Err(e.message),
+            .map_err(|e| (format!("Fleetlayer's answer to the start: {e}"), serde_json::Value::Null)),
+        Err((e, data)) => Err((e.message, data)),
     })
 }
 
-/// The tab Fleetlayer's refusal names when the resume's tab label is taken by a shell an exited agent left behind:
-/// "a tab named X is open in herdr already (w1:t3: a shell with no agent running) … (herdr tab close w1:t3)". None for
-/// any other refusal: an agent still there, idle or working, or a tab of several panes, is the person's to decide.
-fn leftover_shell(refusal: &str) -> Option<&str> {
+/// The tab Fleetlayer's refusal names when the resume's tab label is taken by a shell an exited agent left behind. Its
+/// data says so (`{"tab": "w1:t3", "contents": "shell"}`, Fleetlayer ee9627ad); an older node only says it in words:
+/// "a tab named X is open in herdr already (w1:t3: a shell with no agent running) …". None for any other refusal: an
+/// agent still there, idle or working, or a tab of several panes, is the person's to decide.
+fn leftover_shell<'a>(refusal: &'a str, data: &'a serde_json::Value) -> Option<&'a str> {
+    if let Some(contents) = data.get("contents").and_then(|c| c.as_str()) {
+        return (contents == "shell").then(|| data.get("tab")?.as_str()).flatten().filter(|t| !t.is_empty());
+    }
     let (before, _) = refusal.split_once(": a shell with no agent running)")?;
     let tab = &before[before.rfind('(')? + 1..];
     (!tab.is_empty() && !tab.contains(char::is_whitespace)).then_some(tab)
@@ -94,9 +107,11 @@ where
     F: FnOnce(String) -> Fut,
     Fut: std::future::Future<Output = Result<(), String>>,
 {
-    let first = fleetlayer_open(socket, params.clone()).await?;
-    let Err(refusal) = &first else { return Some(first) };
-    let Some(tab) = leftover_shell(refusal) else { return Some(first) };
+    let (refusal, data) = match fleetlayer_open_with_data(socket, params.clone()).await? {
+        Ok(started) => return Some(Ok(started)),
+        Err(e) => e,
+    };
+    let Some(tab) = leftover_shell(&refusal, &data) else { return Some(Err(refusal)) };
     if let Err(e) = close_tab(tab.to_string()).await {
         return Some(Err(format!("{refusal}. Closing that tab didn't work either: {e}")));
     }
@@ -534,12 +549,19 @@ mod tests {
         let shell = "a tab named esign cert is open in herdr already (w1:t3: a shell with no agent running). An agent \
                      that ran there before can be started again in it, beside a new one, so close it first (herdr tab \
                      close w1:t3) and try again";
-        assert_eq!(leftover_shell(shell), Some("w1:t3"));
+        let none = serde_json::Value::Null;
+        // An older Fleetlayer node: its words.
+        assert_eq!(leftover_shell(shell, &none), Some("w1:t3"));
         let panes = shell.replace("a shell with no agent running", "2 panes, no agent running");
-        assert_eq!(leftover_shell(&panes), None, "several panes: the person decides");
+        assert_eq!(leftover_shell(&panes, &none), None, "several panes: the person decides");
         let agent = shell.replace("a shell with no agent running", "claude, idle");
-        assert_eq!(leftover_shell(&agent), None, "an agent is there");
-        assert_eq!(leftover_shell("a session is already running in a tab named x"), None);
+        assert_eq!(leftover_shell(&agent, &none), None, "an agent is there");
+        assert_eq!(leftover_shell("a session is already running in a tab named x", &none), None);
+        // A newer one: its data decides, whatever the words.
+        let data = |contents: &str| serde_json::json!({"tab": "w1:t5", "contents": contents, "agentStatus": "unknown", "panes": 1});
+        assert_eq!(leftover_shell("refused", &data("shell")), Some("w1:t5"));
+        assert_eq!(leftover_shell(shell, &data("panes")), None);
+        assert_eq!(leftover_shell(shell, &data("agent")), None);
     }
 
     #[tokio::test]
@@ -549,7 +571,8 @@ mod tests {
         let (socket, asked) = fake_fleetlayer(d.path(), |_, p| {
             if !REFUSED.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 return serde_json::json!({"error": {"code": -32011, "message": "a tab named b is open in herdr already \
-                    (w1:t3: a shell with no agent running). … close it first (herdr tab close w1:t3) and try again"}});
+                    (w1:t3: a shell with no agent running). … close it first (herdr tab close w1:t3) and try again",
+                    "data": {"tab": "w1:t3", "contents": "shell", "agentStatus": "unknown", "panes": 1}}});
             }
             serde_json::json!({"result": {"node": "agents", "tab": p["tab"], "address": "w1:p9", "sessionId": null,
                 "promptError": null}})

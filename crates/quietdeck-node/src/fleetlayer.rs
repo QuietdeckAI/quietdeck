@@ -226,35 +226,53 @@ pub async fn node_call(
     params: Value,
     within: Duration,
 ) -> Option<Result<Value, SendError>> {
+    Some(node_call_with_data(socket, method, params, within).await?.map_err(|(e, _)| e))
+}
+
+/// [`node_call`], with a refusal's `data` too (Null when it has none): the facts behind it, for code to act on.
+pub async fn node_call_with_data(
+    socket: &Path,
+    method: &str,
+    params: Value,
+    within: Duration,
+) -> Option<Result<Value, (SendError, Value)>> {
     let stream = UnixStream::connect(socket).await.ok()?;
     let ask = async {
         let (r, mut w) = stream.into_split();
         let line = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string();
         w.write_all(format!("{line}\n").as_bytes())
             .await
-            .map_err(|e| SendError { code: None, message: e.to_string() })?;
+            .map_err(|e| (SendError { code: None, message: e.to_string() }, Value::Null))?;
         let mut lines = BufReader::new(r).lines();
-        while let Some(line) = lines.next_line().await.map_err(|e| SendError { code: None, message: e.to_string() })? {
+        while let Some(line) =
+            lines.next_line().await.map_err(|e| (SendError { code: None, message: e.to_string() }, Value::Null))?
+        {
             let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
             if msg.get("id") != Some(&serde_json::json!(1)) || msg.get("method").is_some() {
                 continue;
             }
             if let Some(e) = msg.get("error").filter(|e| !e.is_null()) {
-                return Err(SendError {
-                    code: e["code"].as_i64(),
-                    message: e["message"].as_str().unwrap_or("Fleetlayer refused").to_string(),
-                });
+                return Err((
+                    SendError {
+                        code: e["code"].as_i64(),
+                        message: e["message"].as_str().unwrap_or("Fleetlayer refused").to_string(),
+                    },
+                    e["data"].clone(),
+                ));
             }
             return Ok(msg["result"].clone());
         }
-        Err(SendError { code: None, message: "Fleetlayer's node hung up before answering".into() })
+        Err((SendError { code: None, message: "Fleetlayer's node hung up before answering".into() }, Value::Null))
     };
     Some(match tokio::time::timeout(within, ask).await {
         Ok(r) => r,
-        Err(_) => Err(SendError {
-            code: None,
-            message: format!("Fleetlayer's node didn't answer {method} within {} seconds", within.as_secs()),
-        }),
+        Err(_) => Err((
+            SendError {
+                code: None,
+                message: format!("Fleetlayer's node didn't answer {method} within {} seconds", within.as_secs()),
+            },
+            Value::Null,
+        )),
     })
 }
 
