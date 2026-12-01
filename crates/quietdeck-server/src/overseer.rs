@@ -246,7 +246,8 @@ fn person_started(turn: Option<&crate::fleet_sessions::Turn>, answering_checkin:
 }
 
 /// The sessions the writer `tab@node` should hear about now. While the person is `away`, an idle session counts only
-/// when it has an entry on Work, at most once an hour, and starting work again doesn't count.
+/// when it has an entry on Work, at most once an hour, and after the first time only when its status board row moved;
+/// starting work again doesn't count.
 pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away: bool) -> anyhow::Result<Vec<Change>> {
     let rows: Vec<(String, String, String, String, i64)> = sqlx::query_as(
         "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at FROM sessions s \
@@ -279,6 +280,16 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
     let mut rows = rows;
     if away {
         rows.retain(|(n, _, t, status, _)| status == "blocked" || on_work.contains(&format!("{t}@{n}")));
+        // And once it has been named, only when its row on the status board moved since: a session that wakes itself
+        // on a timer (a /loop wake-up, a CI watcher) and finds nothing goes idle again with nothing new, and Fleetlayer
+        // can't say what started such a turn (2 Dec 2026: `visualci subdomains` was named every hour overnight).
+        let mut kept = Vec::with_capacity(rows.len());
+        for row in rows {
+            if row.3 == "blocked" || moved_since_told(&state.db, &row.0, &row.1).await? {
+                kept.push(row);
+            }
+        }
+        rows = kept;
     }
     // While the person is away or asleep, a session starting work again isn't their answer (presence turns
     // semi_present when they look at their phone).
@@ -323,6 +334,22 @@ pub async fn changes_for(state: &AppState, node: &str, tab: &str, now: i64, away
             status_changed_at,
         })
         .collect())
+}
+
+/// Whether a session has news for the overseer while the person is away: never named yet, or its status board row was
+/// updated after it last was.
+async fn moved_since_told(db: &Db, node: &str, session_id: &str) -> sqlx::Result<bool> {
+    let (moved,): (bool,) = sqlx::query_as(
+        "SELECT NOT EXISTS (SELECT 1 FROM overseer_told t WHERE t.node = ?1 AND t.session_id = ?2) \
+             OR EXISTS (SELECT 1 FROM overseer_told t JOIN board_rows r ON r.node = t.node \
+                        AND r.session_id = t.session_id WHERE t.node = ?1 AND t.session_id = ?2 \
+                        AND r.updated_at > t.told_at)",
+    )
+    .bind(node)
+    .bind(session_id)
+    .fetch_one(db)
+    .await?;
+    Ok(moved)
 }
 
 /// The sessions the writer's open Work report has entries for: every `session="<tab>@<node>"` in it.
@@ -658,6 +685,22 @@ mod tests {
         assert!(changes_for(&state, "laptop", "overseer", now, true).await.unwrap().is_empty(), "once an hour");
         let back = changes_for(&state, "laptop", "overseer", now, false).await.unwrap();
         assert_eq!(back.iter().map(|c| c.session_id.as_str()).collect::<Vec<_>>(), ["s1"]);
+        // An hour on, it's idle again after waking itself (a /loop timer) with nothing new: while the person is away,
+        // that waits until its status board row moves.
+        sqlx::query("UPDATE overseer_told SET told_at = ? WHERE session_id = 's1'")
+            .bind(now - 2 * 3_600_000)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert!(changes_for(&state, "laptop", "overseer", now, true).await.unwrap().is_empty(), "nothing new");
+        sqlx::query("INSERT INTO board_rows (node, session_id, title, updated_at) VALUES (?, 's1', 'Security', ?)")
+            .bind(&s1_node.0)
+            .bind(now - 30 * 60_000)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let moved = changes_for(&state, "laptop", "overseer", now, true).await.unwrap();
+        assert_eq!(moved.iter().map(|c| c.session_id.as_str()).collect::<Vec<_>>(), ["s1"], "its row moved");
     }
 
     #[tokio::test]
