@@ -122,10 +122,15 @@ const inboxMarkdown = `# Needs you
 2. **The December water bill is $48.20,** paid by direct debit on the 12th.
    <Default cards="c_102">Archive</Default>
 
-## Archive all
+---
+
+# Archive
+
+## Newsletters
 
 - This week in Rust
-  <Default cards="c_103">Archive</Default>
+
+<Default id="archive-all" cards="c_103">Archive all</Default>
 `;
 
 const workCard = card(412, {
