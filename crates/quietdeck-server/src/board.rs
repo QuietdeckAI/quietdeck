@@ -6,7 +6,9 @@
 //! busy. A session that's working, or worked within `status.every_minutes`, whose row is older than that and that
 //! wasn't checked in with in that time, gets one message asking it to update its row (or confirm it with `--same`).
 //! Never one that's blocked on a prompt, while the person is away or asleep, or in a tab on `status.skip_tabs` (which
-//! also leaves the board).
+//! also leaves the board). Never one whose row is an ongoing role: it has no progress to move, and the session changes
+//! the row itself when its role changes. Nor one that cleared its row (`--clear`, nothing on), until the person starts
+//! a turn there or [`CLEARED_QUIET_MS`] passes.
 
 use std::time::Duration;
 
@@ -39,6 +41,8 @@ pub const ANSWERING_CHECKIN_LATE: &str = "EXISTS (SELECT 1 FROM board_watch w WH
 /// How long after a check-in a turn may still answer it, while the session hasn't updated its row since. Keep in step
 /// with the 1800000 in [`ANSWERING_CHECKIN_LATE`].
 pub const LATE_CHECKIN_MS: i64 = 30 * MINUTE;
+/// After `quietdeck status --clear`, how long the session is left alone when the person hasn't started a turn there.
+pub const CLEARED_QUIET_MS: i64 = 4 * 60 * MINUTE;
 /// A row at 100% stays on the board this long after.
 const SHIPPED_FOR_MS: i64 = 2 * 60 * MINUTE;
 const TICK: Duration = Duration::from_secs(60);
@@ -397,6 +401,25 @@ pub fn wants_checkin(
     busy && updated_at.is_none_or(|u| now - u >= window_ms) && checkin_at.is_none_or(|c| now - c >= window_ms)
 }
 
+/// Whether the row itself rules out a check-in: an ongoing role, or a row the session cleared on purpose
+/// (`cleared_at`, its last `--clear` while it has no row) that the person hasn't started a turn after
+/// (`person_turn_at`, from Fleetlayer), within [`CLEARED_QUIET_MS`].
+pub fn row_is_quiet(
+    ongoing: bool,
+    has_row: bool,
+    cleared_at: Option<i64>,
+    person_turn_at: Option<i64>,
+    now: i64,
+) -> bool {
+    if ongoing {
+        return true;
+    }
+    match cleared_at {
+        Some(c) if !has_row => now - c < CLEARED_QUIET_MS && person_turn_at.is_none_or(|t| t <= c),
+        _ => false,
+    }
+}
+
 /// A working session's turn is real work unless it started within [`REPLY_WITHIN_MS`] of a check-in.
 pub fn is_real_work(status: &str, status_since: i64, checkin_at: Option<i64>) -> bool {
     status == "working" && !checkin_at.is_some_and(|c| status_since >= c && status_since - c <= REPLY_WITHIN_MS)
@@ -457,6 +480,7 @@ type TickLine = (
     Option<i64>,
     Option<i64>,
     Option<i64>,
+    Option<i64>,
 );
 
 /// One round: notes each running session's last real work, then sends the check-ins that are due.
@@ -466,7 +490,9 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
     let window = cfg.every_minutes.max(1) as i64 * MINUTE;
     let lines: Vec<TickLine> = sqlx::query_as(
         "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at, w.last_work_at, w.checkin_at, \
-           r.title, r.progress, r.updated_at, r.ongoing \
+           r.title, r.progress, r.updated_at, r.ongoing, \
+           (SELECT MAX(h.at) FROM board_history h WHERE h.node = s.node AND h.session_id = s.session_id \
+              AND h.source = 'clear') \
          FROM sessions s LEFT JOIN board_watch w ON w.node = s.node AND w.session_id = s.session_id \
            LEFT JOIN board_rows r ON r.node = s.node AND r.session_id = s.session_id \
          WHERE s.running = 1 AND s.closed_at IS NULL",
@@ -475,7 +501,8 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
     .await?;
     let live = live(state).await;
     let mut sent = 0;
-    for (node, session_id, tab, status, since, last_work, checkin, title, progress, updated, ongoing) in lines {
+    for (node, session_id, tab, status, since, last_work, checkin, title, progress, updated, ongoing, cleared) in lines
+    {
         if live.as_ref().is_some_and(|l| !l.keeps(&node, &session_id)) {
             continue;
         }
@@ -495,7 +522,13 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
         .bind(last_work)
         .execute(db)
         .await?;
+        let person_turn_at = live
+            .as_ref()
+            .and_then(|l| l.turns.get(&(node.clone(), session_id.clone())))
+            .filter(|t| t.by_person())
+            .map(|t| t.at.as_millisecond());
         if !cfg.checkins
+            || row_is_quiet(ongoing.is_some_and(|o| o != 0), title.is_some(), cleared, person_turn_at, now)
             || crate::presence::away()
             || tab.as_deref().is_some_and(|t| cfg.skips(t))
             || !wants_checkin(&status, since, last_work, updated, checkin, window, now)
@@ -571,6 +604,20 @@ mod tests {
         assert!(!wants_checkin("idle", now - MINUTE, Some(now - 40 * MINUTE), None, Some(now - 31 * MINUTE), W, now));
         // Blocked on a prompt: never.
         assert!(!wants_checkin("blocked", now - MINUTE, Some(now), None, None, W, now));
+    }
+
+    #[test]
+    fn ongoing_and_cleared_rows_are_left_alone() {
+        let now = 1_000 * MINUTE;
+        assert!(row_is_quiet(true, true, None, None, now), "an ongoing role");
+        assert!(!row_is_quiet(false, true, None, None, now), "a task");
+        assert!(!row_is_quiet(false, false, None, None, now), "never had a row");
+        let c = now - 60 * MINUTE;
+        assert!(row_is_quiet(false, false, Some(c), None, now), "cleared an hour ago");
+        assert!(row_is_quiet(false, false, Some(c), Some(c - MINUTE), now), "the person's turn was before the clear");
+        assert!(!row_is_quiet(false, false, Some(c), Some(c + MINUTE), now), "the person started a turn since");
+        assert!(!row_is_quiet(false, false, Some(now - CLEARED_QUIET_MS), None, now), "four hours on");
+        assert!(!row_is_quiet(false, true, Some(c), None, now), "set a new row since the clear");
     }
 
     #[test]
@@ -731,6 +778,32 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(at, Some(now));
+    }
+
+    #[tokio::test]
+    async fn ongoing_and_cleared_rows_get_no_check_in() {
+        let mut state = AppState::for_tests().await;
+        let mut config = (*state.config).clone();
+        config.status.checkins = true;
+        state.config = std::sync::Arc::new(config);
+        let now = now_ms();
+        session(&state, "s1", "planning", "working", now - 5 * MINUTE).await;
+        session(&state, "s2", "coord", "working", now - 5 * MINUTE).await;
+        let planning = SessionRef { node: "box".into(), tab: "planning".into(), session_id: None };
+        let coord = SessionRef { node: "box".into(), tab: "coord".into(), session_id: None };
+        let role = BoardSet { title: Some("Planning".into()), ongoing: Some(true), ..Default::default() };
+        set(&state, &planning, &role).await.unwrap();
+        set(&state, &coord, &BoardSet { title: Some("x".into()), progress: Some(10), ..Default::default() })
+            .await
+            .unwrap();
+        set(&state, &coord, &BoardSet { clear: true, ..Default::default() }).await.unwrap();
+        // Hours later, both still working: neither is asked.
+        tick(&state, now + 3 * 60 * MINUTE).await.unwrap();
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM board_watch WHERE checkin_at IS NOT NULL")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]
