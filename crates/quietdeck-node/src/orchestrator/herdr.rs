@@ -53,6 +53,10 @@ impl Orchestrator for Herdr {
         close_session(&self.program, session_id).await
     }
 
+    async fn close_tab(&self, tab_id: &str) -> Result<(), String> {
+        close_tab(&self.program, tab_id).await
+    }
+
     async fn interrupt(&self, session_id: &str) -> Result<(), String> {
         interrupt_session(&self.program, session_id).await
     }
@@ -383,8 +387,13 @@ async fn close_session(herdr: &str, session_id: &str) -> Result<(), String> {
         .await?
         .tab_id
         .ok_or_else(|| format!("session {session_id} isn't running on this machine"))?;
+    close_tab(herdr, &tab).await
+}
+
+/// `herdr tab close`.
+async fn close_tab(herdr: &str, tab: &str) -> Result<(), String> {
     let out = tokio::process::Command::new(herdr)
-        .args(["tab", "close", &tab])
+        .args(["tab", "close", tab])
         .output()
         .await
         .map_err(|e| format!("running {herdr}: {e}"))?;

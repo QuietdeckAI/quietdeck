@@ -74,6 +74,36 @@ async fn fleetlayer_open(socket: &Path, params: serde_json::Value) -> Option<Res
     })
 }
 
+/// The tab Fleetlayer's refusal names when the resume's tab label is taken by a shell an exited agent left behind:
+/// "a tab named X is open in herdr already (w1:t3: a shell with no agent running) … (herdr tab close w1:t3)". None for
+/// any other refusal: an agent still there, idle or working, or a tab of several panes, is the person's to decide.
+fn leftover_shell(refusal: &str) -> Option<&str> {
+    let (before, _) = refusal.split_once(": a shell with no agent running)")?;
+    let tab = &before[before.rfind('(')? + 1..];
+    (!tab.is_empty() && !tab.contains(char::is_whitespace)).then_some(tab)
+}
+
+/// A resume through Fleetlayer that closes the leftover shell in the way and tries once more. Resuming beside that
+/// shell could revive a second live copy of the session, so Fleetlayer refuses until it's gone (sc-8012).
+async fn open_past_a_leftover_shell<F, Fut>(
+    socket: &Path,
+    params: serde_json::Value,
+    close_tab: F,
+) -> Option<Result<SessionStarted, String>>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let first = fleetlayer_open(socket, params.clone()).await?;
+    let Err(refusal) = &first else { return Some(first) };
+    let Some(tab) = leftover_shell(refusal) else { return Some(first) };
+    if let Err(e) = close_tab(tab.to_string()).await {
+        return Some(Err(format!("{refusal}. Closing that tab didn't work either: {e}")));
+    }
+    tracing::info!(%tab, "closed the shell an exited agent left in the resume's tab");
+    fleetlayer_open(socket, params).await
+}
+
 fn program(node: &Node, agent: AgentKind) -> (&str, &[String]) {
     match agent {
         AgentKind::Claude => (&node.config.programs.claude, &node.config.sessions.claude_args),
@@ -307,7 +337,9 @@ async fn resume_via(node: &Node, socket: &Path, spec: SessionResume) -> Result<S
     if spec.agent == AgentKind::Claude {
         trust_for_claude(&cwd);
     }
-    if let Some(resumed) = fleetlayer_open(socket, resume_params(&spec, &cwd)).await {
+    let params = resume_params(&spec, &cwd);
+    let close = |tab: String| async move { node.orchestrator.close_tab(&tab).await };
+    if let Some(resumed) = open_past_a_leftover_shell(socket, params, close).await {
         return resumed.map(|mut s| {
             tracing::info!(tab = %s.tab, address = %s.address, "resumed a session for the deck, through Fleetlayer");
             s.session_id = s.session_id.or(Some(spec.session_id));
@@ -495,6 +527,51 @@ mod tests {
         assert!(asked[0]["params"]["model"].is_null(), "no model asked for, none sent");
         assert_eq!(asked[1]["params"]["resume"], "s-1");
         assert_eq!(asked[1]["params"]["cwd"], "/srv");
+    }
+
+    #[test]
+    fn only_a_leftover_shell_is_closed_for_a_resume() {
+        let shell = "a tab named esign cert is open in herdr already (w1:t3: a shell with no agent running). An agent \
+                     that ran there before can be started again in it, beside a new one, so close it first (herdr tab \
+                     close w1:t3) and try again";
+        assert_eq!(leftover_shell(shell), Some("w1:t3"));
+        let panes = shell.replace("a shell with no agent running", "2 panes, no agent running");
+        assert_eq!(leftover_shell(&panes), None, "several panes: the person decides");
+        let agent = shell.replace("a shell with no agent running", "claude, idle");
+        assert_eq!(leftover_shell(&agent), None, "an agent is there");
+        assert_eq!(leftover_shell("a session is already running in a tab named x"), None);
+    }
+
+    #[tokio::test]
+    async fn a_resume_closes_the_leftover_shell_in_its_tab_and_tries_again() {
+        static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let d = tempfile::tempdir().unwrap();
+        let (socket, asked) = fake_fleetlayer(d.path(), |_, p| {
+            if !REFUSED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return serde_json::json!({"error": {"code": -32011, "message": "a tab named b is open in herdr already \
+                    (w1:t3: a shell with no agent running). … close it first (herdr tab close w1:t3) and try again"}});
+            }
+            serde_json::json!({"result": {"node": "agents", "tab": p["tab"], "address": "w1:p9", "sessionId": null,
+                "promptError": null}})
+        });
+        let closed = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+        let spec = SessionResume {
+            session_id: "s-1".into(),
+            agent: AgentKind::Claude,
+            tab: Some("b".into()),
+            cwd: "/srv".into(),
+        };
+        let c = closed.clone();
+        let resumed = open_past_a_leftover_shell(&socket, resume_params(&spec, "/srv"), |tab| async move {
+            c.lock().unwrap().push(tab);
+            Ok(())
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(resumed.address, "w1:p9");
+        assert_eq!(*closed.lock().unwrap(), vec!["w1:t3".to_string()]);
+        assert_eq!(asked.lock().unwrap().len(), 2, "asked again after closing it");
     }
 
     #[tokio::test]

@@ -34,6 +34,11 @@ pub trait Orchestrator: Send + Sync {
     /// Close the tab a running session is in.
     async fn close(&self, session_id: &str) -> Result<(), String>;
 
+    /// Close a tab by the orchestrator's own ID for it (herdr: `w1:t3`), such as the shell an exited agent left.
+    async fn close_tab(&self, tab_id: &str) -> Result<(), String> {
+        Err(format!("{} can't close tab {tab_id} by its ID", self.name()))
+    }
+
     /// Interrupt a running session, as Esc does: it stops its turn and waits for input.
     async fn interrupt(&self, session_id: &str) -> Result<(), String>;
 

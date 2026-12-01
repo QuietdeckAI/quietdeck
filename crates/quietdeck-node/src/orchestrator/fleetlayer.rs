@@ -163,6 +163,10 @@ impl Orchestrator for Fleetlayer {
         self.inner.close(session_id).await
     }
 
+    async fn close_tab(&self, tab_id: &str) -> Result<(), String> {
+        self.inner.close_tab(tab_id).await
+    }
+
     async fn interrupt(&self, session_id: &str) -> Result<(), String> {
         self.inner.interrupt(session_id).await
     }
