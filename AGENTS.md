@@ -52,7 +52,7 @@ from the handlers by aide, so every route must be visible to it:
 VisualCI checks the deck's main screens on every push: `web/e2e/screens.spec.ts` (Inbox, Work, Status and Sessions,
 light and dark, desktop and phone) in CI's `web` job, uploaded as `visualci.yml` says. The spec answers the API itself
 from a made-up fleet at a fixed time (`web/e2e/screens.fixtures.ts`), so only a change to the app changes a picture.
-A change never fails CI: the pull request's VisualCI check waits. After a push that touches `web/`, read the build over
+A change never fails CI: the commit's VisualCI check waits (once the VisualCI GitHub App is installed on the repo; until then, read the build over MCP). After a push that touches `web/`, read the build over
 the VisualCI MCP server (`get_build`, then `get_snapshot` with `crop: changed` for each change), approve the changes
 you meant with `review`, and fix the code and push again when a change wasn't meant. Keep the fixtures' data and clock
 fixed, and never commit screenshots. Run the shots locally with `pnpm build && pnpm exec vite preview --port 4400`, then
