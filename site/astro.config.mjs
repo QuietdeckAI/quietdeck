@@ -29,6 +29,11 @@ export default defineConfig({
         { tag: "link", attrs: { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" } },
         { tag: "meta", attrs: { name: "apple-mobile-web-app-title", content: "Quietdeck" } },
         { tag: "link", attrs: { rel: "manifest", href: "/site.webmanifest" } },
+        // The link-preview banner (public/og.png, 1200x630), on the docs as on the homepage.
+        { tag: "meta", attrs: { property: "og:image", content: "https://quietdeck.ai/og.png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+        { tag: "meta", attrs: { name: "twitter:image", content: "https://quietdeck.ai/og.png" } },
         { tag: "script", attrs: { async: true, src: "https://pa.docspring.com/js/pa-WWnRAMt1H8HtDUKNOMPQh.js" } },
         {
           tag: "script",

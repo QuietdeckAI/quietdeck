@@ -18,7 +18,9 @@ npm run check    # fails on broken internal links
 - **Every page is also Markdown** at its address plus `.md`, and `/llms.txt` and `/llms-full.txt` list and hold them
   all (`scripts/sync-docs.mjs`).
 - **The homepage** is `src/pages/index.astro`, and its Markdown twin for agents is `src/homepage.md`: change both.
-- **Not deployed yet.** `wrangler.jsonc` is ready for Cloudflare Workers (static assets), as Fleetlayer's site does it,
-  but there's no deploy job until the domain and its token are set up.
+- **Deployed** to Cloudflare Workers (static assets, `wrangler.jsonc`) by `.github/workflows/site.yml` on every push to
+  main that touches the site or docs.
+- **The link-preview banner** is `public/og.png` (1200x630), named in `og:image` on the homepage and in
+  `astro.config.mjs` for the docs. Its source is a 1200x630 HTML page in Talira's banner style, rendered with Playwright.
 - **Wording:** Quietdeck is open source under the Apache License 2.0.
 - No analytics, trackers or third-party scripts; fonts are self-hosted.
