@@ -1364,18 +1364,40 @@ export function withItemTimes(markdown: string, times: string[] | undefined): st
   return lines.join("\n");
 }
 
+/** The cards of the Inbox's Archive all panel (`<Default id="archive-all" cards="…">`), or none without one. */
+export function archiveAllCards(markdown: string): number[] {
+  const line = markdown.split("\n").find((l) => /<Default\b[^>]*\bid="archive-all"/.test(l));
+  return line ? cardIds(line.match(/\bcards="([^"]*)"/)?.[1]) : [];
+}
+
+/** How long a done Archive part stays, its green check showing, before it goes: the check's 320 ms entrance, then a second. */
+export const ARCHIVE_GONE_AFTER_MS = 1320;
+
 /**
- * The Inbox without its Archive part once its Archive all is approved (Nathan, 1 Dec 2026: "i dont want to see it
- * checked, i want to see that list gone"): from the `# Archive` heading (and the `---` above it) to the
- * `<Default id="archive-all">` line. It goes from the moment he approves, while the archives run and before the agent
- * drops it from the report, and comes back if he undoes it or an archive fails.
+ * Whether every one of these cards has been carried out after an approval: the deck says so (`finished`), or this
+ * browser approved it and it's done or gone from the list. ApprovedMark's green check shows exactly then.
  */
-export function withoutApprovedArchive(markdown: string, approvedCard: (id: number) => boolean): string {
+export function cardsDone(ids: number[], byId: Map<number, Card>, approved?: Set<number>, finished?: Set<number>): boolean {
+  if (ids.length === 0) return false;
+  return ids.every((id) => {
+    if (finished?.has(id)) return true;
+    if (!approved?.has(id)) return false;
+    const state = byId.get(id)?.state ?? "done";
+    return state === "done" || state === "automatic" || state === "handled_elsewhere";
+  });
+}
+
+/**
+ * The Inbox without its Archive part (Nathan, 1 Dec 2026: "i dont want to see it checked, i want to see that list
+ * gone"): from the `# Archive` heading (and the `---` above it) to the `<Default id="archive-all">` line. It stays
+ * through the undo window and while the archives run, shows its green check once they're done, and goes a second
+ * later (Nathan, 2 Dec 2026); ReportBody times that.
+ */
+export function withoutApprovedArchive(markdown: string, gone: boolean): string {
+  if (!gone) return markdown;
   const lines = markdown.split("\n");
   const end = lines.findIndex((l) => /<Default\b[^>]*\bid="archive-all"/.test(l));
   if (end < 0) return markdown;
-  const ids = cardIds(lines[end].match(/\bcards="([^"]*)"/)?.[1]);
-  if (ids.length === 0 || !ids.every(approvedCard)) return markdown;
   let start = -1;
   for (let i = end; i >= 0; i--) {
     if (/^#\s+Archive\b/i.test(lines[i].trim())) {
@@ -1553,12 +1575,19 @@ export function ReportBody({
   const parkedMarks = work ? marks.filter((m) => m.mark === "parked") : [];
   const timed = work ? withItemTimes(report.markdown, report.item_times) : report.markdown;
   const { main, parked } = splitParked(timed, new Set(parkedMarks.map((m) => `${m.tab}@${m.node}`)));
-  const shown = work ? withFyiPanel(main) : withoutApprovedArchive(report.markdown, (id) => {
-    const card = cards.get(id);
-    if (card?.state === "failed") return false;
-    const started = ["approved", "executing", "handed_off", "done", "automatic", "handled_elsewhere"];
-    return Boolean(finished?.has(id) || approved?.has(id) || card?.pending || (card && started.includes(card.state)));
-  });
+  const archiveIds = work ? [] : archiveAllCards(report.markdown);
+  const archiveDone =
+    cardsDone(archiveIds, cards, approved, finished) && !archiveIds.some((id) => cards.get(id)?.state === "failed");
+  const [archiveGone, setArchiveGone] = useState(false);
+  useEffect(() => {
+    if (!archiveDone) {
+      setArchiveGone(false);
+      return;
+    }
+    const t = window.setTimeout(() => setArchiveGone(true), ARCHIVE_GONE_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [archiveDone]);
+  const shown = work ? withFyiPanel(main) : withoutApprovedArchive(report.markdown, archiveDone && archiveGone);
   const markdown = only ?? shown;
   return (
     <ReportCtx
