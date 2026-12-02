@@ -312,6 +312,15 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   `scripts/setup/fleetlayer-control-state.sh`); the deck's fdb842b waits for a busy session, uses the owner's last
   Fleetlayer sign-in ID, and puts any refusal's reason in the writer's note. Verified 29 Nov: audit 7271–7273,
   "From the Work tab: Yes, restart them" as a typed prompt (the quietdeck tab, with homeserver).
+- **A typed Work answer must carry its own question.** Fleetlayer's sc-8000 (73b6b296) names the speaker
+  (`From <name> (<where>): `) only in sessions on a node someone else owns; on the person's own machines a say arrives
+  exactly as given. The deck relied on Fleetlayer adding "From the Work tab:", so from then on every answer was typed
+  as a bare line ("yes - with care"), and the note naming its question came afterwards as a separate message. The
+  fleetlayer session, with three questions open, nearly acted on it as the answer to another one (2 Dec 2026). Fix:
+  the deck types one line, `From the Work tab, my answer to "<question>": <answer>`, and sends no note after it
+  (`typed_answer` in `crates/quietdeck-server/src/reports.rs`, tested by
+  `a_typed_answer_carries_its_question_in_the_same_line`). Lesson: a message must say what it's about in itself,
+  never in a second message that may arrive later (the quietdeck tab).
 - **Retrying a refused act can use up the target's rate limit.** Fleetlayer allows 10 acts a minute on one session,
   counting everyone's and (until fleetlayer changed it on 29 Nov) refused ones too. The deck retried each waiting Work
   answer every 15 seconds on its own, so Nathan's "Push it" got 403 "acted on 10 times in the last minute" and fell

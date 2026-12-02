@@ -277,8 +277,10 @@ impl Sayer {
         Ok(Sayer { http, base: base.trim_end_matches('/').to_string(), token: token.to_string() })
     }
 
-    /// Type one line of the person's into an idle session with an empty input line, as them; it arrives as "From the
-    /// Work tab: <text>". Fleetlayer's message on any refusal (busy, not allowed, offline, too old a Fleetlayer).
+    /// Type one line of the person's into an idle session with an empty input line, as them. In their own machines'
+    /// sessions it arrives exactly as given, with no "From …" line (Fleetlayer names the speaker only on a node someone
+    /// else owns), so the text must say where it comes from itself. Fleetlayer's message on any refusal (busy, not
+    /// allowed, offline, too old a Fleetlayer).
     pub async fn say(&self, person: &str, to: &str, text: &str) -> Result<(), String> {
         let res = self
             .http

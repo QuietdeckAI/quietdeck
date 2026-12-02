@@ -685,14 +685,15 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
             // His own words first, typed into the session as his through Fleetlayer, so it acts on them as his
             // (a message, however marked, reaches it as another session's). The deck's note with the question follows.
             let person = owner_person(&state.db, person).await;
-            let said = say_as_person(person.as_deref(), &ask.session, value).await;
+            let line = typed_answer(ask, value);
+            let said = say_as_person(person.as_deref(), &ask.session, line.as_deref()).await;
             // Busy (working, or something typed in its input line): typed in as soon as it's idle, never downgraded
             // to a message it may not act on (Nathan's first live answer, 29 Nov 2026, went to a working session).
-            if let (Err(e), Some(person), Some(line)) = (&said, &person, crate::fleetlayer::say_line(value))
+            if let (Err(e), Some(person), Some(line)) = (&said, &person, &line)
                 && say_refusal(e) != Refusal::Final
             {
                 let writer = to.address();
-                let wait = Wait { ask, value, person, line: &line, writer: &writer, fallback: true, answer_id: None };
+                let wait = Wait { ask, value, person, line, writer: &writer, fallback: true, answer_id: None };
                 queue_say(&state.db, &wait, e, now_ms()).await?;
                 let why = match say_refusal(e) {
                     Refusal::Typing => "its input line has text in it (someone may have left a draft there)",
@@ -709,14 +710,17 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
                         ""
                     }
                 )
+            } else if said.is_ok() {
+                // One line with the question in it, and nothing after it: a separate note arrives after the line
+                // and may be read as being about another question (the fleetlayer coordinator, 2 Dec 2026).
+                format!(
+                    "\n\nThe deck typed his answer into {} as his own words, with the question in the same line: \
+                     don't pass it on. Follow up there only on what it does next.",
+                    ask.session
+                )
             } else {
-                let body = to_session(ask, value, said.is_ok());
+                let body = to_session(ask, value);
                 match crate::relay::send(&state.db, &state.hub, &ask.session, DeliveryKind::Deck, body).await {
-                    Ok(_) if said.is_ok() => format!(
-                        "\n\nThe deck typed his answer into {} as his own words, with a note of the question: don't \
-                     pass it on. Follow up there only on what it does next.",
-                        ask.session
-                    ),
                     Ok(_) => format!(
                         "\n\nThe deck has given his answer to {} itself, as a message from the deck (it couldn't type it \
                      in as his: {}): don't pass it on. Follow up there only on what it does next.",
@@ -812,18 +816,26 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
     current(&state.db, doc).await?.ok_or_else(|| AppError::Unavailable("the report vanished".into()))
 }
 
-/// What a session reads when he answers its question on the Work tab: the question as he saw it and his answer,
-/// delivered by the deck (through Fleetlayer as the Quietdeck service), never by another session.
-fn to_session(ask: &quietdeck_types::report::SessionAsk, value: &str, said: bool) -> String {
+/// The line typed into a session as his own words when he answers its question on the Work tab: the question and
+/// his answer together, so the session can't take it for an answer to another of its questions. Fleetlayer adds no
+/// "From …" line in his own machines' sessions, so the line says itself where it comes from. None when there's
+/// nothing to type.
+fn typed_answer(ask: &quietdeck_types::report::SessionAsk, value: &str) -> Option<String> {
+    let one_line = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let value = one_line(value);
+    if value.is_empty() {
+        return None;
+    }
+    // The line starts with "From", so an answer that starts with a slash or a bang is typed as words, not run.
+    crate::fleetlayer::say_line(&format!("From the Work tab, my answer to \"{}\": {value}", one_line(&ask.text)))
+}
+
+/// What a session reads when he answers its question on the Work tab and the deck couldn't type it in as his: the
+/// question as he saw it and his answer, delivered by the deck (through Fleetlayer as the Quietdeck service), never by
+/// another session.
+fn to_session(ask: &quietdeck_types::report::SessionAsk, value: &str) -> String {
     let options =
         if ask.options.is_empty() { String::new() } else { format!(" (options: {})", ask.options.join(", ")) };
-    if said {
-        return format!(
-            "The line \"From the Work tab: …\" just typed into this tab is the deck's owner's answer, given on the \
-             Work tab of his Quietdeck deck, to this question: \"{}\"{options}",
-            ask.text
-        );
-    }
     format!(
         "The deck's owner answered your question on the Work tab of his Quietdeck deck, signed in there. The deck \
          delivers it directly, not through another session. If what it asks is something you'd only do on his word \
@@ -903,12 +915,13 @@ struct Wait<'a> {
 /// waiting isn't queued twice. The same words to two questions are two answers (29 Nov 2026: "Merge it" on two PRs to
 /// one session, and the second was dropped as a repeat of the first).
 async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()> {
-    let note_said = to_session(w.ask, w.value, true);
+    // The typed line holds the question, so nothing follows it ("" here; rows from before carry a note).
+    let note_said = "";
     let (waiting,): (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM pending_says WHERE to_session = ? AND line = ? AND note_said = ?")
             .bind(&w.ask.session)
             .bind(w.line)
-            .bind(&note_said)
+            .bind(note_said)
             .fetch_one(db)
             .await?;
     if waiting > 0 {
@@ -921,8 +934,8 @@ async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()
     .bind(&w.ask.session)
     .bind(w.person)
     .bind(w.line)
-    .bind(&note_said)
-    .bind(if w.fallback { to_session(w.ask, w.value, false) } else { String::new() })
+    .bind(note_said)
+    .bind(if w.fallback { to_session(w.ask, w.value) } else { String::new() })
     .bind(w.writer)
     .bind(now)
     .bind(error)
@@ -1059,8 +1072,7 @@ pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResu
                 "the document no longer has the question [{control}] for a session: put it back"
             ))
         })?;
-    let line =
-        crate::fleetlayer::say_line(&value).ok_or_else(|| AppError::BadRequest("not one line of text".into()))?;
+    let line = typed_answer(&ask, &value).ok_or_else(|| AppError::BadRequest("not one line of text".into()))?;
     let person = owner_person(&state.db, None)
         .await
         .ok_or_else(|| AppError::Conflict("he hasn't signed in through Fleetlayer".into()))?;
@@ -1090,11 +1102,11 @@ type RetypeRow = (i64, String, String, String, i64, Option<i64>, Option<String>)
 
 /// His answer typed into the session as his own words, when the deck has a delegate token and he signed in through
 /// Fleetlayer. Why not, otherwise: the deck then sends it as its own message.
-async fn say_as_person(person: Option<&str>, to: &str, value: &str) -> Result<(), String> {
+async fn say_as_person(person: Option<&str>, to: &str, line: Option<&str>) -> Result<(), String> {
     let sayer = crate::fleetlayer::SAYER.get().ok_or("no delegate token")?;
     let person = person.ok_or("not signed in through Fleetlayer")?;
-    let line = crate::fleetlayer::say_line(value).ok_or("not one line of text")?;
-    sayer.say(person, to, &line).await.inspect_err(|e| tracing::info!(to, error = %e, "typing his answer in"))
+    let line = line.ok_or("not one line of text")?;
+    sayer.say(person, to, line).await.inspect_err(|e| tracing::info!(to, error = %e, "typing his answer in"))
 }
 
 /// He sent mail on these Gmail threads himself: every open report's `<Ask thread="…">` that names one of them and
@@ -1967,6 +1979,28 @@ mod tests {
         assert_eq!(marked, 0);
     }
 
+    #[test]
+    fn a_typed_answer_carries_its_question_in_the_same_line() {
+        // The fleetlayer coordinator, 2 Dec 2026: "yes - with care", typed as Other, arrived as a bare line, and the
+        // note naming its question came after it, so it was nearly taken for the answer to another open question.
+        let ask = quietdeck_types::report::SessionAsk {
+            session: "fleetlayer@agents".into(),
+            text: "Laptop as a build\nmachine?".into(),
+            options: vec!["Yes, when it has room".into(), "No, keep it out".into()],
+        };
+        assert_eq!(
+            typed_answer(&ask, "  yes - with\n care ").as_deref(),
+            Some("From the Work tab, my answer to \"Laptop as a build machine?\": yes - with care")
+        );
+        assert_eq!(
+            typed_answer(&ask, "No, keep it out").as_deref(),
+            Some("From the Work tab, my answer to \"Laptop as a build machine?\": No, keep it out")
+        );
+        // Starting with a slash or a bang is harmless inside the line, but nothing is typed for an empty answer.
+        assert!(typed_answer(&ask, "/clear").unwrap().ends_with(": /clear"));
+        assert_eq!(typed_answer(&ask, "   "), None);
+    }
+
     #[tokio::test]
     async fn waiting_answers_back_off_and_a_failed_one_is_retyped_once() {
         let state = AppState::for_tests().await;
@@ -1986,11 +2020,12 @@ mod tests {
             text: "Push it?".into(),
             options: vec!["Push it".into()],
         };
+        let line = typed_answer(&ask, "Push it").unwrap();
         let wait = Wait {
             ask: &ask,
             value: "Push it",
             person: "p_nathan",
-            line: "Push it",
+            line: &line,
             writer: "o@a",
             fallback: true,
             answer_id: None,
@@ -2008,10 +2043,11 @@ mod tests {
             text: "Push the other one?".into(),
             options: vec!["Push it".into()],
         };
-        let second = Wait { ask: &other, ..wait };
+        let other_line = typed_answer(&other, "Push it").unwrap();
+        let second = Wait { ask: &other, line: &other_line, ..wait };
         queue_say(&state.db, &second, limited, now).await.unwrap();
         assert_eq!(count().await, 2, "the same words to another question are another answer");
-        sqlx::query("DELETE FROM pending_says WHERE note_said LIKE '%other one%'").execute(&state.db).await.unwrap();
+        sqlx::query("DELETE FROM pending_says WHERE line LIKE '%other one%'").execute(&state.db).await.unwrap();
         // Not tried again within the minute (Fleetlayer's limit on acts counts every try).
         pending_says(&state, now + 30_000).await.unwrap();
         assert_eq!(count().await, 1);
