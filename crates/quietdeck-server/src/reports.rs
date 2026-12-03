@@ -1555,6 +1555,7 @@ mod tests {
             report_id: r.id,
             report_version: version,
             timeline: vec![],
+            on_screen: None,
         };
         let stale = crate::ops::approve_report(&state, req(r.version - 1)).await;
         assert!(matches!(stale, Err(AppError::Conflict(_))), "an older version on screen is refused");
@@ -1638,8 +1639,12 @@ mod tests {
                 .unwrap();
         let thread: Vec<_> = r.answers.iter().filter(|a| a.control == "me").map(|a| a.kind).collect();
         assert_eq!(thread, vec![AnswerKind::Change, AnswerKind::Reply]);
-        let req =
-            quietdeck_types::decision::ApproveReport { report_id: r.id, report_version: r.version, timeline: vec![] };
+        let req = quietdeck_types::decision::ApproveReport {
+            report_id: r.id,
+            report_version: r.version,
+            timeline: vec![],
+            on_screen: None,
+        };
         let a = crate::ops::approve_report(&state, req).await.unwrap();
         assert_eq!(a.cards, vec![card.id], "the default's card, and nothing for either question");
     }
@@ -1770,8 +1775,12 @@ mod tests {
         // A Work document is never replaced.
         let again = ReportSet { markdown: "# new".into(), base: None, new: true, change: None };
         assert!(super::set(&state, &overseer, &work, again).await.is_err());
-        let req =
-            quietdeck_types::decision::ApproveReport { report_id: w.id, report_version: w.version, timeline: vec![] };
+        let req = quietdeck_types::decision::ApproveReport {
+            report_id: w.id,
+            report_version: w.version,
+            timeline: vec![],
+            on_screen: None,
+        };
         let a = crate::ops::approve_report(&state, req).await.unwrap();
         // Closing a session is left for its own ✓, never swept up by Approve All.
         assert_eq!(a.cards, vec![session.id]);
@@ -2141,8 +2150,12 @@ mod tests {
         )
         .await
         .unwrap();
-        let req =
-            quietdeck_types::decision::ApproveReport { report_id: r.id, report_version: r.version, timeline: vec![] };
+        let req = quietdeck_types::decision::ApproveReport {
+            report_id: r.id,
+            report_version: r.version,
+            timeline: vec![],
+            on_screen: None,
+        };
         let a = crate::ops::approve_report(&state, req).await.unwrap();
         assert_eq!(a.cards, vec![c.id]);
         let refused =
@@ -2190,8 +2203,12 @@ mod tests {
             fields: None,
             text: None,
         };
-        let all =
-            |single| quietdeck_types::decision::ApproveAll { cards: vec![decision(ids[0])], timeline: vec![], single };
+        let all = |single| quietdeck_types::decision::ApproveAll {
+            cards: vec![decision(ids[0])],
+            timeline: vec![],
+            single,
+            on_screen: None,
+        };
         crate::ops::approve_all(&state, all(Some(true))).await.unwrap();
         let count = || async { snapshots_between(&state.db, 0, i64::MAX).await.unwrap().len() };
         assert_eq!(count().await, 0, "one default's Approve keeps no snapshot");

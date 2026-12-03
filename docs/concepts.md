@@ -59,8 +59,8 @@ default, up to 60, or off, in Settings) with an **Undo** button. Press it and no
 runner carries out what it can, and hands the rest back to the agent ("2 cards handed to you"), for example a card you
 approved with a note.
 
-Approve All is also careful about timing: the deck leaves out any card, or default, that changed in the last ten
-seconds before your click, and says so ("changed 4 seconds before you clicked: read it, then approve it"). You only
+Approve All is also careful about timing: the deck leaves out any card, or default, that changed in the second
+before your click (five seconds for one scrolled off screen), and says so ("changed 4 seconds before you clicked: read it, then approve it"). You only
 ever approve what you've had a chance to read. [While you read, nothing new lands](guides/while-you-read.md) explains
 why.
 

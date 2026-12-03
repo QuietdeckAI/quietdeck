@@ -378,7 +378,7 @@ function ReportScreen({
     });
     if (cards.length === 0) return null;
     setSingles((prev) => new Set([...prev, ...ids]));
-    const a = await api<Approving>("/api/decisions/approve-all", { method: "POST", body: { cards, timeline: [], single: true } });
+    const a = await api<Approving>("/api/decisions/approve-all", { method: "POST", body: { cards, timeline: [], single: true, on_screen: ids } });
     // Only what the deck took counts as approved; what it left alone stays, and says why.
     const taken = a.cards.map(Number);
     setSingles((prev) => new Set([...prev].filter((id) => !ids.includes(id) || taken.includes(id))));

@@ -9,4 +9,9 @@ export type ApproveReport = { report_id: number, report_version: number,
 /**
  * The timeline entries on screen, which move to History.
  */
-timeline: Array<number>, };
+timeline: Array<number>, 
+/**
+ * The cards whose default was on screen at the click: Approve All's settle window is a second for these and five
+ * seconds for the rest. Absent: none on screen.
+ */
+on_screen?: Array<number>, };

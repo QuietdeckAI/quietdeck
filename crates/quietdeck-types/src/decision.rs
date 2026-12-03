@@ -63,6 +63,12 @@ pub struct ApproveAll {
     #[garde(skip)]
     #[ts(optional)]
     pub single: Option<bool>,
+    /// The cards whose default was on screen at the click: Approve All's settle window is a second for these and five
+    /// seconds for the rest. Absent: none on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[garde(inner(length(max = 500)))]
+    #[ts(optional)]
+    pub on_screen: Option<Vec<i64>>,
 }
 
 /// Approve All for the Inbox report: the deck works out the cards itself, those named by each `<Default>` the person
@@ -79,6 +85,12 @@ pub struct ApproveReport {
     #[serde(default)]
     #[garde(length(max = 1000))]
     pub timeline: Vec<i64>,
+    /// The cards whose default was on screen at the click: Approve All's settle window is a second for these and five
+    /// seconds for the rest. Absent: none on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[garde(inner(length(max = 500)))]
+    #[ts(optional)]
+    pub on_screen: Option<Vec<i64>>,
 }
 
 /// A card Approve All left alone, and why.

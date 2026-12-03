@@ -3,6 +3,7 @@ import { Square, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { cardsOnScreen } from "@/lib/onScreen";
 import type { ApproveAll } from "@/types/ApproveAll";
 import type { ApproveReport } from "@/types/ApproveReport";
 import type { Approving } from "@/types/Approving";
@@ -48,12 +49,19 @@ export function ApproveAllBar({
     onMutate: () => setUndoing(null),
     mutationFn: async () => {
       undoWhenAnswered.current = false;
+      // What he can see at the click, before anything else moves the page.
+      const on_screen = cardsOnScreen();
       await beforeApprove?.();
       if (report) {
-        const body: ApproveReport = { report_id: report.id, report_version: report.version, timeline: request.timeline };
+        const body: ApproveReport = {
+          report_id: report.id,
+          report_version: report.version,
+          timeline: request.timeline,
+          on_screen,
+        };
         return api<Approving>("/api/report/approve", { method: "POST", body });
       }
-      return api<Approving>("/api/decisions/approve-all", { method: "POST", body: request });
+      return api<Approving>("/api/decisions/approve-all", { method: "POST", body: { ...request, on_screen } });
     },
     onSuccess: async (a) => {
       setSkipped(a.skipped);

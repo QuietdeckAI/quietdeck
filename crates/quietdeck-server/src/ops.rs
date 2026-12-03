@@ -460,8 +460,12 @@ pub async fn approve_report(state: &AppState, req: quietdeck_types::decision::Ap
             });
         }
     }
-    let mut a =
-        approve_all_on(state, ApproveAll { cards: decisions, timeline: req.timeline, single: None }, !work).await?;
+    let mut a = approve_all_on(
+        state,
+        ApproveAll { cards: decisions, timeline: req.timeline, single: None, on_screen: req.on_screen },
+        !work,
+    )
+    .await?;
     a.skipped.extend(held);
     // On a Work document, Approve All also clears the FYI list; it doesn't fail over it.
     if work && let Err(e) = crate::reports::fyi_clear(state, &doc).await {

@@ -2040,6 +2040,11 @@ export interface components {
         ApproveAll: {
             cards: components["schemas"]["CardDecision"][];
             /**
+             * @description The cards whose default was on screen at the click: Approve All's settle window is a second for these and five
+             *     seconds for the rest. Absent: none on screen.
+             */
+            on_screen?: number[] | null;
+            /**
              * @description One default's own Approve rather than Approve All: the same undo window, but no Inbox snapshot in History.
              * @default null
              */
@@ -2053,6 +2058,11 @@ export interface components {
          *     version on screen: a newer one is refused, to be read first.
          */
         ApproveReport: {
+            /**
+             * @description The cards whose default was on screen at the click: Approve All's settle window is a second for these and five
+             *     seconds for the rest. Absent: none on screen.
+             */
+            on_screen?: number[] | null;
             /** Format: int64 */
             report_id: number;
             /** Format: int64 */

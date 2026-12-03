@@ -361,7 +361,7 @@ function ItemView({
       return c && (c.state === "open" || c.state === "handed_off") ? [decisionFor(c)] : [];
     });
     if (cards.length === 0) return null;
-    const a = await api<Approving>("/api/decisions/approve-all", { method: "POST", body: { cards, timeline: [], single: true } });
+    const a = await api<Approving>("/api/decisions/approve-all", { method: "POST", body: { cards, timeline: [], single: true, on_screen: ids } });
     const taken = a.cards.map(Number);
     setApproved((prev) => new Set([...prev, ...taken]));
     if (a.skipped.length > 0) {

@@ -9,4 +9,9 @@ export type ApproveAll = { cards: Array<CardDecision>, timeline: Array<number>,
 /**
  * One default's own Approve rather than Approve All: the same undo window, but no Inbox snapshot in History.
  */
-single?: boolean, };
+single?: boolean, 
+/**
+ * The cards whose default was on screen at the click: Approve All's settle window is a second for these and five
+ * seconds for the rest. Absent: none on screen.
+ */
+on_screen?: Array<number>, };

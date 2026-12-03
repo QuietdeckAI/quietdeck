@@ -984,6 +984,17 @@
             "maxItems": 500,
             "type": "array"
           },
+          "on_screen": {
+            "description": "The cards whose default was on screen at the click: Approve All's settle window is a second for these and five\nseconds for the rest. Absent: none on screen.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "single": {
             "default": null,
             "description": "One default's own Approve rather than Approve All: the same undo window, but no Inbox snapshot in History.",
@@ -1010,6 +1021,17 @@
       "ApproveReport": {
         "description": "Approve All for the Inbox report: the deck works out the cards itself, those named by each `<Default>` the person\ndidn't change on this version of the report, so every frontend approves the same way. `report_version` is the\nversion on screen: a newer one is refused, to be read first.",
         "properties": {
+          "on_screen": {
+            "description": "The cards whose default was on screen at the click: Approve All's settle window is a second for these and five\nseconds for the rest. Absent: none on screen.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "report_id": {
             "format": "int64",
             "type": "integer"
@@ -6535,7 +6557,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.14.0"
+    "version": "1.15.0"
   },
   "openapi": "3.1.0",
   "paths": {

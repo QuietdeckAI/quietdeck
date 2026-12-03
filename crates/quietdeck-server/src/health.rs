@@ -215,7 +215,8 @@ mod tests {
             fields: None,
             text: None,
         };
-        let req = quietdeck_types::decision::ApproveAll { cards: vec![d], timeline: vec![], single: None };
+        let req =
+            quietdeck_types::decision::ApproveAll { cards: vec![d], timeline: vec![], single: None, on_screen: None };
         crate::store::decisions::approve_all(&state.db, &req, 0).await.unwrap();
         crate::store::decisions::release_due(&state.db).await.unwrap();
         let (_, body) = report(&state, now_ms()).await.unwrap();

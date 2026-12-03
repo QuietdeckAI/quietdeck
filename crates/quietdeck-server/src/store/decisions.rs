@@ -24,8 +24,23 @@ fn new_batch_id() -> String {
 /// ends; the batch is released then by [`release_due`].
 pub async fn approve_all(db: &Db, req: &ApproveAll, undo_seconds: u32) -> Result<Approving, AppError> {
     // Tests approve what they just posted; the settle window has a test of its own.
-    let settle_ms = if cfg!(test) { 0 } else { quietdeck_types::reading::SETTLE_SECONDS * 1000 };
-    approve_all_settling(db, req, undo_seconds, settle_ms).await
+    let settle = if cfg!(test) {
+        Settle { on_screen_ms: 0, off_screen_ms: 0 }
+    } else {
+        Settle {
+            on_screen_ms: quietdeck_types::reading::SETTLE_ON_SCREEN_MS,
+            off_screen_ms: quietdeck_types::reading::SETTLE_OFF_SCREEN_MS,
+        }
+    };
+    approve_all_settling(db, req, undo_seconds, settle).await
+}
+
+/// How recently a card may have changed and still be swept up by a plain Approve All: shorter for a card whose
+/// default was on screen at the click (`ApproveAll::on_screen`), since he could see it change.
+#[derive(Debug, Clone, Copy)]
+pub struct Settle {
+    pub on_screen_ms: i64,
+    pub off_screen_ms: i64,
 }
 
 /// [`approve_all`] with the settle window given: a plain approval leaves out a card that changed within it.
@@ -33,7 +48,7 @@ pub async fn approve_all_settling(
     db: &Db,
     req: &ApproveAll,
     undo_seconds: u32,
-    settle_ms: i64,
+    settle: Settle,
 ) -> Result<Approving, AppError> {
     for d in &req.cards {
         d.check().map_err(|e| AppError::BadRequest(format!("card {}: {e}", d.card_id)))?;
@@ -65,6 +80,8 @@ pub async fn approve_all_settling(
     let mut decided = Vec::new();
     let mut skipped = Vec::new();
     for d in &req.cards {
+        let on_screen = req.on_screen.as_ref().is_some_and(|ids| ids.contains(&d.card_id));
+        let settle_ms = if on_screen { settle.on_screen_ms } else { settle.off_screen_ms };
         match why_not(&mut tx, d, settle_ms).await? {
             Some(reason) => skipped.push(Skipped { card_id: d.card_id, reason }),
             None => {
@@ -843,6 +860,8 @@ pub async fn retry(db: &Db, card_id: i64) -> Result<Approving, AppError> {
         }],
         timeline: vec![],
         single: Some(true),
+        // Retry is pressed on the card itself.
+        on_screen: Some(vec![card_id]),
     };
     approve_all(db, &req, 0).await
 }
@@ -999,7 +1018,12 @@ mod tests {
     }
 
     async fn approve_now(db: &Db, cards: &[&Card]) -> Approving {
-        let req = ApproveAll { cards: cards.iter().map(|c| approve(c)).collect(), timeline: vec![], single: None };
+        let req = ApproveAll {
+            cards: cards.iter().map(|c| approve(c)).collect(),
+            timeline: vec![],
+            single: None,
+            on_screen: None,
+        };
         let a = approve_all(db, &req, 0).await.unwrap();
         release_due(db).await.unwrap();
         a
@@ -1010,7 +1034,7 @@ mod tests {
         let db = crate::db::memory().await;
         let card = post(&db, "t1").await;
         assert_eq!(card.pending, None);
-        let req = ApproveAll { cards: vec![approve(&card)], timeline: vec![], single: None };
+        let req = ApproveAll { cards: vec![approve(&card)], timeline: vec![], single: None, on_screen: None };
         let a = approve_all(&db, &req, 60).await.unwrap();
         let pending = cards::get(&db, card.id).await.unwrap().unwrap().pending.expect("pending in the window");
         assert_eq!((pending.kind, pending.batch.as_str()), (DecisionKind::Approve, a.batch.as_str()));
@@ -1033,7 +1057,12 @@ mod tests {
         // Posted again (version 2), as triage does when it rewrites a card.
         let kept = cards::add(&db, &agent(), &evidence, CardState::Open, None).await.unwrap().card;
         assert_eq!(kept.version, 2);
-        let req = ApproveAll { cards: vec![approve(&fwd), approve(&kept)], timeline: vec![], single: Some(true) };
+        let req = ApproveAll {
+            cards: vec![approve(&fwd), approve(&kept)],
+            timeline: vec![],
+            single: Some(true),
+            on_screen: None,
+        };
         let a = approve_all(&db, &req, 0).await.unwrap();
         assert!(a.skipped.is_empty(), "{:?}", a.skipped);
         release_due(&db).await.unwrap();
@@ -1072,9 +1101,13 @@ mod tests {
     async fn nothing_is_released_during_the_undo_window_and_undo_cancels_it() {
         let db = crate::db::memory().await;
         let c = post(&db, "t1").await;
-        let a = approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None }, 60)
-            .await
-            .unwrap();
+        let a = approve_all(
+            &db,
+            &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None },
+            60,
+        )
+        .await
+        .unwrap();
         assert_eq!(a.cards, vec![c.id]);
         assert!(release_due(&db).await.unwrap().is_empty());
         assert!(take(&db, &agent()).await.unwrap().is_empty());
@@ -1089,14 +1122,18 @@ mod tests {
         let runner = SessionRef { session_id: None, ..agent() };
         // Claimed by the runner, one action started, never reported.
         let c = post(&db, "t1").await;
-        approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None }, 0).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None }, 0)
+            .await
+            .unwrap();
         release_due(&db).await.unwrap();
         let taken = runner_take(&db, &runner).await.unwrap();
         runner_sort(&db, &runner, &[taken[0].decision.id], &[]).await.unwrap();
         start(&db, &runner, RunBy::Runner, c.action_records[0].id).await.unwrap();
         // Released, and nothing took it.
         let d = post(&db, "t2").await;
-        approve_all(&db, &ApproveAll { cards: vec![approve(&d)], timeline: vec![], single: None }, 0).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![approve(&d)], timeline: vec![], single: None, on_screen: None }, 0)
+            .await
+            .unwrap();
         release_due(&db).await.unwrap();
 
         assert!(unstick(&db, now_ms(), 600_000, 300_000).await.unwrap().is_empty(), "not stuck yet");
@@ -1118,7 +1155,9 @@ mod tests {
     async fn a_renamed_session_still_gets_its_released_cards() {
         let db = crate::db::memory().await;
         let c = post(&db, "t1").await;
-        approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None }, 0).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None }, 0)
+            .await
+            .unwrap();
         release_due(&db).await.unwrap();
         let renamed = SessionRef { tab: "quietdeck triage".into(), ..agent() };
         assert!(runner_take(&db, &renamed).await.unwrap().is_empty(), "the bug: cards keep the old tab name");
@@ -1132,13 +1171,40 @@ mod tests {
     async fn approve_all_leaves_out_what_changed_just_before_the_click() {
         let db = crate::db::memory().await;
         let c = post(&db, "t1").await;
-        let req = ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None };
-        let a = approve_all_settling(&db, &req, 60, 10_000).await.unwrap();
+        let req = ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None };
+        let a =
+            approve_all_settling(&db, &req, 60, Settle { on_screen_ms: 10_000, off_screen_ms: 10_000 }).await.unwrap();
         assert!(a.cards.is_empty());
         assert!(a.skipped[0].reason.contains("before you clicked: read it, then approve it"), "{:?}", a.skipped);
         // Seen long enough: approved.
         sqlx::query("UPDATE cards SET updated_at = updated_at - 60000").execute(&db).await.unwrap();
-        assert_eq!(approve_all_settling(&db, &req, 60, 10_000).await.unwrap().cards, vec![c.id]);
+        assert_eq!(
+            approve_all_settling(&db, &req, 60, Settle { on_screen_ms: 10_000, off_screen_ms: 10_000 })
+                .await
+                .unwrap()
+                .cards,
+            vec![c.id]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_change_he_could_see_on_screen_settles_in_a_second() {
+        let db = crate::db::memory().await;
+        let shown = post(&db, "t1").await;
+        let hidden = post(&db, "t2").await;
+        // Both changed two seconds before the click (3 Dec 2026: "i did see them").
+        sqlx::query("UPDATE cards SET updated_at = ?").bind(now_ms() - 2_000).execute(&db).await.unwrap();
+        let req = ApproveAll {
+            cards: vec![approve(&shown), approve(&hidden)],
+            timeline: vec![],
+            single: None,
+            on_screen: Some(vec![shown.id]),
+        };
+        let settle = Settle { on_screen_ms: 1_000, off_screen_ms: 5_000 };
+        let a = approve_all_settling(&db, &req, 60, settle).await.unwrap();
+        assert_eq!(a.cards, vec![shown.id], "on screen: a second is enough");
+        assert_eq!(a.skipped.len(), 1);
+        assert_eq!(a.skipped[0].card_id, hidden.id, "off screen: five seconds");
     }
 
     #[tokio::test]
@@ -1158,15 +1224,21 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
-        let req = ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None };
-        assert!(approve_all_settling(&db, &req, 60, 10_000).await.unwrap().cards.is_empty());
+        let req = ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None };
+        assert!(
+            approve_all_settling(&db, &req, 60, Settle { on_screen_ms: 10_000, off_screen_ms: 10_000 })
+                .await
+                .unwrap()
+                .cards
+                .is_empty()
+        );
     }
 
     #[tokio::test]
     async fn released_decisions_go_to_the_posting_agent_only() {
         let db = crate::db::memory().await;
         let c = post(&db, "t1").await;
-        let req = ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None };
+        let req = ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None };
         approve_all(&db, &req, 0).await.unwrap();
         let waiting = release_due(&db).await.unwrap();
         assert_eq!(waiting, vec![Waiting { node: "server".into(), tab: "email triage".into(), decisions: 1 }]);
@@ -1184,7 +1256,13 @@ mod tests {
     async fn an_approval_of_one_version_never_releases_the_next() {
         let db = crate::db::memory().await;
         let v1 = post(&db, "t1").await;
-        approve_all(&db, &ApproveAll { cards: vec![approve(&v1)], timeline: vec![], single: None }, 60).await.unwrap();
+        approve_all(
+            &db,
+            &ApproveAll { cards: vec![approve(&v1)], timeline: vec![], single: None, on_screen: None },
+            60,
+        )
+        .await
+        .unwrap();
         let v2 = post(&db, "t1").await;
         assert_eq!(v2.version, 2);
         sqlx::query("UPDATE decision_batches SET release_after = 0").execute(&db).await.unwrap();
@@ -1193,9 +1271,13 @@ mod tests {
         assert_eq!(card.state, CardState::Open);
         assert_eq!(card.action_records[0].status, ActionStatus::Pending);
         // And a stale version on screen is skipped up front.
-        let a = approve_all(&db, &ApproveAll { cards: vec![approve(&v1)], timeline: vec![], single: None }, 0)
-            .await
-            .unwrap();
+        let a = approve_all(
+            &db,
+            &ApproveAll { cards: vec![approve(&v1)], timeline: vec![], single: None, on_screen: None },
+            0,
+        )
+        .await
+        .unwrap();
         assert!(a.cards.is_empty());
         assert!(a.skipped[0].reason.contains("version 2"));
         assert!(approving(&db).await.unwrap().is_none(), "nothing approved leaves no batch to undo");
@@ -1215,9 +1297,13 @@ mod tests {
         let left: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM later").fetch_optional(&db).await.unwrap();
         assert!(left.is_none(), "the thread is no longer left for later");
         // And it can be approved like any other card.
-        let a = approve_all(&db, &ApproveAll { cards: vec![approve(&back)], timeline: vec![], single: None }, 60)
-            .await
-            .unwrap();
+        let a = approve_all(
+            &db,
+            &ApproveAll { cards: vec![approve(&back)], timeline: vec![], single: None, on_screen: None },
+            60,
+        )
+        .await
+        .unwrap();
         assert_eq!(a.cards, vec![c.id]);
     }
 
@@ -1273,7 +1359,9 @@ mod tests {
     async fn stop_cancels_batches_in_their_undo_window() {
         let db = crate::db::memory().await;
         let c = post(&db, "t1").await;
-        approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None }, 60).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![approve(&c)], timeline: vec![], single: None, on_screen: None }, 60)
+            .await
+            .unwrap();
         assert_eq!(stop(&db).await.unwrap().decisions, 1);
         sqlx::query("UPDATE decision_batches SET release_after = 0").execute(&db).await.unwrap();
         assert!(release_due(&db).await.unwrap().is_empty());
@@ -1307,7 +1395,9 @@ mod tests {
             {"type": "archive", "account": "personal", "thread_id": "t1"}]))
         .unwrap();
         let d = CardDecision { card_id: c.id, version: 1, kind: DecisionKind::Edit, fields: Some(fields), text: None };
-        approve_all(&db, &ApproveAll { cards: vec![d], timeline: vec![], single: None }, 0).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![d], timeline: vec![], single: None, on_screen: None }, 0)
+            .await
+            .unwrap();
         release_due(&db).await.unwrap();
         let taken = take(&db, &agent()).await.unwrap();
         assert_eq!(taken[0].actions.len(), 2);
@@ -1325,7 +1415,9 @@ mod tests {
             fields: None,
             text: Some("forward it to the api tab instead".into()),
         };
-        approve_all(&db, &ApproveAll { cards: vec![d], timeline: vec![], single: None }, 0).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![d], timeline: vec![], single: None, on_screen: None }, 0)
+            .await
+            .unwrap();
         assert_eq!(release_due(&db).await.unwrap().len(), 1);
         assert_eq!(cards::get(&db, c.id).await.unwrap().unwrap().state, CardState::Revising);
         let taken = take(&db, &agent()).await.unwrap();
@@ -1345,7 +1437,12 @@ mod tests {
         let later = cards::get(&db, later.id).await.unwrap().unwrap();
         let a = approve_all(
             &db,
-            &ApproveAll { cards: vec![approve(&empty), approve(&later)], timeline: vec![], single: None },
+            &ApproveAll {
+                cards: vec![approve(&empty), approve(&later)],
+                timeline: vec![],
+                single: None,
+                on_screen: None,
+            },
             3,
         )
         .await
@@ -1370,7 +1467,9 @@ mod tests {
         )
         .await
         .unwrap();
-        approve_all(&db, &ApproveAll { cards: vec![], timeline: vec![e.id], single: None }, 0).await.unwrap();
+        approve_all(&db, &ApproveAll { cards: vec![], timeline: vec![e.id], single: None, on_screen: None }, 0)
+            .await
+            .unwrap();
         release_due(&db).await.unwrap();
         let read: (Option<i64>,) = sqlx::query_as("SELECT read_at FROM timeline_entries WHERE id = ?")
             .bind(e.id)

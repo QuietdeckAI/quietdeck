@@ -108,8 +108,10 @@ Every approval names the version of each card you saw. When the deck records it:
 
 - **A card with a newer version** than the one on your screen is left out. You approved what you read, not what's
   there now.
-- **A card that changed in the last ten seconds** is left out, even when your screen had caught up. That covers both the
-  card itself and its default on the report. Nobody can have read something that appeared a moment ago.
+- **A card that changed a moment ago** is left out, even when your screen had caught up: within the last second when its
+  default was on screen at the click, within five seconds when it wasn't. That covers both the card itself and its
+  default on the report. A change in front of you takes a second to see; one scrolled out of view, you can't have seen
+  at all.
 
 Left-out cards stay on the report with their defaults, and the bar says why:
 
@@ -117,11 +119,12 @@ Left-out cards stay on the report with their defaults, and the bar says why:
 Left alone: changed 3 seconds before you clicked: read it, then approve it
 ```
 
-Read it, and approve it again. The ten-second rule applies to plain approvals only. An edit you made to a card's
+Read it, and approve it again. The rule applies to plain approvals only. An edit you made to a card's
 actions, or a Change you typed, is you acting on that card, so it goes ahead. The same check covers each default's own
 **Approve**, which goes through the same path as Approve All.
 
-The settle window is checked on the deck, not in the page, so it holds for a slow connection, a stale tab or another
+The page tells the deck which defaults were in view at the click (`on_screen`); the timing itself is checked on the
+deck, not in the page, so it holds for a slow connection, a stale tab or another
 client calling the API.
 
 ## The undo window

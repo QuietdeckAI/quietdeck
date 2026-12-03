@@ -1,8 +1,8 @@
 //! While the person reads the Inbox, nothing new lands on it unasked (Nathan, 25 November): the page sends a
 //! heartbeat on activity, and while it's fresh the runner holds new mail and messages instead of waking the triage
 //! agent. What still gets through: the person's own requests, updates to a thread a card on screen already shows, and
-//! whatever a "while I'm reading" rule lets through. Approve All also leaves out anything that changed in the last few
-//! seconds before the click, since nobody can have read it.
+//! whatever a "while I'm reading" rule lets through. Approve All also leaves out anything that changed in the moment
+//! before the click, since nobody can have read it: a second for what was on screen, five for what wasn't.
 
 use garde::Validate;
 use jiff::Timestamp;
@@ -12,8 +12,10 @@ use ts_rs::TS;
 
 /// Seconds without activity after which the person counts as idle.
 pub const IDLE_AFTER_SECONDS: i64 = 120;
-/// Approve All leaves out a card whose version, or whose default on the report, is younger than this.
-pub const SETTLE_SECONDS: i64 = 10;
+/// Approve All leaves out a card whose version, or whose default on the report, changed this recently. On screen at
+/// the click, a second is enough to have seen it (Nathan, 3 Dec 2026: "i did see them"); off screen, five.
+pub const SETTLE_ON_SCREEN_MS: i64 = 1_000;
+pub const SETTLE_OFF_SCREEN_MS: i64 = 5_000;
 
 /// `POST /api/presence`: the Inbox page's heartbeat. `active: false` when the tab is hidden or closed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]

@@ -316,9 +316,13 @@ mod tests {
             fields: None,
             text: None,
         };
-        decisions::approve_all(&state.db, &ApproveAll { cards: vec![d], timeline: vec![], single: None }, 0)
-            .await
-            .unwrap();
+        decisions::approve_all(
+            &state.db,
+            &ApproveAll { cards: vec![d], timeline: vec![], single: None, on_screen: None },
+            0,
+        )
+        .await
+        .unwrap();
         decisions::release_due(&state.db).await.unwrap();
         card.id
     }
@@ -413,9 +417,13 @@ mod tests {
             fields: None,
             text: None,
         };
-        decisions::approve_all(&state.db, &ApproveAll { cards: vec![d], timeline: vec![], single: None }, 0)
-            .await
-            .unwrap();
+        decisions::approve_all(
+            &state.db,
+            &ApproveAll { cards: vec![d], timeline: vec![], single: None, on_screen: None },
+            0,
+        )
+        .await
+        .unwrap();
         decisions::release_due(&state.db).await.unwrap();
         let after = crate::store::cards::get(&state.db, card.id).await.unwrap().unwrap();
         assert_ne!(after.state, CardState::Open, "it closes once approved");
