@@ -61,7 +61,7 @@ The Status board: https://quietdeck.ai/docs/work.md#the-status-board
 Focus puts everything waiting on you, from the Inbox and from Work, in one list. Open an item and it's the only thing on
 the screen. Approve it and the next one opens, with a moment to undo.
 
-## Nothing happens without you seeing it
+## You approve every change Quietdeck makes
 
 The agent proposes, and you approve. Plain code carries out what you approved, exactly as you approved it.
 
@@ -70,7 +70,8 @@ The agent proposes, and you approve. Plain code carries out what you approved, e
 - Approve All waits a few seconds with an Undo button, and leaves out anything that changed while you were reading.
 - Mail you archive in Gmail yourself drops off the report.
 
-Quietdeck solo and your security: https://quietdeck.ai/docs/solo-security.md
+The agent itself reads mail from strangers. In solo's restricted mode it can only propose. With full access it
+runs as you, so an email that fooled it could make it act on its own. Quietdeck solo and your security: https://quietdeck.ai/docs/solo-security.md
 
 ## Two ways to run it
 
