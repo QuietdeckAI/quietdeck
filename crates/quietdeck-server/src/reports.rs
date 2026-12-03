@@ -421,7 +421,8 @@ async fn finished_problem(db: &Db, ids: &[i64]) -> AppResult<Option<String>> {
     )))
 }
 
-/// The archive part's `archive-all` Default may name only cards whose sole action is an archive (or marking read):
+/// The archive part's `archive-all` Default may name only cards whose actions are archives, marking read, or closing
+/// an Intercom conversation (Intercom's archive: Nathan, 3 Dec 2026, so pitches over Intercom go in the Archive list):
 /// anything more, a forward or a reply included, goes in the Inbox part with its own Default (Nathan, 25 Nov 2026:
 /// "if there is any other action at all (e.g. forwarding) it should go to inbox. forward + archive is still inbox.").
 async fn archive_all_problems(db: &Db, markdown: &str) -> AppResult<Vec<String>> {
@@ -443,14 +444,14 @@ async fn archive_all_problems(db: &Db, markdown: &str) -> AppResult<Vec<String>>
             .into_iter()
             .flatten()
             .filter_map(|a| a["type"].as_str())
-            .filter(|t| !matches!(*t, "archive" | "mark_read"))
+            .filter(|t| !matches!(*t, "archive" | "mark_read" | "close_conversation"))
             .map(str::to_string)
             .collect();
         others.dedup();
         if !others.is_empty() {
             problems.push(format!(
-                "c_{id} has {}: \"Archive all\" takes only cards whose sole action is archive, so give it its own \
-                 Default in the Inbox part",
+                "c_{id} has {}: \"Archive all\" takes only cards that just archive (or close an Intercom conversation), \
+                 so give it its own Default in the Inbox part",
                 others.join(", ")
             ));
         }
@@ -1868,6 +1869,28 @@ mod tests {
         .await
         .unwrap_err();
         assert!(refused.to_string().contains(&format!("c_{fwd} has forward")), "{refused}");
+        // Closing an Intercom conversation is Intercom's archive: Archive all takes it (Nathan, 3 Dec 2026).
+        let mut pitch = card("t6");
+        pitch.actions.insert(
+            0,
+            serde_json::from_value(serde_json::json!({"type": "close_conversation", "account": "intercom",
+                "conversation_id": "123"}))
+            .unwrap(),
+        );
+        let close = crate::store::cards::add(&state.db, &me(), &pitch, quietdeck_types::card::CardState::Open, None)
+            .await
+            .unwrap()
+            .card
+            .id;
+        assert!(
+            archive_all_problems(
+                &state.db,
+                &format!("<Default id=\"archive-all\" cards=\"c_{close}\">Archive all</Default>")
+            )
+            .await
+            .unwrap()
+            .is_empty()
+        );
         let md = format!(
             "<Default cards=\"c_{fwd}\">Forward to `ci`, then archive</Default>\n\
              <Default id=\"archive-all\" cards=\"c_{} c_{} c_{}\">Archive all</Default>",
