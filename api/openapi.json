@@ -6874,6 +6874,12 @@
         "security": [
           {
             "owner": []
+          },
+          {
+            "session": []
+          },
+          {
+            "node": []
           }
         ],
         "summary": "The Status board: each running agent's main task and progress",

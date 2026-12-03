@@ -854,6 +854,26 @@ mod tests {
         }
     }
 
+    /// Agents read the Status board as they read `/sessions` (`quietdeck status --list`: the overseer judges stale
+    /// Work entries by it); nobody signed out does.
+    #[tokio::test]
+    async fn agents_read_the_status_board() {
+        use tower::ServiceExt;
+
+        let state = crate::state::AppState::for_tests().await;
+        let code = crate::store::nodes::create_enrolment_code(&state.db).await.unwrap();
+        let node = crate::store::nodes::enrol(&state.db, &code.code, "agents").await.unwrap();
+        let (router, _) = routes(state.clone());
+        let app = router.with_state(state);
+        let get = |uri: &str| axum::http::Request::get(uri).body(axum::body::Body::empty()).unwrap();
+        assert_eq!(app.clone().oneshot(get("/api/v1/board")).await.unwrap().status(), 401);
+        let req = axum::http::Request::get("/api/v1/board")
+            .header("authorization", format!("Bearer {}", node.token))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(app.oneshot(req).await.unwrap().status(), 200);
+    }
+
     #[tokio::test]
     async fn the_report_can_be_off() {
         use http_body_util::BodyExt;

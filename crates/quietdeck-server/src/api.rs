@@ -379,7 +379,9 @@ async fn chat_reply(
     Ok(Json(serde_json::json!({})))
 }
 
-async fn board_get(State(state): State<AppState>, _owner: Owner) -> AppResult<Json<quietdeck_types::board::Board>> {
+/// The Status board, for the web app and for agents (`quietdeck status --list`), as `/sessions` is: the overseer reads
+/// it to judge whether a Work entry is stale.
+async fn board_get(State(state): State<AppState>, _caller: Authed) -> AppResult<Json<quietdeck_types::board::Board>> {
     Ok(Json(crate::board::board(&state).await?))
 }
 

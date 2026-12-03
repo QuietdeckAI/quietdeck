@@ -206,6 +206,9 @@ enum Command {
         /// Nothing on now: remove your row.
         #[arg(long, conflicts_with_all = ["title", "progress", "story", "pr", "same"])]
         clear: bool,
+        /// Read the whole board instead: every agent's row (title, progress, story, PR, when it was last updated).
+        #[arg(long, conflicts_with_all = ["title", "progress", "ongoing", "story", "pr", "same", "clear"])]
+        list: bool,
     },
     /// Your pings: `pings feedback` picks up the person's "Don't ping for this again" on them.
     Pings {
@@ -834,7 +837,12 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             let r: Vec<quietdeck_types::document::Document> = c.get("/api/documents", &[]).await?;
             print::out(json, &r, |r| print::documents(r))
         }
-        Command::Status { title, progress, ongoing, story, pr, same, clear } => {
+        Command::Status { list: true, .. } => {
+            let c = Client::connect().await?;
+            let board: quietdeck_types::board::Board = c.get("/api/board", &[]).await?;
+            print::out(json, &board, print::board)
+        }
+        Command::Status { title, progress, ongoing, story, pr, same, clear, list: false } => {
             if !same && !clear && title.is_none() && progress.is_none() && story.is_none() && pr.is_none() && !ongoing {
                 anyhow::bail!("say what changed: `quietdeck status \"<short title>\" --progress <0-100>`, or --same");
             }

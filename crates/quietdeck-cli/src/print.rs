@@ -412,6 +412,37 @@ pub fn report_answers(a: &[quietdeck_types::report::ReportAnswer]) -> String {
         .join("\n")
 }
 
+/// `quietdeck status --list`: one line per agent, `tab@node [group] title, progress, story, PR, updated …`.
+pub fn board(b: &quietdeck_types::board::Board) -> String {
+    use quietdeck_types::board::BoardGroup;
+    if b.rows.is_empty() {
+        return "The Status board is empty.".into();
+    }
+    b.rows
+        .iter()
+        .map(|r| {
+            let group = match r.group {
+                BoardGroup::Waiting => "waiting",
+                BoardGroup::Working => "working",
+                BoardGroup::Idle => "idle",
+            };
+            let mut parts = vec![r.title.clone().unwrap_or_else(|| "(no title)".into())];
+            match (r.ongoing, r.progress) {
+                (true, _) => parts.push("ongoing".into()),
+                (false, Some(p)) => parts.push(format!("{p}%")),
+                (false, None) => {}
+            }
+            parts.extend(r.story.clone());
+            parts.extend(r.pr.as_ref().map(|p| format!("PR {p}")));
+            if let Some(t) = r.updated_at {
+                parts.push(format!("updated {}", local(t)));
+            }
+            format!("{}@{} [{group}] {}", r.tab.as_deref().unwrap_or(&r.session_id), r.node, parts.join(", "))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn local(t: jiff::Timestamp) -> String {
     t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string()
 }
@@ -488,6 +519,30 @@ mod tests {
     use serde_json::json;
 
     use super::covers;
+
+    #[test]
+    fn the_board_prints_one_line_per_agent() {
+        let board: quietdeck_types::board::Board = serde_json::from_value(json!({
+            "checkins": true,
+            "rows": [
+                {"node": "agents", "session_id": "s1", "tab": "billing", "group": "working", "title": "PDF renderer",
+                 "progress": 80, "ongoing": false, "story": "sc-1188", "story_url": null, "pr": "#482", "pr_url": null,
+                 "updated_at": null, "summary": null, "status_since": "2026-12-01T10:00:00Z", "last_work_at": null,
+                 "checkin_at": null},
+                {"node": "agents", "session_id": "s2", "tab": null, "group": "idle", "title": null, "progress": null,
+                 "ongoing": true, "story": null, "story_url": null, "pr": null, "pr_url": null, "updated_at": null,
+                 "summary": null, "status_since": "2026-12-01T10:00:00Z", "last_work_at": null, "checkin_at": null}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(
+            super::board(&board),
+            "billing@agents [working] PDF renderer, 80%, sc-1188, PR #482\ns2@agents [idle] (no title), ongoing"
+        );
+        let empty: quietdeck_types::board::Board =
+            serde_json::from_value(json!({"checkins": false, "rows": []})).unwrap();
+        assert_eq!(super::board(&empty), "The Status board is empty.");
+    }
 
     #[test]
     fn a_newer_decks_answer_covers_the_typed_one() {
