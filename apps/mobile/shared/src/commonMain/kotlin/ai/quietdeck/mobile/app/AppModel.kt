@@ -14,6 +14,8 @@ import ai.quietdeck.mobile.core.Inbox
 import ai.quietdeck.mobile.core.Report
 import ai.quietdeck.mobile.core.ReportAnswerAdd
 import ai.quietdeck.mobile.core.SessionRow
+import ai.quietdeck.mobile.core.Skipped
+import kotlinx.serialization.builtins.ListSerializer
 import io.ktor.client.HttpClient
 import io.ktor.http.Url
 import kotlin.random.Random
@@ -41,7 +43,7 @@ sealed interface Screen {
 }
 
 /** An answer waiting out its undo window, on the report of document `doc`. */
-data class Pending(val doc: String, val answer: ReportAnswerAdd)
+data class Pending(val doc: String, val answer: ReportAnswerAdd, val queued: Boolean = false)
 
 /** A note shown as a toast; each has its own ID, so the same words twice are two toasts. */
 data class Toast(val id: Long, val text: String, val undo: (() -> Unit)? = null, val ms: Long = 4_000)
@@ -100,6 +102,19 @@ class AppModel(
     private val _pending = MutableStateFlow<Map<String, Pending>>(emptyMap())
     val pending: StateFlow<Map<String, Pending>> = _pending.asStateFlow()
     private val pendingJobs = mutableMapOf<String, Job>()
+
+    /**
+     * What the person did while the deck couldn't be reached, oldest first: sent in order when it answers again
+     * (app/Keeping.kt). Answers in it also stay in [pending], marked `queued`, so their item says "Will send".
+     */
+    private val _outbox = MutableStateFlow<List<Outgoing>>(emptyList())
+    val outbox: StateFlow<List<Outgoing>> = _outbox.asStateFlow()
+    private var outboxFile: OutboxFile? = null
+    private var draining: Job? = null
+    private var outgoing = 0L
+
+    /** What the deck last showed, on the phone: a tab opens with it while a fresh copy comes. */
+    private var cache: Cache? = null
 
     private var client: DeckClient? = null
     private var http: HttpClient? = null
@@ -180,6 +195,7 @@ class AppModel(
         close()
         if (!demo) {
             phone.secrets.write(TOKEN, null)
+            forget()
             scope.launch {
                 try {
                     was?.signOut()
@@ -201,13 +217,20 @@ class AppModel(
         if (_sessions.value.value != null || _sessions.value.loading) refreshSessions()
     }
 
-    fun refreshReport(doc: String) = load(doc, { _reports.value[doc] ?: Loaded() }, { v -> _reports.value = _reports.value + (doc to v) }) { it.inbox(doc) }
+    fun refreshReport(doc: String) = load(
+        doc,
+        { _reports.value[doc] ?: Loaded() },
+        { v -> _reports.value = _reports.value + (doc to v) },
+        { cache?.write(Cache.REPORT + doc, Inbox.serializer(), it) },
+    ) { it.inbox(doc) }
 
-    fun refreshDocuments() = load("documents", { _documents.value }, { _documents.value = it }) { it.documents() }
+    fun refreshDocuments() =
+        load("documents", { _documents.value }, { _documents.value = it }, { cache?.write(DOCUMENTS, DOCUMENT_LIST, it) }) { it.documents() }
 
-    fun refreshBoard() = load("board", { _board.value }, { _board.value = it }) { it.board() }
+    fun refreshBoard() = load("board", { _board.value }, { _board.value = it }, { cache?.write(BOARD, Board.serializer(), it) }) { it.board() }
 
-    fun refreshSessions() = load("sessions", { _sessions.value }, { _sessions.value = it }) { it.sessions() }
+    fun refreshSessions() =
+        load("sessions", { _sessions.value }, { _sessions.value = it }, { cache?.write(SESSIONS, SESSION_LIST, it) }) { it.sessions() }
 
     /** A screen showing `doc` asks for it once: the first time loads it, later times keep what's there. */
     fun want(doc: String) {
@@ -222,7 +245,7 @@ class AppModel(
         if (_sessions.value.value == null && !_sessions.value.loading) refreshSessions()
     }
 
-    private fun <T> load(what: String, now: () -> Loaded<T>, set: (Loaded<T>) -> Unit, fetch: suspend (DeckClient) -> T) {
+    private fun <T> load(what: String, now: () -> Loaded<T>, set: (Loaded<T>) -> Unit, keep: (T) -> Unit, fetch: suspend (DeckClient) -> T) {
         val client = client ?: return
         set(now().copy(loading = true))
         _loads.update { it + 1 }
@@ -238,7 +261,10 @@ class AppModel(
                 _loads.update { it - 1 }
             }
             // Signed out or moved to another deck meanwhile: what came back is for the old one.
-            if (this@AppModel.client === client) set(next)
+            if (this@AppModel.client === client) {
+                set(next)
+                if (next.problem == null) next.value?.let(keep)
+            }
         }
     }
 
@@ -251,6 +277,8 @@ class AppModel(
         val inbox = _reports.value[doc]?.value ?: return
         val report = inbox.report ?: return
         if (_approving.value) return
+        // Already waiting to send for this report: once is enough.
+        if (_outbox.value.any { it.doc == doc && it.report?.report_version == report.version }) return note("Will send when the deck answers.")
         _approving.value = true
         scope.launch {
             try {
@@ -259,10 +287,15 @@ class AppModel(
                     pendingJobs.remove(key)?.cancel()
                     send(key)
                 }
-                val done = client.approveReport(ApproveReport(report.id, report.version, inbox.timeline.map { it.id }, onScreen))
-                if (done.skipped.isNotEmpty()) {
-                    val n = done.skipped.size
-                    note("$n left for you: ${done.skipped.first().reason}" + if (n > 1) ", and more" else "")
+                val approve = ApproveReport(report.id, report.version, inbox.timeline.map { it.id }, onScreen)
+                val item = Outgoing(++outgoing, doc, "Approve All", report = approve)
+                // Behind what's already waiting to send, in order.
+                if (_outbox.value.isNotEmpty()) return@launch queue(item)
+                try {
+                    approved(client.approveReport(approve).skipped)
+                } catch (e: DeckProblem) {
+                    if (!retryable(e)) throw e
+                    return@launch queue(item)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -290,7 +323,18 @@ class AppModel(
         scope.launch {
             var ok = false
             try {
-                val a = client.approveCards(ApproveAll(decisions, single = true, on_screen = decisions.map { it.card_id }))
+                val approve = ApproveAll(decisions, single = true, on_screen = decisions.map { it.card_id })
+                val item = Outgoing(++outgoing, doc, label, cards = approve)
+                val a = try {
+                    if (_outbox.value.isNotEmpty()) null else client.approveCards(approve)
+                } catch (e: DeckProblem) {
+                    if (!retryable(e)) throw e
+                    null
+                }
+                if (a == null) {
+                    queue(item)
+                    return@launch done(true)
+                }
                 if (a.skipped.isNotEmpty()) note("Left alone: ${a.skipped.map { it.reason }.distinct().joinToString("; ")}")
                 if (a.cards.isNotEmpty()) {
                     ok = true
@@ -331,25 +375,94 @@ class AppModel(
         pendingJobs.remove(key)?.cancel()
         val was = _pending.value[key] ?: return null
         _pending.value = _pending.value - key
+        if (was.queued) {
+            _outbox.value = _outbox.value.filterNot { it.answer == was.answer && it.doc == doc }
+            outboxFile?.write(_outbox.value)
+        }
         return was.answer.value
     }
 
     /** Sends a waiting answer now: its window ended, or Approve All needs it first. */
     private suspend fun send(key: String) {
-        val waiting = _pending.value[key] ?: return
+        val waiting = _pending.value[key]?.takeIf { !it.queued } ?: return
         pendingJobs.remove(key)
         val client = client ?: return
+        val item = Outgoing(++outgoing, waiting.doc, waiting.answer.value, answer = waiting.answer)
+        if (_outbox.value.isNotEmpty()) return queue(item)
         try {
             client.answer(waiting.answer)
         } catch (e: CancellationException) {
             throw e
         } catch (e: DeckProblem) {
             if (e.signedOut) return signedOut()
+            if (retryable(e)) return queue(item)
             note(e.message ?: "That didn't send.")
-        } finally {
-            _pending.value = _pending.value - key
         }
+        _pending.value = _pending.value - key
         refreshReport(waiting.doc)
+    }
+
+    /** What Approve All left alone, said in a toast. */
+    private fun approved(skipped: List<Skipped>) {
+        if (skipped.isEmpty()) return
+        val n = skipped.size
+        note("$n left for you: ${skipped.first().reason}" + if (n > 1) ", and more" else "")
+    }
+
+    /** No answer from the deck (no connection, the deck restarting): what was sent goes in the outbox. */
+    private fun retryable(e: DeckProblem) = e.status == 0 || e.status in setOf(502, 503, 504)
+
+    /** Into the outbox, saved, to send when the deck answers; a queued answer stays on its item as "Will send". */
+    private fun queue(item: Outgoing) {
+        _outbox.value = _outbox.value + item
+        outboxFile?.write(_outbox.value)
+        item.answer?.let { a -> _pending.value = _pending.value + ("${item.doc}/${a.control}" to Pending(item.doc, a, queued = true)) }
+        if (_outbox.value.size == 1) note("Will send when the deck answers.")
+        drain(after = 3_000)
+    }
+
+    /**
+     * Sends the outbox, oldest first, one at a time: each is removed (and the outbox saved) once the deck has answered
+     * it. With no answer it waits (5 seconds, doubling to a minute) and tries again; the event stream coming back sends
+     * at once. The deck refusing one (a report that moved on) drops it with a toast.
+     */
+    private fun drain(after: Long = 0, now: Boolean = false) {
+        if (now) draining?.cancel() else if (draining?.isActive == true) return
+        val client = client ?: return
+        if (_outbox.value.isEmpty()) return
+        draining = scope.launch {
+            delay(after)
+            var wait = 5_000L
+            while (true) {
+                val item = _outbox.value.firstOrNull() ?: break
+                val problem = try {
+                    when {
+                        item.answer != null -> client.answer(item.answer)
+                        item.report != null -> approved(client.approveReport(item.report).skipped)
+                        item.cards != null -> client.approveCards(item.cards).skipped.let { s ->
+                            if (s.isNotEmpty()) note("Left alone: ${s.map { it.reason }.distinct().joinToString("; ")}")
+                        }
+                    }
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DeckProblem) {
+                    e
+                }
+                if (this@AppModel.client !== client) return@launch
+                if (problem != null && problem.signedOut) return@launch signedOut()
+                if (problem != null && retryable(problem)) {
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(60_000L)
+                    continue
+                }
+                _outbox.value = _outbox.value.filterNot { it.id == item.id }
+                outboxFile?.write(_outbox.value)
+                item.answer?.let { a -> _pending.value = _pending.value - "${item.doc}/${a.control}" }
+                if (problem != null) note("Couldn't send ${item.label}: ${problem.message}")
+                refreshReport(item.doc)
+            }
+        }
     }
 
     private fun act(doc: String, failed: String, work: suspend (DeckClient) -> Unit) {
@@ -383,8 +496,20 @@ class AppModel(
         this.http = http
         val client = DeckClient(address, token, http)
         this.client = client
+        // What the deck showed last time, at once; the refresh below replaces it. The demo deck keeps nothing.
+        val folder = if (demo) MemoryFolder() else phone.files
+        val cache = Cache(folder, address).also { this.cache = it }
+        _documents.value = Loaded(cache.read(DOCUMENTS, DOCUMENT_LIST))
+        _board.value = Loaded(cache.read(BOARD, Board.serializer()))
+        _sessions.value = Loaded(cache.read(SESSIONS, SESSION_LIST))
+        _reports.value = cache.reports().mapNotNull { doc -> cache.read(Cache.REPORT + doc, Inbox.serializer())?.let { doc to Loaded(it) } }.toMap()
+        val outbox = OutboxFile(folder, address).also { outboxFile = it }
+        _outbox.value = outbox.read()
+        outgoing = _outbox.value.maxOfOrNull { it.id } ?: 0L
+        _pending.value = _outbox.value.mapNotNull { o -> o.answer?.let { "${o.doc}/${it.control}" to Pending(o.doc, it, queued = true) } }.toMap()
         _screen.value = Screen.OnDeck(address, demo)
         refresh()
+        drain()
         if (!demo) listening = scope.launch { listen(client) }
     }
 
@@ -394,7 +519,10 @@ class AppModel(
         var first = true
         while (true) {
             try {
-                if (!first) refresh()
+                if (!first) {
+                    refresh()
+                    drain(now = true)
+                }
                 first = false
                 client.events().collect { what ->
                     wait = 1_000L
@@ -424,12 +552,27 @@ class AppModel(
     private fun signedOut() {
         close()
         phone.secrets.write(TOKEN, null)
+        forget()
         _screen.value = Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty(), "This phone was signed out of the deck. Sign in again.")
+    }
+
+    /** Stops talking to the deck and keeps what's on the phone, as the app closing does (tests). */
+    internal fun closeForTests() = close()
+
+    /** Signed out: nothing the deck showed stays on the phone, and the outbox can't be sent any more. */
+    private fun forget() {
+        Cache.clear(phone.files)
+        phone.files.remove(OutboxFile.FILE)
     }
 
     private fun close() {
         listening?.cancel()
         listening = null
+        draining?.cancel()
+        draining = null
+        _outbox.value = emptyList()
+        outboxFile = null
+        cache = null
         client = null
         http = null
         _reports.value = emptyMap()
@@ -449,6 +592,12 @@ class AppModel(
         const val DEMO_ADDRESS = "https://demo.quietdeck.invalid"
 
         const val INBOX = "inbox"
+
+        private const val DOCUMENTS = "documents"
+        private const val BOARD = "board"
+        private const val SESSIONS = "sessions"
+        private val DOCUMENT_LIST = ListSerializer(Document.serializer())
+        private val SESSION_LIST = ListSerializer(SessionRow.serializer())
 
         private val BASE64URL = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 

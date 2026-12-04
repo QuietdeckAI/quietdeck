@@ -54,9 +54,11 @@ object DemoDeck {
         var batches = 0
     }
 
-    fun http(): HttpClient {
+    /** The demo deck's client. `offline` (for tests) makes every request fail as a phone with no connection does. */
+    fun http(offline: () -> Boolean = { false }): HttpClient {
         val state = State()
         return HttpClient(MockEngine { request ->
+            if (offline()) throw IllegalStateException("The Internet connection appears to be offline.")
             val path = request.url.encodedPath.removePrefix("/api/v1")
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             fun <T> ok(serializer: KSerializer<T>, value: T) = respond(DeckJson.encodeToString(serializer, value), headers = json)

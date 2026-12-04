@@ -154,6 +154,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
     val documents by model.documents.collectAsState()
     val toast by model.toast.collectAsState()
     val busy by model.busy.collectAsState()
+    val outbox by model.outbox.collectAsState()
     val tabs = remember(documents.value) { Tab.of(documents.value) }
     val tab = tabs.firstOrNull { it.title == picked } ?: tabs.first()
     var toTop by remember { mutableIntStateOf(0) }
@@ -195,6 +196,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Waiting(outbox.size)
             Activity(busy)
             DeckMenu(deck, model::signOut)
         }
@@ -239,6 +241,22 @@ private fun Activity(busy: Boolean) {
     }
     AnimatedVisibility(shown, enter = fadeIn(tween(200)), exit = fadeOut(tween(400))) {
         Spinner(size = 18.dp)
+    }
+}
+
+/** What's in the outbox, waiting for the deck to answer: a quiet note beside the menu, gone once it's all sent. */
+@Composable
+private fun Waiting(count: Int) {
+    val colours = Deck.colours
+    // The last count stays while it fades out.
+    var shown by remember { mutableIntStateOf(count) }
+    if (count > 0) shown = count
+    AnimatedVisibility(count > 0, enter = fadeIn(tween(200)), exit = fadeOut(tween(400))) {
+        BasicText(
+            if (shown == 1) "1 to send" else "$shown to send",
+            style = TextStyle(color = colours.muted, fontSize = 12.sp, fontFamily = Fonts.sans),
+            modifier = Modifier.background(colours.paper2, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 

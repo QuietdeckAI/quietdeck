@@ -449,7 +449,9 @@ in a build file, with the key hashing only `libs.versions.toml`, is therefore do
 run, and Maven Central answers GitHub's busy runners with HTTP 429. Mobile CI failed twice on that (main, d919441).
 The fix: the key hashes the build files too, Google's mirror of Maven Central comes first in `settings.gradle.kts`,
 and the retry no longer passes `--refresh-dependencies` (which fetches everything again). Where it lives:
-`.github/workflows/mobile.yml` and `apps/mobile/settings.gradle.kts` (2809947).
+`.github/workflows/mobile.yml` and `apps/mobile/settings.gradle.kts` (2809947). One more trap there: the save step
+hashes the key again after the job, and a `**` glob over a folder a Docker container wrote (root-owned build
+folders) fails with "Fail to hash files", so the build files are named one by one (bf43399).
 
 A footgun with build slots: `fleetlayer-dev-slot` defaulted to a lease kind called `build-server` after that kind was
 gone (the kinds are named after their boxes now: `docspring-dev`, `agents-build-N`), and every script relying on the
@@ -457,3 +459,8 @@ default failed with "couldn't take a heavy build slot". Fleetlayer's aea91f75 ma
 the pool can grant a slot on any box. A script that connects to one fixed host must ask for that host's own kind:
 `scripts/on-dev` names `docspring-dev` unless `QUIETDECK_DEV_SLOT` says otherwise. Where it lives: `scripts/on-dev`
 (4 December).
+
+A footgun in Kotlin builds: after a class moves or changes shape (the phone app's `Tab` gained members), Kotlin's
+incremental compilation can fail with "The following FqNames can't be derived from DirtyData.dirtyLookupSymbols".
+The code is fine. `scripts/on-dev kmp test -Pkotlin.incremental=false` builds it whole once, and the next ordinary
+build works again (4 December, sc-9230).

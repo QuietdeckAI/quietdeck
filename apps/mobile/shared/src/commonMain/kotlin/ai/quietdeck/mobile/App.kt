@@ -1,6 +1,7 @@
 package ai.quietdeck.mobile
 
 import ai.quietdeck.mobile.app.AppModel
+import ai.quietdeck.mobile.app.MemoryFolder
 import ai.quietdeck.mobile.app.MemoryKeep
 import ai.quietdeck.mobile.app.Phone
 import ai.quietdeck.mobile.app.SignInSheet
@@ -57,6 +58,7 @@ internal object DemoPhone : Phone {
     override val name = "Demo"
     override val settings = MemoryKeep()
     override val secrets = MemoryKeep()
+    override val files = MemoryFolder()
     override val sheet = object : SignInSheet {
         override suspend fun authenticate(url: String, callbackScheme: String): String? = null
     }
