@@ -44,8 +44,7 @@ struct RawApproval {
     created_at: i64,
     #[serde(default)]
     expires_at: Option<i64>,
-    #[serde(default)]
-    line: Option<String>,
+    line: String,
     #[serde(default)]
     detail: Option<String>,
     #[serde(default)]
@@ -97,7 +96,7 @@ fn approvals_of(raw: RawApprovals) -> Vec<FleetApproval> {
             to: a.to,
             created_at: a.created_at,
             expires_at: a.expires_at,
-            line: a.line.filter(|l| !l.trim().is_empty()),
+            line: a.line,
             detail: a.detail,
             once: a.once,
         })
@@ -276,16 +275,16 @@ mod tests {
              "createdAt": 5, "expiresAt": null, "detail": "upgrade postgres", "once": false,
              "line": "ops on server-admin wants to open the admin window"},
             {"id": "ap_2", "from": "web@laptop", "verb": "start", "to": "node:server", "status": "approved",
-             "createdAt": 4},
+             "createdAt": 4, "line": "web on laptop wants to start server"},
             {"id": "ap_3", "from": "web@laptop", "verb": "use_tool", "to": "tool:browser@laptop", "status": "pending",
-             "createdAt": 3, "once": true},
+             "createdAt": 3, "once": true, "line": "web on laptop wants to use the browser on laptop"},
         ]}))
         .unwrap();
         let a = approvals_of(raw);
         assert_eq!(a.iter().map(|x| (x.id.as_str(), x.window)).collect::<Vec<_>>(), [("ap_1", true), ("ap_3", false)]);
         assert!(a[1].once);
-        assert_eq!(a[0].line.as_deref(), Some("ops on server-admin wants to open the admin window"));
-        assert_eq!(a[1].line, None, "an older Fleetlayer sends none");
+        assert_eq!(a[0].line, "ops on server-admin wants to open the admin window");
+        assert_eq!(a[1].line, "web on laptop wants to use the browser on laptop");
         let w: RawWindows = serde_json::from_value(json!({"roles": [], "windows": [
             {"id": "w2", "role": "admin", "requestedBy": "ops@server-admin", "openedAt": 10, "endsAt": 20,
              "closedAt": null, "closedBy": null, "unconfirmed": [], "problem": null},

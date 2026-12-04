@@ -2825,9 +2825,9 @@ export interface components {
             id: string;
             /**
              * @description The request in plain words, built by Fleetlayer from access control's own names only ("The cookies plugin on
-             *     laptop wants to send its x set to worker"): shown first. Fleetlayer v0.4.2 and later.
+             *     laptop wants to send its x set to worker"): shown first.
              */
-            line?: string | null;
+            line: string;
             /** @description Approving allows one use only. */
             once: boolean;
             /** @description On what (`node:laptop`, `tool:browser@laptop`, `window:admin`). */

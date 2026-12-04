@@ -2850,11 +2850,8 @@
             "type": "string"
           },
           "line": {
-            "description": "The request in plain words, built by Fleetlayer from access control's own names only (\"The cookies plugin on\nlaptop wants to send its x set to worker\"): shown first. Fleetlayer v0.4.2 and later.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "The request in plain words, built by Fleetlayer from access control's own names only (\"The cookies plugin on\nlaptop wants to send its x set to worker\"): shown first.",
+            "type": "string"
           },
           "once": {
             "description": "Approving allows one use only.",
@@ -2879,6 +2876,7 @@
           "verb",
           "to",
           "created_at",
+          "line",
           "once",
           "window"
         ],

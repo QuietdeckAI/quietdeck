@@ -244,7 +244,6 @@ has the ports, volume and ingress around them.
 | `QUIETDECK_DATA_DIR` | no | `/data` | Where the database lives. |
 | `QUIETDECK_CONFIG` | no | `$QUIETDECK_DATA_DIR/deck.yaml` | Where `deck.yaml` is. |
 | `QUIETDECK_LISTEN` | no | `0.0.0.0:8080` | The app's address: web app, API, node WebSocket and MCP. Private network only. |
-| `QUIETDECK_HOOKS_LISTEN`, `QUIETDECK_HOOKS_PUBLIC_URL` | no | | Retired with the deck's own webhooks (Fleetlayer's endpoints replace them). Ignored, with a warning in the log; remove them. |
 | `RUST_LOG` | no | `info` | Log level. |
 | `QUIETDECK_DEV_TRUST_LOCAL` | no | off | Development only: every browser request counts as the signed-in owner. Never on a deck anyone else can reach. |
 | `QUIETDECK_LOCAL_ONLY` | no | off | Quietdeck solo's mode: loopback only, no passkeys. `quietdeck-solo` turns it on itself; don't set it on a deck. |

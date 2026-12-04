@@ -190,8 +190,7 @@ status for each session. Fleetlayer keeps an ended session for an hour, so the d
 (`--all`, `--since`) and for machines without Fleetlayer. On a machine Fleetlayer knows, a running session Fleetlayer
 doesn't list is left out. When Fleetlayer doesn't answer within 3 seconds, the deck shows its own table.
 
-For "since your last message", the deck asks Fleetlayer for the catch-up (an older Quietdeck node that still writes
-summaries is asked first). Quietdeck's node no longer writes summaries; a `summaries:` section in its `node.yaml` is
+For "since your last message", the deck asks Fleetlayer for the catch-up. Quietdeck's node doesn't write summaries; a `summaries:` section in its `node.yaml` is
 ignored.
 
 ## Starting, resuming and closing sessions
@@ -209,12 +208,12 @@ harnesses:
 Fleetlayer's access rules decide it as a call from that machine's own user (`-@<node>`). A refusal comes back to the
 deck as Fleetlayer wrote it, and the node doesn't then try herdr. The node uses herdr with `sessions.claude_args` only
 when no Fleetlayer node answers on the machine, or when the start names a session other than its tab, which Fleetlayer
-can't do. A model and an effort go through to Fleetlayer (it needs Fleetlayer 0.4.0 or later on that machine).
+can't do. A model and an effort go through to Fleetlayer.
 
 ### Automatic starts by the runner
 
-A rule can approve a resume or a new session on its own, and the runner carries it out. With Fleetlayer v0.4.2 or
-later, give the runner's plugin the `session.start` grant and the runner asks Fleetlayer itself
+A rule can approve a resume or a new session on its own, and the runner carries it out. Give the runner's plugin the
+`session.start` grant and the runner asks Fleetlayer itself
 (`_fleetlayer.dev/session/start`): Fleetlayer's policy decides each start as `plugin:runner@<node>`, an `ask:` rule
 waits for your approval, and a limit in the policy caps how many it may start:
 
@@ -233,28 +232,27 @@ limits:
 ```
 
 Leave the limit out for no cap. A start Fleetlayer refuses (a limit reached, an approval declined) fails the action
-with Fleetlayer's words, and the runner doesn't try another way. Without the grant, or on an older Fleetlayer node, the
-runner asks the deck as before. The deck also counts automatic starts when a rule approves them, at most 3 a day; set
+with Fleetlayer's words, and the runner doesn't try another way. Without the grant, or with no Fleetlayer node on the
+machine, the runner asks the deck. The deck also counts automatic starts when a rule approves them, at most 3 a day; set
 `session_starts_per_day: null` in deck.yaml once Fleetlayer decides them, or another number for another cap. The cap holds only if the runner's node runs as a Unix user
 other than the agents': a call on Fleetlayer's node socket is decided as that machine's own user and isn't counted.
 
 ## Moving a session: handoffs
 
-With Fleetlayer v0.4.0 or later on the control plane, a session moves with `fleetlayer session handoff` (see
+On Fleetlayer, a session moves with `fleetlayer session handoff` (see
 [Move a session](move-a-session.md#with-fleetlayer)). The deck reads the control plane's handoffs every minute
 (`GET /v1/handoffs?since=`, with the same read token as summaries) and copies each one into its own handoffs once:
 `quietdeck sessions show` names both ends, and the old session's open cards and open Inbox report move to the new
-session. A handoff whose new session is still starting is read again on the next minute. An older control plane
-answers 404, and the deck asks again every minute without complaining. `quietdeck handoff add` keeps working for
-machines without Fleetlayer.
+session. A handoff whose new session is still starting is read again on the next minute. `quietdeck handoff add` keeps
+working for machines without Fleetlayer.
 
 ## Who has this ID?
 
-`quietdeck who-has` asks each machine's node to search its transcripts. Where Fleetlayer v0.4.0 or later runs, the
-node asks Fleetlayer's node (`node/transcript_search`, the call behind `fleetlayer transcript-search`), which also
+`quietdeck who-has` asks each machine's node to search its transcripts. Where Fleetlayer runs, the node asks
+Fleetlayer's node (`node/transcript_search`, the call behind `fleetlayer transcript-search`), which also
 searches subagents' and ended sessions' transcripts and redacts what it finds. The node keeps only which sessions
-mention the text and when, as before. When Fleetlayer's node is older, refuses, or hasn't answered within 20 seconds,
-the node searches the transcripts itself.
+mention the text and when, as before. When there's no Fleetlayer node, or it refuses or hasn't answered within 20
+seconds, the node searches the transcripts itself.
 
 ## Session statuses for the overseer watch
 

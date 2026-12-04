@@ -15,7 +15,7 @@ use crate::card::ActionReport;
 use crate::directory::{SessionEnd, SessionInfo, SessionResume, SessionStart, TranscriptHit};
 use crate::relay::{Delivery, DeliveryKind};
 use crate::summary::{Catchup, SummaryEvent};
-use crate::usage::{AccountUsage, UsageCommand};
+use crate::usage::AccountUsage;
 
 /// Bumped when a frame changes incompatibly. The deck refuses a node with another version, with a message saying
 /// which side to upgrade.
@@ -271,56 +271,29 @@ pub struct TokenSession {
 #[ts(export)]
 pub enum DeckRequest {
     /// Put this in front of a session now. Answers `delivered`, or an error when the session is offline.
-    Deliver {
-        delivery: Delivery,
-    },
+    Deliver { delivery: Delivery },
     /// "Who has this ID?" over the raw transcripts on this machine.
-    SearchTranscripts {
-        query: String,
-        limit: u32,
-    },
+    SearchTranscripts { query: String, limit: u32 },
     /// The catch-up for the transcript viewer.
-    Catchup {
-        session_id: String,
-    },
+    Catchup { session_id: String },
     /// Part of a session's transcript for the viewer. Answers [`crate::transcript::TranscriptPage`].
-    Transcript {
-        session_id: String,
-        query: crate::transcript::TranscriptQuery,
-    },
-    Usage {
-        command: UsageCommand,
-    },
+    Transcript { session_id: String, query: crate::transcript::TranscriptQuery },
     /// Start a session in a new tab. Answers [`crate::directory::SessionStarted`].
-    StartSession {
-        spec: SessionStart,
-    },
+    StartSession { spec: SessionStart },
     /// Resume a session in a new tab. Answers [`crate::directory::SessionStarted`].
-    ResumeSession {
-        spec: SessionResume,
-    },
+    ResumeSession { spec: SessionResume },
     /// Close a running session's tab.
-    CloseSession {
-        session_id: String,
-    },
+    CloseSession { session_id: String },
     /// The person's answer to a session's blocked prompt, through Fleetlayer. Answers `()`, or an error saying the
     /// prompt has gone.
-    AnswerPrompt {
-        session_id: String,
-        prompt: String,
-        answers: Vec<crate::directory::PromptAnswer>,
-    },
+    AnswerPrompt { session_id: String, prompt: String, answers: Vec<crate::directory::PromptAnswer> },
     /// Interrupt a running session, as Esc does in Claude Code: it stops what it's doing and waits for input.
-    InterruptSession {
-        session_id: String,
-    },
+    InterruptSession { session_id: String },
     /// To the runner: decisions on its agent's cards were released. It takes them with `runner_take`.
     DecisionsReleased,
     /// To the runner: new messages from a chat source arrived on the deck. It counts them into its agent's next
     /// wake-up.
-    MessagesArrived {
-        channels: Vec<crate::message::ChannelCount>,
-    },
+    MessagesArrived { channels: Vec<crate::message::ChannelCount> },
     /// To the runner: whether the person is reading the Inbox now. Sent on every change and when the runner
     /// connects. Going idle lets the held wake-up go.
     Presence {
@@ -339,10 +312,7 @@ pub enum DeckRequest {
     /// To the runner: where its mail watch is. Answers [`crate::api::RoundStatus`].
     RoundStatus,
     /// To the runner: may this account send as `from`? Answers [`SendAsCheck`].
-    SendAs {
-        account: String,
-        from: String,
-    },
+    SendAs { account: String, from: String },
 }
 
 /// The answer to a request.

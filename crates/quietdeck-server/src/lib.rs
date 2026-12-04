@@ -70,16 +70,6 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         false => None,
     };
     let app_listener = tokio::net::TcpListener::bind(&env.listen).await?;
-    for (var, value) in
-        [("QUIETDECK_HOOKS_LISTEN", &env.hooks_listen), ("QUIETDECK_HOOKS_PUBLIC_URL", &env.hooks_public_url)]
-    {
-        if value.as_deref().is_some_and(|v| !v.trim().is_empty()) {
-            tracing::warn!(
-                "{var} is set but ignored: the deck no longer receives webhooks. Fleetlayer's endpoints do \
-                 (`fleetlayer endpoint`); remove it from the deck's environment."
-            );
-        }
-    }
 
     let db = db::open(&env.data.db_path()).await?;
     ensure_owner(&db).await?;

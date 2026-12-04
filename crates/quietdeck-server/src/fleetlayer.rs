@@ -56,13 +56,8 @@ impl Client {
         Ok(res.json().await?)
     }
 
-    /// Handoffs made after `cursor`, oldest first (`GET /v1/handoffs?since=`; empty to start). `None` when the control
-    /// plane has no such feed (older than Fleetlayer v0.4.0).
-    pub async fn handoffs_since(
-        &self,
-        cursor: &str,
-        limit: usize,
-    ) -> anyhow::Result<Option<crate::fleetlayer_handoffs::Feed>> {
+    /// Handoffs made after `cursor`, oldest first (`GET /v1/handoffs?since=`; empty to start).
+    pub async fn handoffs_since(&self, cursor: &str, limit: usize) -> anyhow::Result<crate::fleetlayer_handoffs::Feed> {
         let res = self
             .http
             .get(format!("{}/v1/handoffs", self.base))
@@ -71,23 +66,20 @@ impl Client {
             .send()
             .await?;
         let status = res.status();
-        if status == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
         if !status.is_success() {
             anyhow::bail!("GET /v1/handoffs?since= answered {status}: {}", res.text().await.unwrap_or_default());
         }
-        Ok(Some(res.json().await?))
+        Ok(res.json().await?)
     }
 
     /// Events after `after` (an event ID, or `latest` to start from now) on `channels` (comma-separated), oldest
-    /// first, waiting up to `wait` seconds for one (`GET /v1/events`). `None` when the control plane answers 404.
+    /// first, waiting up to `wait` seconds for one (`GET /v1/events`).
     pub async fn events_after(
         &self,
         after: &str,
         channels: &str,
         wait: u64,
-    ) -> anyhow::Result<Option<crate::fleetlayer_events::Feed>> {
+    ) -> anyhow::Result<crate::fleetlayer_events::Feed> {
         let res = self
             .http
             .get(format!("{}/v1/events", self.base))
@@ -97,13 +89,10 @@ impl Client {
             .send()
             .await?;
         let status = res.status();
-        if status == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
         if !status.is_success() {
             anyhow::bail!("GET /v1/events answered {status}: {}", res.text().await.unwrap_or_default());
         }
-        Ok(Some(res.json().await?))
+        Ok(res.json().await?)
     }
 
     /// Every reading's newest value of one kind (`GET /v1/readings?kind=`), as `{readings: [{kind, key, node, at,
@@ -226,7 +215,7 @@ impl Sender {
 }
 
 impl Sender {
-    /// Type an allowed slash command into an idle session (`POST /v1/sessions/act`, Fleetlayer v0.4.1), as
+    /// Type an allowed slash command into an idle session (`POST /v1/sessions/act`), as
     /// service:quietdeck. Busy (working, blocked, someone typing) is a conflict to try again later.
     pub async fn act(&self, to: &str, command: &str, why: &str) -> crate::error::AppResult<()> {
         use crate::error::AppError;
@@ -250,9 +239,7 @@ impl Sender {
                 "{to} is busy (working, waiting on a prompt, or someone's typing): {message}"
             )),
             403 => AppError::Forbidden(message),
-            404 => {
-                AppError::Conflict(format!("this Fleetlayer can't type commands into sessions yet (v0.4.1): {message}"))
-            }
+            404 => AppError::NotFound(format!("Fleetlayer has no session {to}: {message}")),
             503 => AppError::Offline(message),
             _ => AppError::Unavailable(message),
         })

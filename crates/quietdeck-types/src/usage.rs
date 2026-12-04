@@ -1,5 +1,5 @@
-//! Account usage records, kept only as wire formats: older nodes push `NodeFrame::Usage`, node.yaml's `usage:` section
-//! is still accepted, and the local socket still answers `Usage` (empty). The node no longer reads usage: Fleetlayer's
+//! Account usage records, kept only as wire formats: `NodeFrame::Usage` still parses, node.yaml's `usage:` section is
+//! still accepted, and the local socket still answers `Usage` (empty). The node no longer reads usage: Fleetlayer's
 //! readings have it (`fleetlayer readings claude.usage`).
 
 use jiff::Timestamp;
@@ -119,17 +119,6 @@ pub struct UsagePush {
     #[ts(type = "string")]
     #[schemars(with = "String")]
     pub at: Timestamp,
-}
-
-/// What the deck (the Usage screen's buttons) or the menu bar app asks a node's usage module to do.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[ts(export)]
-pub enum UsageCommand {
-    /// Start the browser sign-in for one sign-in, or for every one that needs it.
-    SignIn { local_id: Option<String> },
-    /// Re-read now (the usage too, at most once per 60 s per account).
-    Check { local_id: Option<String> },
 }
 
 /// `usage:` in node.yaml. Claude sign-ins are Fleetlayer's ai-auth plugin's: the old `claude` and

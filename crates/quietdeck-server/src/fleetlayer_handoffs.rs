@@ -1,10 +1,10 @@
-//! Handoffs made through Fleetlayer (`fleetlayer session handoff`, Fleetlayer v0.4.0), copied into the deck.
+//! Handoffs made through Fleetlayer (`fleetlayer session handoff`), copied into the deck.
 //!
 //! Fleetlayer starts the new session, keeps the note and links old and new in its fleet view. What only the deck
 //! knows stays the deck's: the old session's open cards and report move to the new session (`handoffs::continued`).
 //! The deck reads the control plane's feed (`GET /v1/handoffs?since=`, every minute) and copies each handoff into its
 //! own `handoffs` table once, so `sessions show`, the Sessions screen and `handoff show` treat it like one written
-//! with `quietdeck handoff add`. A control plane older than v0.4.0 answers 404, and the deck waits for it quietly.
+//! with `quietdeck handoff add`.
 
 use std::time::Duration;
 
@@ -122,12 +122,12 @@ async fn apply(state: &AppState, feed: Feed, now: i64) -> anyhow::Result<(String
     Ok((feed.next_cursor, copied, false))
 }
 
-/// Pulls everything new once. `None` when the control plane has no handoffs feed (older than v0.4.0).
-pub async fn pull(state: &AppState, client: &Client) -> anyhow::Result<Option<usize>> {
+/// Pulls everything new once: how many handoffs it copied.
+pub async fn pull(state: &AppState, client: &Client) -> anyhow::Result<usize> {
     let mut total = 0;
     loop {
         let from = cursor(state).await?;
-        let Some(feed) = client.handoffs_since(&from, PAGE).await? else { return Ok(None) };
+        let feed = client.handoffs_since(&from, PAGE).await?;
         let n = feed.handoffs.len();
         let (next, copied, waiting) = apply(state, feed, now_ms()).await?;
         total += copied;
@@ -143,28 +143,20 @@ pub async fn pull(state: &AppState, client: &Client) -> anyhow::Result<Option<us
         state.changed(crate::events::Changed::Sessions);
         state.changed(crate::events::Changed::Cards);
     }
-    Ok(Some(total))
+    Ok(total)
 }
 
 /// Runs for as long as the deck does, when it has a Fleetlayer address and token.
 pub async fn ticker(state: AppState) {
     let Some(client) = state.fleetlayer.clone() else { return };
     let mut failing = false;
-    let mut absent = false;
     loop {
         match pull(&state, &client).await {
-            Ok(Some(n)) => {
-                if n > 0 || failing || absent {
+            Ok(n) => {
+                if n > 0 || failing {
                     tracing::info!(handoffs = n, "handoffs from Fleetlayer");
                 }
                 failing = false;
-                absent = false;
-            }
-            Ok(None) => {
-                if !absent {
-                    tracing::info!("Fleetlayer's control plane has no handoffs feed yet (v0.4.0); asking every minute");
-                }
-                absent = true;
             }
             Err(e) => {
                 if !failing {

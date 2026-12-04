@@ -36,7 +36,7 @@ const MESSAGE_SEND: &str = "_fleetlayer.dev/message/send";
 /// The other Fleetlayer methods the node may call through the plugin (its grants decide what Fleetlayer lets it do).
 pub const SESSIONS_QUERY: &str = "_fleetlayer.dev/sessions/query";
 pub const SESSION_ANSWER: &str = "_fleetlayer.dev/session/answer";
-/// Start or resume a session as the plugin (Fleetlayer v0.4.2, grant `session.start`): decided by the control plane as
+/// Start or resume a session as the plugin (grant `session.start`): decided by the control plane as
 /// `plugin:runner@<node>`, with the policy's start limits and its approvals.
 pub const SESSION_START: &str = "_fleetlayer.dev/session/start";
 const CALLS: &[&str] = &[SESSIONS_QUERY, SESSION_ANSWER, SESSION_START];
@@ -644,8 +644,8 @@ mod tests {
         assert_eq!(req["params"]["subkind"], "forward");
         let text = req["params"]["text"].as_str().unwrap();
         assert!(text.starts_with("Forwarded by Quietdeck: an email (personal)."), "{text}");
-        // Quietdeck's own line stays in the text whatever Fleetlayer adds: a v0.3.8 node ignores `untrusted`, and it's
-        // the condition for running the runner's node outside Fleetlayer's untrusted group (27 Nov 2026).
+        // Quietdeck's own line stays in the text whatever Fleetlayer adds: it's the condition for running the runner's
+        // node outside Fleetlayer's untrusted group (27 Nov 2026).
         assert!(text.contains(quietdeck_types::relay::UNTRUSTED_LINE), "{text}");
         assert!(text.ends_with("the email"), "{text}");
         let no = json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": code::NO_SUCH,

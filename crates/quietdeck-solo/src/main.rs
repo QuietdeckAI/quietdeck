@@ -278,7 +278,6 @@ async fn run(c: SoloConfig) -> anyhow::Result<()> {
     let node = node_config(&c, &token_file)?;
     let env = quietdeck_server::config::Env {
         public_url: public_url(&c),
-        hooks_public_url: None,
         fleetlayer_url: None,
         fleetlayer_token: None,
         fleetlayer_send_token: None,
@@ -300,7 +299,6 @@ async fn run(c: SoloConfig) -> anyhow::Result<()> {
         vapid_subject: None,
         data: quietdeck_server::config::DataEnv { data_dir: data.clone(), config: Some(deck_yaml) },
         listen: format!("127.0.0.1:{}", c.port),
-        hooks_listen: None,
         dev_trust_local: false,
         local_only: true,
         ui_dir: None,
@@ -673,7 +671,6 @@ mod tests {
         }
         let env = quietdeck_server::config::Env {
             public_url: public_url(&c),
-            hooks_public_url: None,
             fleetlayer_url: None,
             fleetlayer_token: None,
             fleetlayer_send_token: None,
@@ -695,7 +692,6 @@ mod tests {
             vapid_subject: None,
             data: quietdeck_server::config::DataEnv { data_dir: data.clone(), config: None },
             listen: format!("127.0.0.1:{port}"),
-            hooks_listen: None,
             dev_trust_local: false,
             local_only: true,
             ui_dir: None,

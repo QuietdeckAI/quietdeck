@@ -6,7 +6,7 @@ permission prompt, one finished an hour ago and wants wrapping up, and one asked
 progress and completions underneath, a thread under every entry.
 
 This guide assumes a full deck with a runner and a triage agent already working ([Getting started](../getting-started.md)),
-and sessions that run through [Fleetlayer](with-fleetlayer.md) v0.3.11 or later. Fleetlayer tells the deck when a
+and sessions that run through [Fleetlayer](with-fleetlayer.md). Fleetlayer tells the deck when a
 session goes idle or stops on a prompt.
 
 ## 1. Where it runs

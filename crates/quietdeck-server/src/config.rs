@@ -13,10 +13,6 @@ pub struct Env {
     /// The deck's one stable HTTPS origin, on a private network. Passkeys are tied to its host name.
     #[arg(long, env = "QUIETDECK_PUBLIC_URL")]
     pub public_url: String,
-    /// Retired with the deck's own webhooks (sc-8207; Fleetlayer's endpoints replace them). Accepted so an older
-    /// deployment's environment still starts the deck, which warns and ignores it.
-    #[arg(long, env = "QUIETDECK_HOOKS_PUBLIC_URL", hide = true)]
-    pub hooks_public_url: Option<String>,
     /// Fleetlayer's control plane, for the summaries its plugin writes on machines that use it.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_URL")]
     pub fleetlayer_url: Option<String>,
@@ -93,9 +89,6 @@ pub struct Env {
     pub data: DataEnv,
     #[arg(long, env = "QUIETDECK_LISTEN", default_value = "0.0.0.0:8080")]
     pub listen: String,
-    /// Retired with the deck's own webhooks, like QUIETDECK_HOOKS_PUBLIC_URL: warned about and ignored.
-    #[arg(long, env = "QUIETDECK_HOOKS_LISTEN", hide = true)]
-    pub hooks_listen: Option<String>,
     /// Development only: treat every browser request as signed in, with no passkey. Never set this on a deck
     /// that's reachable from anywhere but your own machine.
     #[arg(long, env = "QUIETDECK_DEV_TRUST_LOCAL", action = clap::ArgAction::SetTrue, value_parser = clap::builder::BoolishValueParser::new())]

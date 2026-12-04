@@ -31,7 +31,7 @@ each machine.
 
 ## With Fleetlayer
 
-When both machines run [Fleetlayer](with-fleetlayer.md) v0.4.0 or later, Fleetlayer does the handoff itself: the old
+When both machines run [Fleetlayer](with-fleetlayer.md), Fleetlayer does the handoff itself: the old
 session writes the handoff and the manifest as one note (at most 64 KB) and runs
 
 ```sh

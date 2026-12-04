@@ -63,9 +63,9 @@ fn codex_session_id(stem: &str) -> Option<String> {
 /// the CLI waits 30 for the deck, so a node whose Fleetlayer takes longer than this searches for itself instead.
 const FLEETLAYER_SEARCH_WITHIN: Duration = Duration::from_secs(20);
 
-/// The deck's search on this machine: Fleetlayer's (v0.4.0, `node/transcript_search`: redacted, subagents and ended
-/// sessions included) when its node answers here, else this machine's own [`search`]. An older Fleetlayer, a refusal or
-/// no answer in time falls back to the node's own search.
+/// The deck's search on this machine: Fleetlayer's (`node/transcript_search`: redacted, subagents and ended sessions
+/// included) when its node answers here, else this machine's own [`search`]. No Fleetlayer node, a refusal or no answer
+/// in time falls back to the node's own search.
 pub async fn search_here(home: PathBuf, query: String, limit: usize) -> TranscriptSearch {
     match via_fleetlayer(&crate::fleetlayer::node_socket(), &query, limit).await {
         Some(found) => found,

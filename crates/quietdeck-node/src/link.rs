@@ -340,10 +340,6 @@ async fn answer(node: &Node, request: DeckRequest) -> Reply {
             },
             None => Reply::Err { error: "this node's runner is off".into() },
         },
-        // Usage readings are Fleetlayer's (`fleetlayer readings claude.usage`); the variant stays for older decks.
-        DeckRequest::Usage { .. } => {
-            Reply::Err { error: "the node no longer reads usage: Fleetlayer's readings have it".into() }
-        }
     }
 }
 

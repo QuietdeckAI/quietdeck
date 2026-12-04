@@ -131,9 +131,9 @@ fn started(v: serde_json::Value) -> Result<SessionStarted, String> {
     })
 }
 
-/// Starts or resumes a session through Fleetlayer's plugin start (v0.4.2), so Fleetlayer's policy decides it as
-/// `plugin:runner@<node>`, with its start limits and approvals. None when Fleetlayer can't here: no plugin, a node
-/// without the method, or a plugin without the `session.start` grant. The deck's path, with its own cap, does it then.
+/// Starts or resumes a session through Fleetlayer's plugin start, so Fleetlayer's policy decides it as
+/// `plugin:runner@<node>`, with its start limits and approvals. None when Fleetlayer can't here: no plugin, or a plugin
+/// without the `session.start` grant. The deck's path, with its own cap, does it then.
 /// A refusal by the policy is final: it isn't tried the other way.
 async fn start_via_fleetlayer(
     socket: &std::path::Path,
@@ -145,11 +145,7 @@ async fn start_via_fleetlayer(
             .await?;
     match answer {
         Ok(v) => Some(started(v)),
-        Err(e)
-            if e.code == Some(-32601)
-                || e.message.contains("isn't granted")
-                || e.message.contains("isn't something the node may call") =>
-        {
+        Err(e) if e.message.contains("isn't granted") || e.message.contains("isn't something the node may call") => {
             tracing::info!(error = %e.message, "Fleetlayer can't start sessions for the runner here; asking the deck");
             None
         }

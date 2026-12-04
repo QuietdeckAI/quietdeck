@@ -15,7 +15,7 @@ person, or the session that runs that machine's provisioning) does step 3. The *
 
 ## Through Fleetlayer
 
-When both machines run Fleetlayer v0.4.0 or later (`fleetlayer session handoff --help` works), Fleetlayer starts the
+When both machines run Fleetlayer (`fleetlayer session handoff --help` works), Fleetlayer starts the
 new session and keeps the handoff, and the deck learns of it from Fleetlayer within a minute. Write the handoff and the
 manifest (steps 1 and 2) as one note, the manifest under its own heading, at most 64 KB, and prepare the destination
 (step 3). Then, instead of `quietdeck handoff add` and step 4:

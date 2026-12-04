@@ -9,8 +9,7 @@
 //! for the channels in `QUIETDECK_FLEETLAYER_ROOM_CHANNELS`, and stores each room message (`messages::ingest`) by room ID
 //! and event ID, the IDs the node's old reader used, so messages it stored before aren't kept twice. Triage's wake-ups, the
 //! hold while the person reads and `quietdeck messages` don't change. The feed's position is kept in `settings`, so
-//! nothing is lost while the deck restarts; the first read starts from now. A control plane without the feed (older
-//! than its release) answers without `next`, and the deck asks again every minute without complaining.
+//! nothing is lost while the deck restarts; the first read starts from now.
 
 use std::time::Duration;
 
@@ -24,7 +23,7 @@ use crate::state::AppState;
 const CURSOR: &str = "fleetlayer.events_cursor";
 /// How long each request waits for an event (Fleetlayer allows 60).
 pub const WAIT_SECS: u64 = 30;
-/// After a failure, or while the control plane has no feed.
+/// After a failure.
 const RETRY: Duration = Duration::from_secs(60);
 /// How long reading may keep failing before `/healthz/runners` says so: alerts rooms reach triage only this way once
 /// Fleetlayer's channel fallback to triage is gone.
@@ -119,8 +118,8 @@ fn problems(body: &serde_json::Value) -> String {
 pub struct Feed {
     #[serde(default)]
     pub events: Vec<Event>,
-    /// The cursor to ask from next. Missing from a control plane without the feed.
-    pub next: Option<i64>,
+    /// The cursor to ask from next.
+    pub next: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -346,20 +345,19 @@ async fn store(
     Ok(stored)
 }
 
-/// One read: waits up to [`WAIT_SECS`] for events after the kept cursor. `None` when the control plane has no feed.
+/// One read: waits up to [`WAIT_SECS`] for events after the kept cursor.
 pub async fn read_once(
     state: &AppState,
     client: &Client,
     channels: &str,
     heartbeat: Option<&Heartbeat>,
     handled: &Handled,
-) -> anyhow::Result<Option<Stored>> {
+) -> anyhow::Result<Stored> {
     let after = cursor(state).await?.unwrap_or_else(|| "latest".into());
-    let Some(feed) = client.events_after(&after, channels, WAIT_SECS).await? else { return Ok(None) };
-    let Some(next) = feed.next else { return Ok(None) };
+    let feed = client.events_after(&after, channels, WAIT_SECS).await?;
     let stored = store(state, &feed.events, heartbeat, handled).await?;
-    set_cursor(state, next).await?;
-    Ok(Some(stored))
+    set_cursor(state, feed.next).await?;
+    Ok(stored)
 }
 
 /// The channels to read: the status channel, the heartbeat's, the rooms and the handled channels.
@@ -380,7 +378,7 @@ pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<He
     let Some(client) = state.fleetlayer.clone() else { return };
     let channels = channels(rooms.as_deref(), heartbeat.as_ref().map(|h| h.channel.as_str()), &handled);
     tracing::info!(%channels, "reading Fleetlayer's event log");
-    let (mut failing, mut absent) = (false, false);
+    let mut failing = false;
     loop {
         // A read waits up to WAIT_SECS for an event; stopping the deck doesn't wait for it.
         let read = tokio::select! {
@@ -388,7 +386,7 @@ pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<He
             _ = crate::state::until_stopping(state.stopping.clone()) => return,
         };
         let pause = match read {
-            Ok(Some(s)) => {
+            Ok(s) => {
                 if s.read > 0 {
                     tracing::info!(read = s.read, new = s.new, "room messages from Fleetlayer");
                 }
@@ -400,20 +398,12 @@ pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<He
                 {
                     h.push(&state).await;
                 }
-                if failing || absent {
+                if failing {
                     tracing::info!("reading Fleetlayer's event log again");
                 }
-                (failing, absent) = (false, false);
+                failing = false;
                 set_problem(None);
                 None
-            }
-            Ok(None) => {
-                if !absent {
-                    tracing::info!("Fleetlayer's control plane has no event feed yet; asking every minute");
-                }
-                absent = true;
-                set_problem(Some("the control plane has no event feed".into()));
-                Some(RETRY)
             }
             Err(e) => {
                 if !failing {
@@ -584,13 +574,6 @@ mod tests {
             channels(Some("infrastructure-alerts"), Some("alert-heartbeat"), &Handled::default()),
             "session.status,alert-heartbeat,infrastructure-alerts"
         );
-    }
-
-    #[test]
-    fn an_older_control_planes_answer_has_no_cursor() {
-        let old: Feed =
-            serde_json::from_value(serde_json::json!({"events": [{"id": 1, "kind": "x", "at": 0}]})).unwrap();
-        assert!(old.next.is_none());
     }
 
     #[tokio::test]
