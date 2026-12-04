@@ -1,0 +1,30 @@
+package ai.quietdeck.mobile.core
+
+import ai.quietdeck.mobile.demo.DemoDeck
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class FocusTests {
+    private val items = Focus.items("inbox", DemoDeck.markdown)
+
+    @Test
+    fun theItemsAreTheReportsItemsWithAControl() {
+        assertEquals(listOf("Harbour Lights renewal", "Sign-in from a new laptop", "Conference talk", "Office lease", "Three infrastructure alerts overnight, each resolved within ten minutes"), items.map { it.title })
+        assertEquals(listOf("renewal", "signin", "talk", "desks", "archive-all"), items.map { it.key })
+        assertEquals(listOf(104L, 105L), items.last().cards)
+    }
+
+    @Test
+    fun anItemNeedsYouUntilItsCardsAreDoneOrItsQuestionAnswered() {
+        val inbox = DemoDeck.inbox
+        assertEquals(FocusStatus.Needs, Focus.status(items[0], inbox))
+        assertEquals(FocusStatus.Done, Focus.status(items[0], inbox.copy(finished_cards = listOf(101L))))
+        assertEquals(FocusStatus.Working, Focus.status(items[0], inbox, approved = setOf(101L)))
+        val answered = inbox.copy(
+            finished_cards = listOf(102L),
+            report = inbox.report!!.copy(answers = listOf(ReportAnswer(9, 12, "signin", "choice", value = "No"))),
+        )
+        assertEquals(FocusStatus.Needs, Focus.status(items[1], inbox))
+        assertEquals(FocusStatus.Done, Focus.status(items[1], answered))
+    }
+}

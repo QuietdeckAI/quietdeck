@@ -97,7 +97,7 @@ fun ToastView(toast: Toast?, dismiss: (Toast) -> Unit, modifier: Modifier = Modi
     val colours = Deck.colours
     LaunchedEffect(toast?.id) {
         if (toast != null) {
-            delay(4_000)
+            delay(toast.ms)
             dismiss(toast)
         }
     }
@@ -108,13 +108,25 @@ fun ToastView(toast: Toast?, dismiss: (Toast) -> Unit, modifier: Modifier = Modi
         modifier = modifier,
     ) {
         val shown = remember(toast?.id) { toast } ?: return@AnimatedVisibility
-        BasicText(
-            shown.text,
-            style = Type.small.copy(color = colours.ink),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth()
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth()
                 .background(colours.paper3, RoundedCornerShape(10.dp)).border(1.dp, colours.rule, RoundedCornerShape(10.dp))
-                .clickable { dismiss(shown) }.padding(horizontal = 14.dp, vertical = 11.dp),
-        )
+                .clickable { dismiss(shown) }.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(shown.text, style = Type.small.copy(color = colours.ink), modifier = Modifier.weight(1f).padding(vertical = 5.dp))
+            val undo = shown.undo
+            if (undo != null) {
+                BasicText(
+                    "Undo",
+                    style = Type.label.copy(color = colours.accentText),
+                    modifier = Modifier.clickable {
+                        dismiss(shown)
+                        undo()
+                    }.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
     }
 }
 

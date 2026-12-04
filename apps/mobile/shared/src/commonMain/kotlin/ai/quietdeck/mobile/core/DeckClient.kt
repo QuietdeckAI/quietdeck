@@ -85,6 +85,9 @@ class DeckClient(val address: String, private val token: String?, private val ht
 
     suspend fun approveReport(request: ApproveReport): Approving = post("/report/approve", request)
 
+    /** A card's own Approve (`single: true`): the same undo window as Approve All. */
+    suspend fun approveCards(request: ApproveAll): Approving = post("/decisions/approve-all", request)
+
     suspend fun undo(batch: String) {
         call(HttpMethod.Post, "/decisions/undo", DeckJson.encodeToString(Batch.serializer(), Batch(batch)), Unit.serializer())
     }

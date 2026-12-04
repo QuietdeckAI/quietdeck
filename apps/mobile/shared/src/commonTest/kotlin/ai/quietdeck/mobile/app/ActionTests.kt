@@ -85,4 +85,19 @@ class ActionTests {
         assertEquals(4, soon { model.sessions.first { it.value != null } }.value!!.size)
         assertEquals(listOf("inbox", "work"), soon { model.documents.first { it.value != null } }.value!!.map { it.slug })
     }
+
+    @Test
+    fun aCardsOwnApproveIsSingleAndOnScreenWithUndoInItsToast() = runTest {
+        val model = model()
+        model.report(AppModel.INBOX)
+        var ok: Boolean? = null
+        model.approveCards(AppModel.INBOX, listOf(101L), "Approved: reply") { ok = it }
+        val toast = soon { model.toast.first { it?.undo != null } }!!
+        assertEquals("Approved: reply", toast.text)
+        assertEquals(true, ok)
+        val approving = soon { model.reports.first { it[AppModel.INBOX]?.value?.approving != null } }[AppModel.INBOX]!!.value!!.approving!!
+        assertEquals(listOf(101L), approving.cards)
+        toast.undo!!.invoke()
+        soon { model.reports.first { it[AppModel.INBOX]?.value?.approving == null } }
+    }
 }

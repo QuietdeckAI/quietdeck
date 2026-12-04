@@ -1,6 +1,7 @@
 package ai.quietdeck.mobile.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.Json
 
 /**
@@ -48,6 +49,8 @@ data class Card(
     val sender: Sender? = null,
     val excerpt: String? = null,
     val prepared_at: String? = null,
+    /** The actions it proposes, kept as the deck sent them: a suggestion's approval sends them back as they stand. */
+    val actions: List<JsonElement> = emptyList(),
 )
 
 @Serializable
@@ -92,6 +95,19 @@ data class ApproveReport(val report_id: Long, val report_version: Long, val time
 
 @Serializable
 data class Batch(val batch: String)
+
+/** The person's decision on one card version: `approve`, or `edit` with its actions for a suggestion. */
+@Serializable
+data class CardDecision(val card_id: Long, val version: Long, val kind: String, val fields: List<JsonElement>? = null)
+
+/** A card's own Approve (`single`), or Approve All without a report: the cards with their decisions. */
+@Serializable
+data class ApproveAll(
+    val cards: List<CardDecision>,
+    val timeline: List<Long> = emptyList(),
+    val single: Boolean? = null,
+    val on_screen: List<Long>? = null,
+)
 
 @Serializable
 data class StopResult(val actions: Int = 0, val decisions: Int = 0)

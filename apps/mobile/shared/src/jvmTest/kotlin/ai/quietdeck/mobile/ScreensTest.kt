@@ -25,7 +25,7 @@ class ScreensTest {
         val out = System.getenv("QUIETDECK_SCREENS")?.let(::File) ?: return
         out.mkdirs()
         for (dark in listOf(false, true)) {
-            for (tab in listOf("Inbox", "Work", "Status", "Sessions")) {
+            for (tab in listOf("Inbox", "Work", "Status", "Focus", "Sessions")) {
                 shoot(File(out, "${tab.lowercase()}-${if (dark) "dark" else "light"}.png"), dark, tab)
             }
         }

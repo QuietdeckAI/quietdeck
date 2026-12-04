@@ -11,7 +11,7 @@ class ProductTest {
     fun theAppIsCalledQuietdeck() = assertEquals("Quietdeck", Product.NAME)
 
     @Test
-    fun theTabsAreThePhoneLayouts() = assertEquals(listOf("Inbox", "Work", "Status", "Sessions"), Tab.of(null).map { it.title })
+    fun theTabsAreThePhoneLayouts() = assertEquals(listOf("Inbox", "Work", "Status", "Focus", "Sessions"), Tab.of(null).map { it.title })
 
     @Test
     fun theDecksDocumentsMakeTheTopTabs() {
@@ -22,7 +22,7 @@ class ProductTest {
             Document(4, "money", "Money", "Money", position = 3),
         )
         val tabs = Tab.of(docs)
-        assertEquals(listOf("Inbox", "Work", "Money", "Status", "Sessions"), tabs.map { it.title })
+        assertEquals(listOf("Inbox", "Work", "Money", "Status", "Focus", "Sessions"), tabs.map { it.title })
         assertEquals(Tab.Doc("Inbox", "inbox"), tabs.first())
     }
 }

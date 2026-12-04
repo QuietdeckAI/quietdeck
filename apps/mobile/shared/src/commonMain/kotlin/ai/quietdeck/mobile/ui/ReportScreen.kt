@@ -50,13 +50,16 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 
 /** How the report screen reaches the model: one document's report, and what the person does on it. */
-private class Actions(val model: AppModel, val doc: String, val report: Report, val pending: Map<String, Pending>) {
+internal class Actions(val model: AppModel, val doc: String, val report: Report, val pending: Map<String, Pending>) {
     fun waiting(control: String): String? = pending["$doc/$control"]?.answer?.value
 
     fun answer(control: String, kind: String, about: String, value: String, cards: String? = null) =
         model.answer(doc, report, control, kind, about, value, cards)
 
     fun takeBack(control: String): String? = model.takeBack(doc, control)
+
+    /** A default's own Approve: its cards, settled in a second, with Undo in the toast. */
+    fun approve(cards: List<Long>, label: String, done: (Boolean) -> Unit = {}) = model.approveCards(doc, cards, label, done)
 }
 
 /**
@@ -206,7 +209,7 @@ private fun BlockView(block: Block, first: Boolean, inbox: Inbox, actions: Actio
 }
 
 @Composable
-private fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
+internal fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
     val colours = Deck.colours
     val indent = (item.depth * 16).dp
     Row(Modifier.fillMaxWidth().padding(start = 20.dp + indent, end = 20.dp, top = 7.dp, bottom = 7.dp)) {
@@ -285,6 +288,15 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
                     style = Type.small.copy(color = colours.accentText),
                     modifier = Modifier.padding(start = 8.dp).clickable { open = true }.padding(4.dp),
                 )
+            }
+        }
+        // Its own Approve, as the web app's default has: only for cards still open, and not once he's changed it.
+        val changed = thread.any { it.kind == "change" }
+        val approvable = tag.cards.filter { id -> id !in inbox.finished_cards && inbox.cardsById[id]?.state.let { it == "open" || it == "handed_off" } }
+        val approving = inbox.approving?.cards.orEmpty()
+        if (!done && !open && waiting == null && !changed && approvable.isNotEmpty() && !approvable.all { it in approving }) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp), horizontalArrangement = Arrangement.Start) {
+                Pill("Approve", onClick = { actions.approve(approvable, "Approved: ${tag.about}") })
             }
         }
         if (thread.isNotEmpty()) Column(Modifier.padding(start = 20.dp)) { Thread(thread, actions.report.posted_by?.tab) }

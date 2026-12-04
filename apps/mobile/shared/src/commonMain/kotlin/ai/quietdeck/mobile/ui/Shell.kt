@@ -56,6 +56,10 @@ sealed interface Tab {
         override val title = "Status"
     }
 
+    data object Focus : Tab {
+        override val title = "Focus"
+    }
+
     data object Sessions : Tab {
         override val title = "Sessions"
     }
@@ -64,10 +68,10 @@ sealed interface Tab {
         /** Before the deck has said which documents it has: the two every deck starts with. */
         val DEFAULT_DOCS = listOf(Doc("Inbox", AppModel.INBOX), Doc("Work", "work"))
 
-        /** The deck's documents' top-level tabs, each showing its first document, then Status and Sessions. */
+        /** The deck's documents' top-level tabs, each showing its first document, then Status, Focus and Sessions. */
         fun of(documents: List<Document>?): List<Tab> {
             val docs = documents?.sortedBy { it.position }?.groupBy { it.tab }?.map { (name, docs) -> Doc(name, docs.first().slug) }
-            return docs.orEmpty().ifEmpty { DEFAULT_DOCS } + listOf(Status, Sessions)
+            return docs.orEmpty().ifEmpty { DEFAULT_DOCS } + listOf(Status, Focus, Sessions)
         }
     }
 }
@@ -103,6 +107,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
             when (tab) {
                 is Tab.Doc -> ReportScreen(model, tab.slug, padding)
                 Tab.Status -> StatusScreen(model, padding)
+                Tab.Focus -> FocusScreen(model, padding)
                 Tab.Sessions -> SessionsScreen(model, padding)
             }
             DeckMenu(deck, model::signOut, Modifier.align(Alignment.TopEnd).padding(top).padding(end = 12.dp, top = 6.dp))

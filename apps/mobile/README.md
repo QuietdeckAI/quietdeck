@@ -37,6 +37,11 @@ only way onto a phone.
   visible in the list at the tap as `on_screen` (they settle in a second rather than five), sends any answer still in
   its window first, then shows Undo with the seconds left, and Stop while anything runs. Toasts say what Approve All
   left alone or what didn't send; buttons tap with haptics.
+- **A default's own Approve** sends its open cards alone (`/decisions/approve-all` with `single` and all of them
+  `on_screen`), with Undo in the toast while the deck holds them.
+- **Focus** (`ui/FocusScreen.kt`, `core/Focus.kt`): every item the reports wait on, in Needs you, In progress and
+  Done (the web app's `reportItems` and `statusOf`); an item opens on its own with its defaults and questions,
+  Approve for its cards, and Next or a swipe to the next item that needs you.
 - **Status and Sessions** (`ui/BoardScreens.kt`): the agents' board (`/board`) grouped as on the web, with progress,
   stories and PRs, and every session (`/sessions`), running ones first. Pull down to refresh; the event stream
   refreshes what changed.

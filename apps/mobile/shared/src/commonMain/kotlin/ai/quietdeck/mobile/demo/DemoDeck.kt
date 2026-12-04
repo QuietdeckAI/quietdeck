@@ -2,6 +2,7 @@ package ai.quietdeck.mobile.demo
 
 import ai.quietdeck.mobile.app.deckDefaults
 import ai.quietdeck.mobile.core.ApiError
+import ai.quietdeck.mobile.core.ApproveAll
 import ai.quietdeck.mobile.core.ApproveReport
 import ai.quietdeck.mobile.core.Approving
 import ai.quietdeck.mobile.core.Block
@@ -74,6 +75,17 @@ object DemoDeck {
                     val wait = if (cards.isNotEmpty() && cards.all { it in req.on_screen }) 1 else 5
                     val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards)
                     if (which === state.work) state.work = which.copy(approving = approving) else state.inbox = which.copy(approving = approving)
+                    ok(Approving.serializer(), approving)
+                }
+                "/decisions/approve-all" -> {
+                    val req = DeckJson.decodeFromString(ApproveAll.serializer(), body())
+                    val ids = req.cards.map { it.card_id }
+                    val work = ids.any { it in state.work.cardsById }
+                    val which = if (work) state.work else state.inbox
+                    val cards = ids.filter { it !in which.finished_cards }
+                    val wait = if (cards.all { it in req.on_screen.orEmpty() }) 1 else 5
+                    val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards)
+                    if (work) state.work = which.copy(approving = approving) else state.inbox = which.copy(approving = approving)
                     ok(Approving.serializer(), approving)
                 }
                 "/decisions/undo" -> {

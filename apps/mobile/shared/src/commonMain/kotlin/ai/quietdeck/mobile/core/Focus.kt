@@ -1,0 +1,101 @@
+package ai.quietdeck.mobile.core
+
+/** Where an item stands, as Focus's three lists have it. */
+enum class FocusStatus(val label: String) {
+    Needs("Needs you"),
+    Working("In progress"),
+    Done("Done"),
+}
+
+/**
+ * One item a report waits on, for Focus (the web app's `reportItems` and `statusOf`): a list item with a default or a
+ * question, its title (its bold lead, or its first sentence), and the cards and questions it holds.
+ */
+data class FocusItem(
+    val doc: String,
+    val key: String,
+    val title: String,
+    val preview: String,
+    val item: Block.Item,
+    val cards: List<Long>,
+    val asks: List<String>,
+    val defaults: List<String>,
+)
+
+object Focus {
+    private const val TITLE_MAX = 90
+    private val FINISHED = setOf("done", "automatic", "handled_elsewhere", "later")
+    private val WORKING = setOf("approved", "executing", "handed_off", "revising")
+
+    /** The items of one document's report that hold a default or a question. */
+    fun items(doc: String, markdown: String): List<FocusItem> {
+        val used = mutableSetOf<String>()
+        return ReportText.parse(markdown).filterIsInstance<Block.Item>().filter { it.tags.isNotEmpty() }.mapIndexed { i, item ->
+            val defaults = item.tags.filterIsInstance<Tag.Default>().map { d -> d.id ?: "cards:${d.cards.joinToString(" ") { "c_$it" }}" }
+            val asks = item.tags.filterIsInstance<Tag.Ask>().mapNotNull { it.id }
+            val cards = item.tags.flatMap {
+                when (it) {
+                    is Tag.Default -> it.cards
+                    is Tag.Ask -> it.cards
+                }
+            }.distinct()
+            var key = asks.firstOrNull() ?: defaults.firstOrNull()?.removePrefix("cards:")?.split(' ', ',')?.first() ?: "item-${i + 1}"
+            while (key in used) key += "+"
+            used += key
+            val (title, preview) = titleOf(item)
+            FocusItem(doc, key, title, preview, item, cards, asks, defaults)
+        }
+    }
+
+    /** Its bold lead ("**Harbour Lights renewal:** …"), else its first sentence, else its first words. */
+    fun titleOf(item: Block.Item): Pair<String, String> {
+        val about = item.tags.firstOrNull()?.let {
+            when (it) {
+                is Tag.Default -> it.about
+                is Tag.Ask -> it.question
+            }
+        }.orEmpty()
+        val lead = item.text.firstOrNull() as? Span.Bold
+        val whole = plain(item.text)
+        if (lead != null) {
+            val rest = plain(item.text.drop(1)).trimStart(':', '.', ' ')
+            return lead.text.trim().trimEnd(':', '.').trim() to rest.ifEmpty { about }
+        }
+        if (whole.isEmpty()) return about.ifEmpty { "Untitled" } to ""
+        if (whole.length <= TITLE_MAX) return whole.trimEnd('.', ':') to about
+        val sentence = Regex("^(.{20,}?[.?!])\\s+(\\S.*)$").find(whole)
+        if (sentence != null && sentence.groupValues[1].length <= TITLE_MAX) {
+            return sentence.groupValues[1].trimEnd('.') to sentence.groupValues[2]
+        }
+        val cut = whole.lastIndexOf(' ', 70)
+        return whole.take(if (cut > 30) cut else 70) + "…" to whole
+    }
+
+    private fun plain(spans: List<Span>): String = spans.joinToString("") {
+        when (it) {
+            is Span.Plain -> it.text
+            is Span.Bold -> it.text
+            is Span.Italic -> it.text
+            is Span.Code -> it.text
+            is Span.Link -> it.text
+        }
+    }.trim()
+
+    /**
+     * Needs you while a question is unanswered or a card is still open; in progress while a card is being carried out
+     * (or `approved` here a moment ago); done once every card is finished.
+     */
+    fun status(item: FocusItem, inbox: Inbox, approved: Set<Long> = emptySet()): FocusStatus {
+        val answers = inbox.report?.answers.orEmpty()
+        val openAsk = item.asks.any { a -> answers.none { it.control == a && it.kind == "choice" } }
+        val states = item.cards.map { id -> if (id in inbox.finished_cards) "done" else inbox.cardsById[id]?.state ?: "done" }
+        if (openAsk || states.any { it == "open" || it == "failed" }) {
+            if (!openAsk && item.cards.isNotEmpty() && item.cards.all { it in approved }) return FocusStatus.Working
+            if (!openAsk && inbox.approving?.cards?.let { c -> item.cards.isNotEmpty() && item.cards.all { it in c } } == true) return FocusStatus.Working
+            return FocusStatus.Needs
+        }
+        if (item.cards.isEmpty() && item.asks.isEmpty()) return FocusStatus.Needs
+        if (states.any { it in WORKING }) return FocusStatus.Working
+        return if (states.all { it in FINISHED }) FocusStatus.Done else FocusStatus.Needs
+    }
+}

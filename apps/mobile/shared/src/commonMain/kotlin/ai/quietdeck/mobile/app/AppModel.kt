@@ -2,7 +2,9 @@ package ai.quietdeck.mobile.app
 
 import ai.quietdeck.mobile.core.DeckClient
 import ai.quietdeck.mobile.core.DeckProblem
+import ai.quietdeck.mobile.core.ApproveAll
 import ai.quietdeck.mobile.core.ApproveReport
+import ai.quietdeck.mobile.core.CardDecision
 import ai.quietdeck.mobile.core.Board
 import ai.quietdeck.mobile.core.Document
 import ai.quietdeck.mobile.core.Inbox
@@ -12,6 +14,9 @@ import ai.quietdeck.mobile.core.SessionRow
 import io.ktor.client.HttpClient
 import io.ktor.http.Url
 import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,7 +40,7 @@ sealed interface Screen {
 data class Pending(val doc: String, val answer: ReportAnswerAdd)
 
 /** A note shown as a toast; each has its own ID, so the same words twice are two toasts. */
-data class Toast(val id: Long, val text: String)
+data class Toast(val id: Long, val text: String, val undo: (() -> Unit)? = null, val ms: Long = 4_000)
 
 /** Something loaded from the deck: not yet, what it answered, or why it couldn't. Kept while a refresh runs. */
 data class Loaded<T>(val value: T? = null, val problem: String? = null, val loading: Boolean = false)
@@ -45,6 +50,7 @@ data class Loaded<T>(val value: T? = null, val problem: String? = null, val load
  * Signing in opens the deck's `/phone` page in the sign-in sheet; the page hands back a one-time code, swapped here
  * for the phone's token, which is kept in the phone's secrets. Screens refresh from the deck's event stream.
  */
+@OptIn(ExperimentalTime::class)
 class AppModel(
     private val phone: Phone,
     private val scope: CoroutineScope,
@@ -240,6 +246,39 @@ class AppModel(
             } finally {
                 _approving.value = false
             }
+            refreshReport(doc)
+        }
+    }
+
+    /**
+     * A card's own Approve (a default's, or an item's in Focus): the cards still open, sent `single` with all of them
+     * on screen, so they settle in a second. The toast offers Undo while the deck holds them.
+     */
+    fun approveCards(doc: String, ids: List<Long>, label: String, done: (Boolean) -> Unit = {}) {
+        val client = client ?: return
+        val inbox = _reports.value[doc]?.value ?: return
+        val decisions = ids.mapNotNull { inbox.cardsById[it] }
+            .filter { it.state == "open" || it.state == "handed_off" }
+            .map { c -> if (c.section == "suggestion") CardDecision(c.id, c.version, "edit", c.actions) else CardDecision(c.id, c.version, "approve") }
+        if (decisions.isEmpty()) return done(false)
+        scope.launch {
+            var ok = false
+            try {
+                val a = client.approveCards(ApproveAll(decisions, single = true, on_screen = decisions.map { it.card_id }))
+                if (a.skipped.isNotEmpty()) note("Left alone: ${a.skipped.map { it.reason }.distinct().joinToString("; ")}")
+                if (a.cards.isNotEmpty()) {
+                    ok = true
+                    // Undo is offered while the deck holds them (the web app's Focus toast).
+                    val left = runCatching { Instant.parse(a.release_at).toEpochMilliseconds() - Clock.System.now().toEpochMilliseconds() }.getOrDefault(4_000)
+                    _toast.value = Toast(++toasts, label, undo = { undo(doc, a.batch) }, ms = left.coerceIn(1_500, 6_000))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DeckProblem) {
+                if (e.signedOut) return@launch signedOut()
+                note(e.message ?: "That didn't go through.")
+            }
+            done(ok)
             refreshReport(doc)
         }
     }
