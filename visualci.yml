@@ -1,7 +1,14 @@
 # yaml-language-server: $schema=https://visualci.com/visualci.schema.json
-# The deck's main screens, from web/e2e/screens.spec.ts in CI's `web` job (AGENTS.md, "VisualCI").
+# The deck's main screens, from web/e2e/screens.spec.ts in CI's `web` job (AGENTS.md, "VisualCI"), and the phone
+# app's under ios/. The gallery's groups are public: quietdeck.ai/screenshots shows their approved shots on main.
 project: docspring/quietdeck
 threshold:
   "**": 0.1 # browser anti-aliasing
 uploads:
   - path: web/screenshots
+gallery:
+  groups:
+    - name: Web
+      include: ["web/**"]
+    - name: iOS
+      include: ["ios/**"]

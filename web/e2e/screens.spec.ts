@@ -1,7 +1,8 @@
 // Screenshots of the deck's main screens for VisualCI (visualci.yml): each screen in light and dark, at desktop and
-// phone width, written to web/screenshots/<theme>-<width>/<screen>.png. The API is answered here from a made-up fleet
-// (screens.fixtures.ts) at a fixed time, so only a change to the app changes a picture. Nothing is compared here:
-// VisualCI compares the uploads and the agent reviews them (AGENTS.md, "VisualCI").
+// phone width, written to web/screenshots/web/<screen>/<width>-<theme>.png: the names quietdeck.ai's /screenshots
+// gallery pairs by (visualci.yml, `gallery:`). The API is answered here from a made-up fleet (screens.fixtures.ts) at
+// a fixed time, so only a change to the app changes a picture. Nothing is compared here: VisualCI compares the uploads
+// and the agent reviews them (AGENTS.md, "VisualCI").
 import { type Page, test } from "@playwright/test";
 import * as f from "./screens.fixtures";
 
@@ -57,7 +58,7 @@ for (const [size, device] of Object.entries(sizes)) {
           const height = await page.evaluate(() => document.documentElement.scrollHeight);
           await page.setViewportSize({ ...device.viewport, height: Math.max(height, device.viewport.height) });
           await page.screenshot({
-            path: `screenshots/${theme}-${size}/${name}.png`,
+            path: `screenshots/web/${name}/${device.viewport.width}-${theme}.png`,
             animations: "disabled",
             caret: "hide",
           });
