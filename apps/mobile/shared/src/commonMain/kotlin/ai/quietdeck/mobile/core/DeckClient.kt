@@ -14,6 +14,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -73,7 +74,24 @@ class DeckClient(val address: String, private val token: String?, private val ht
 
     suspend fun authState(): AuthState = get("/auth/state")
 
-    suspend fun inbox(): Inbox = get("/inbox")
+    /** A document's report and the cards it names: the Inbox (`inbox`), Work (`work`)… */
+    suspend fun inbox(doc: String = "inbox"): Inbox = get(if (doc == "inbox") "/inbox" else "/inbox?doc=${doc.encodeURLParameter()}")
+
+    suspend fun documents(): List<Document> = get("/documents")
+
+    suspend fun board(): Board = get("/board")
+
+    suspend fun sessions(): List<SessionRow> = get("/sessions")
+
+    suspend fun approveReport(request: ApproveReport): Approving = post("/report/approve", request)
+
+    suspend fun undo(batch: String) {
+        call(HttpMethod.Post, "/decisions/undo", DeckJson.encodeToString(Batch.serializer(), Batch(batch)), Unit.serializer())
+    }
+
+    suspend fun stop(): StopResult = call(HttpMethod.Post, "/decisions/stop", null, StopResult.serializer())
+
+    suspend fun answer(answer: ReportAnswerAdd): Report = post("/report/answers", answer)
 
     suspend fun phoneToken(code: String, name: String): PhoneToken = post("/auth/phone/token", PhoneTokenRequest(code, name))
 

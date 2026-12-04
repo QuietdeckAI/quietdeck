@@ -2,6 +2,24 @@ package ai.quietdeck.mobile.demo
 
 import ai.quietdeck.mobile.app.deckDefaults
 import ai.quietdeck.mobile.core.ApiError
+import ai.quietdeck.mobile.core.ApproveReport
+import ai.quietdeck.mobile.core.Approving
+import ai.quietdeck.mobile.core.Block
+import ai.quietdeck.mobile.core.Board
+import ai.quietdeck.mobile.core.BoardRow
+import ai.quietdeck.mobile.core.Document
+import ai.quietdeck.mobile.core.ReportAnswerAdd
+import ai.quietdeck.mobile.core.ReportText
+import ai.quietdeck.mobile.core.SessionRow
+import ai.quietdeck.mobile.core.StopResult
+import ai.quietdeck.mobile.core.Tag
+import io.ktor.http.content.TextContent
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import ai.quietdeck.mobile.core.AuthState
 import ai.quietdeck.mobile.core.Card
 import ai.quietdeck.mobile.core.DeckJson
@@ -23,21 +41,107 @@ import io.ktor.http.headersOf
  * the tests. Its people, mail and companies are invented. It answers the v1 API's paths the phone reads, through
  * Ktor's mock engine, so the app decodes the same JSON it gets from a real deck.
  */
+@OptIn(ExperimentalTime::class)
 object DemoDeck {
-    fun http(): HttpClient = HttpClient(MockEngine { request ->
-        val path = request.url.encodedPath.removePrefix("/api/v1")
-        val json = headersOf(HttpHeaders.ContentType, "application/json")
-        when (path) {
-            "/auth/state" -> respond(DeckJson.encodeToString(AuthState.serializer(), AuthState(signed_in = true)), headers = json)
-            "/inbox" -> respond(DeckJson.encodeToString(Inbox.serializer(), inbox), headers = json)
-            "/auth/logout" -> respond(DeckJson.encodeToString(AuthState.serializer(), AuthState(signed_in = false)), headers = json)
-            else -> respond(
-                DeckJson.encodeToString(ApiError.serializer(), ApiError("the demo deck doesn't answer $path")),
-                HttpStatusCode.NotFound,
-                json,
-            )
+    /** One demo deck's state: what Approve All, Undo and answers changed, kept while the app runs. */
+    private class State {
+        var inbox = DemoDeck.inbox
+        var work = DemoDeck.work
+        var nextAnswer = 100L
+        var batches = 0
+    }
+
+    fun http(): HttpClient {
+        val state = State()
+        return HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath.removePrefix("/api/v1")
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            fun <T> ok(serializer: KSerializer<T>, value: T) = respond(DeckJson.encodeToString(serializer, value), headers = json)
+            fun body() = (request.body as? TextContent)?.text.orEmpty()
+            settle(state)
+            when (path) {
+                "/auth/state" -> ok(AuthState.serializer(), AuthState(signed_in = true))
+                "/auth/logout" -> ok(AuthState.serializer(), AuthState(signed_in = false))
+                "/inbox" -> ok(Inbox.serializer(), if (request.url.parameters["doc"] == "work") state.work else state.inbox)
+                "/documents" -> ok(ListSerializer(Document.serializer()), documents)
+                "/board" -> ok(Board.serializer(), board)
+                "/sessions" -> ok(ListSerializer(SessionRow.serializer()), sessions)
+                "/report/approve" -> {
+                    val req = DeckJson.decodeFromString(ApproveReport.serializer(), body())
+                    val which = if (req.report_id == state.work.report?.id) state.work else state.inbox
+                    val cards = defaults(which).filter { it !in which.finished_cards }
+                    val wait = if (cards.isNotEmpty() && cards.all { it in req.on_screen }) 1 else 5
+                    val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards)
+                    if (which === state.work) state.work = which.copy(approving = approving) else state.inbox = which.copy(approving = approving)
+                    ok(Approving.serializer(), approving)
+                }
+                "/decisions/undo" -> {
+                    state.inbox = state.inbox.copy(approving = null)
+                    state.work = state.work.copy(approving = null)
+                    respond("null", headers = json)
+                }
+                "/decisions/stop" -> ok(StopResult.serializer(), StopResult())
+                "/report/answers" -> {
+                    val add = DeckJson.decodeFromString(ReportAnswerAdd.serializer(), body())
+                    val answer = ReportAnswer(++state.nextAnswer, add.report_version, add.control, add.kind, add.about, add.value, AT, cards = add.cards)
+                    val work = add.report_id == state.work.report?.id
+                    val which = if (work) state.work else state.inbox
+                    val report = which.report!!.copy(answers = which.report.answers + answer)
+                    if (work) state.work = which.copy(report = report) else state.inbox = which.copy(report = report)
+                    ok(Report.serializer(), report)
+                }
+                else -> respond(
+                    DeckJson.encodeToString(ApiError.serializer(), ApiError("the demo deck doesn't answer $path")),
+                    HttpStatusCode.NotFound,
+                    json,
+                )
+            }
+        }) { deckDefaults() }
+    }
+
+    /** An Approve All whose window has ended: its cards are done. */
+    private fun settle(state: State) {
+        val now = Clock.System.now()
+        fun done(inbox: Inbox): Inbox {
+            val a = inbox.approving ?: return inbox
+            if (Instant.parse(a.release_at) > now) return inbox
+            return inbox.copy(approving = null, finished_cards = inbox.finished_cards + a.cards)
         }
-    }) { deckDefaults() }
+        state.inbox = done(state.inbox)
+        state.work = done(state.work)
+    }
+
+    /** The cards of a report's defaults that the person didn't change. */
+    private fun defaults(inbox: Inbox): List<Long> {
+        val report = inbox.report ?: return emptyList()
+        val changed = report.answers.filter { it.kind == "change" }.map { it.control }.toSet()
+        return ReportText.parse(report.markdown).filterIsInstance<Block.Item>().flatMap { it.tags }.filterIsInstance<Tag.Default>()
+            .filter { (it.id ?: "") !in changed }
+            .flatMap { it.cards }
+    }
+
+    val documents = listOf(
+        Document(1, "inbox", "Inbox", "Inbox", "inbox", 0),
+        Document(2, "work", "Work", "Work", "work", 1),
+    )
+
+    private const val NOW = "2026-12-01T08:41:00Z"
+
+    val board = Board(
+        rows = listOf(
+            BoardRow("laptop", "a1b2c3d4", "billing", "waiting", "Refund for Harbour Lights", 60, story = "sc-412", status_since = "2026-12-01T08:20:00Z", updated_at = NOW),
+            BoardRow("server", "e5f6a7b8", "website", "working", "New pricing page", 80, story = "sc-398", pr = "acme/site#77", status_since = NOW, updated_at = NOW),
+            BoardRow("server", "c9d0e1f2", "triage", "working", "Email triage", ongoing = true, status_since = NOW, updated_at = NOW),
+            BoardRow("laptop", "a3b4c5d6", "docs", "idle", "API guide for webhooks", 100, status_since = "2026-12-01T08:30:00Z", updated_at = "2026-12-01T08:29:00Z"),
+        ),
+    )
+
+    val sessions = listOf(
+        SessionRow("server", "e5f6a7b8", "website", "site", "Building the new pricing page's comparison table.", "working", NOW, running = true),
+        SessionRow("laptop", "a1b2c3d4", "billing", "billing", "Asks whether to refund the December charge in full.", "blocked", NOW, running = true),
+        SessionRow("server", "c9d0e1f2", "triage", "mail", "Sorted 14 new emails; three wait in the Inbox.", "idle", NOW, running = true),
+        SessionRow("laptop", "a3b4c5d6", "docs", "site", "Wrote the webhooks guide and opened its PR.", "done", NOW, closed_at = "2026-11-30T17:02:00Z"),
+    )
 
     private const val AT = "2026-12-01T08:41:00Z"
 
@@ -70,6 +174,25 @@ object DemoDeck {
           <Default id="archive-all" cards="c_104 c_105">archive all</Default>
         - The weekly newsletter from Kiwi Builders.
     """.trimIndent()
+
+    val work = Inbox(
+        report = Report(
+            id = 2,
+            version = 3,
+            document_id = 2,
+            markdown = """
+                # Work
+                ## Waiting on you
+                - **billing** asks whether to refund Harbour Lights' December charge in full (${'$'}400).
+                  <Ask id="refund" options="Refund in full|Refund half|Don't refund" other>Which refund?</Ask>
+                ## Working
+                - **website** has the new pricing page's PR open, CI green.
+                - **docs** finished the webhooks guide. <Default id="docs-wrap">wrap up the session</Default>
+            """.trimIndent(),
+            posted_by = SessionRef(node = "server", tab = "overseer"),
+            updated_at = AT,
+        ),
+    )
 
     val inbox = Inbox(
         actions = listOf(

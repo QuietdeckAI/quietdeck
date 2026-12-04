@@ -30,10 +30,19 @@ only way onto a phone.
   UserDefaults or SharedPreferences. Settings on the deck lists the phone and signs it out.
 - **The deck's API** (`core/DeckClient.kt`): Ktor's client over URLSession or OkHttp, the v1 routes with the phone's
   token, and the event stream (`/events`, server-sent events), opened again after it drops, refetching what changed.
-- **The Inbox** draws the triage report (`core/ReportText.kt` reads its Markdown and its `<Default>` and `<Ask>`
-  tags), read-only until stage 3.
+- **The reports** (`ui/ReportScreen.kt`): each of the deck's documents (`/documents`: the Inbox, Work…) is a tab
+  at the bottom, drawn from its report's Markdown (`core/ReportText.kt` reads it and its `<Default>` and `<Ask>`
+  tags). Change on a default, a choice or Other on a question, and a reply in a question panel wait five seconds with
+  Undo (`AppModel.answer` and `takeBack`), then go to `/report/answers`. Approve All sends the cards of the defaults
+  visible in the list at the tap as `on_screen` (they settle in a second rather than five), sends any answer still in
+  its window first, then shows Undo with the seconds left, and Stop while anything runs. Toasts say what Approve All
+  left alone or what didn't send; buttons tap with haptics.
+- **Status and Sessions** (`ui/BoardScreens.kt`): the agents' board (`/board`) grouped as on the web, with progress,
+  stories and PRs, and every session (`/sessions`), running ones first. Pull down to refresh; the event stream
+  refreshes what changed.
 - **The made-up deck:** "Look around a demo deck" on the sign-in screen, or `-demo` at launch, opens on
-  `demo/DemoDeck.kt`, answered inside the app through Ktor's mock engine; it keeps nothing on the phone.
+  `demo/DemoDeck.kt`, answered inside the app through Ktor's mock engine: an Inbox and Work, a board and sessions, and
+  Approve All, Undo and answers that change it while the app runs; it keeps nothing on the phone.
 - **The icon** is the deck's (`web/public/icon.svg`), drawn as PNGs by `scripts/make-icons.py`.
 - Launch arguments: `-demo` (the made-up deck), `-demoTheme light` or `dark` (otherwise it follows the phone). On iOS
   pass them to `xcrun simctl launch`; on Android as the activity's `args` extra

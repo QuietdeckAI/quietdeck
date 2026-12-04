@@ -53,7 +53,7 @@ private object Started {
 }
 
 /** With `-demo`: a phone that keeps nothing and has no sign-in sheet. */
-private object DemoPhone : Phone {
+internal object DemoPhone : Phone {
     override val name = "Demo"
     override val settings = MemoryKeep()
     override val secrets = MemoryKeep()

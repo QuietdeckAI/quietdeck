@@ -421,3 +421,9 @@ iOS and putting it on Nathan's phone, from the session that built Fleetlayer's a
 and never in the repository, automatic signing; Nathan installs Release builds straight to his phone
 (`xcrun devicectl device install app`) rather than through TestFlight. Where it lives: `apps/mobile/README.md`, and
 fleetlayer's `docs/guides/phone-app.md`.
+
+A footgun in Kotlin Multiplatform with Ktor: on iOS, Ktor's Darwin engine runs a streaming response's block on
+Dispatchers.IO, so a plain `flow { }` that emits from inside `execute { }` fails with "Flow invariant is violated" (the
+JVM and Android tests pass, only the iOS simulator's fail). Emit from a `channelFlow { send(…) }` instead. Found in
+the phone app's event stream (a57728d, 4 December), from the iOS test report Mobile CI uploads when a test fails.
+Where it lives: `apps/mobile/shared/.../core/DeckClient.kt` (`events()`) and its comment.

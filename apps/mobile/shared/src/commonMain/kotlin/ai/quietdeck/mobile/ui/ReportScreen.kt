@@ -1,0 +1,381 @@
+package ai.quietdeck.mobile.ui
+
+import ai.quietdeck.mobile.app.AppModel
+import ai.quietdeck.mobile.app.Loaded
+import ai.quietdeck.mobile.app.Pending
+import ai.quietdeck.mobile.core.Block
+import ai.quietdeck.mobile.core.Inbox
+import ai.quietdeck.mobile.core.Report
+import ai.quietdeck.mobile.core.ReportAnswer
+import ai.quietdeck.mobile.core.ReportText
+import ai.quietdeck.mobile.core.Tag
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.dp
+
+/** How the report screen reaches the model: one document's report, and what the person does on it. */
+private class Actions(val model: AppModel, val doc: String, val report: Report, val pending: Map<String, Pending>) {
+    fun waiting(control: String): String? = pending["$doc/$control"]?.answer?.value
+
+    fun answer(control: String, kind: String, about: String, value: String, cards: String? = null) =
+        model.answer(doc, report, control, kind, about, value, cards)
+
+    fun takeBack(control: String): String? = model.takeBack(doc, control)
+}
+
+/**
+ * A document's report (the Inbox, Work…), as the web app shows it on a phone: each item with what the agent will do
+ * (its defaults, which the person can change) and the questions it asks, Approve All at the bottom, and pull to
+ * refresh.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
+    LaunchedEffect(doc) { model.want(doc) }
+    val reports by model.reports.collectAsState()
+    val pending by model.pending.collectAsState()
+    val sending by model.approving.collectAsState()
+    val loaded = reports[doc] ?: Loaded(loading = true)
+    val inbox = loaded.value
+    val report = inbox?.report
+    val blocks = remember(report?.markdown) { report?.markdown?.let(ReportText::parse).orEmpty() }
+    val list = rememberLazyListState()
+    val direction = LocalLayoutDirection.current
+    val showBar = inbox != null && report != null && !report.finished
+    Column(Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = loaded.loading && inbox != null,
+            onRefresh = { model.refreshReport(doc) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = contentPadding) {
+                loaded.problem?.let { problem -> item(key = "problem") { Notice(problem) } }
+                when {
+                    inbox == null && loaded.loading -> item(key = "quiet") { Quiet("Loading…") }
+                    report == null && inbox != null -> item(key = "quiet") { Quiet("No report yet.") }
+                    report != null && report.finished -> item(key = "quiet") { Quiet("All done.") }
+                }
+                if (inbox != null && report != null && !report.finished) {
+                    val actions = Actions(model, doc, report, pending)
+                    itemsIndexed(blocks, key = { index, _ -> "b$index" }) { index, block ->
+                        BlockView(block, first = index == 0, inbox = inbox, actions = actions)
+                    }
+                    item(key = "end") { Spacer(Modifier.height(24.dp)) }
+                }
+            }
+        }
+        if (showBar) {
+            ApproveBar(
+                inbox = inbox,
+                blocks = blocks,
+                sending = sending,
+                approve = { model.approveAll(doc, onScreen(list, blocks)) },
+                undo = { batch -> model.undo(doc, batch) },
+                stop = { model.stop(doc) },
+                modifier = Modifier.padding(
+                    start = contentPadding.calculateStartPadding(direction),
+                    end = contentPadding.calculateEndPadding(direction),
+                ),
+            )
+        }
+    }
+}
+
+/** The cards of the defaults on screen at the tap: those settle in a second rather than five (`on_screen`). */
+private fun onScreen(list: LazyListState, blocks: List<Block>): List<Long> =
+    list.layoutInfo.visibleItemsInfo
+        .mapNotNull { (it.key as? String)?.removePrefix("b")?.toIntOrNull() }
+        .mapNotNull { blocks.getOrNull(it) as? Block.Item }
+        .flatMap { item -> item.tags.filterIsInstance<Tag.Default>().flatMap { it.cards } }
+        .distinct()
+
+/** The defaults still waiting: what Approve All would approve. */
+private fun open(blocks: List<Block>, inbox: Inbox): Int =
+    blocks.filterIsInstance<Block.Item>().flatMap { it.tags }.filterIsInstance<Tag.Default>()
+        .count { tag -> tag.cards.isNotEmpty() && !tag.cards.all { it in inbox.finished_cards } }
+
+/**
+ * The one button, then Undo for the undo window, and Stop while anything runs (the web app's ApproveAllBar). It
+ * never counts what's waiting.
+ */
+@Composable
+private fun ApproveBar(
+    inbox: Inbox,
+    blocks: List<Block>,
+    sending: Boolean,
+    approve: () -> Unit,
+    undo: (String) -> Unit,
+    stop: () -> Unit,
+    modifier: Modifier,
+) {
+    val colours = Deck.colours
+    val approving = inbox.approving
+    val nothing = open(blocks, inbox) == 0 && inbox.timeline.isEmpty()
+    if (nothing && approving == null && !inbox.running && !sending) return
+    // Undo and Approve All share the corner: a tap meant for Undo that lands just after the window must not approve
+    // what's on screen now, so Approve All waits a moment after each window.
+    var settling by remember { mutableStateOf(false) }
+    var lastBatch by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(approving?.batch) {
+        if (approving != null) {
+            lastBatch = approving.batch
+        } else if (lastBatch != null) {
+            lastBatch = null
+            settling = true
+            kotlinx.coroutines.delay(1_500)
+            settling = false
+        }
+    }
+    val now = now(every = 250)
+    Column(Modifier.fillMaxWidth().background(colours.paper2)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colours.rule))
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val words = when {
+                approving != null -> {
+                    val left = ((millis(approving.release_at) ?: now) - now).coerceAtLeast(0) / 1000 + 1
+                    val n = approving.cards.size
+                    "Approving ${if (n == 1) "1 card" else "$n cards"} · ${left}s"
+                }
+                sending -> "Approving…"
+                inbox.running -> "Working…"
+                else -> null
+            }
+            BasicText(words.orEmpty(), style = Type.small.copy(color = colours.muted), modifier = Modifier.weight(1f))
+            if (inbox.running) Pill("Stop", danger = true, onClick = stop)
+            when {
+                approving != null -> Pill("Undo", onClick = { undo(approving.batch) })
+                !nothing -> Pill("Approve All", strong = true, enabled = !sending && !settling, onClick = approve)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockView(block: Block, first: Boolean, inbox: Inbox, actions: Actions) {
+    val colours = Deck.colours
+    when (block) {
+        is Block.Heading -> BasicText(
+            spans(block.text),
+            style = if (block.level == 1) Type.title else Type.heading,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (first) 8.dp else 28.dp, bottom = 10.dp),
+        )
+        is Block.Paragraph -> BasicText(spans(block.text), style = Type.body, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        is Block.Rule -> Box(Modifier.padding(20.dp).fillMaxWidth().height(1.dp).background(colours.rule))
+        is Block.Item -> ItemView(block, inbox, actions)
+    }
+}
+
+@Composable
+private fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
+    val colours = Deck.colours
+    val indent = (item.depth * 16).dp
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp + indent, end = 20.dp, top = 7.dp, bottom = 7.dp)) {
+        BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (item.text.isNotEmpty()) BasicText(spans(item.text), style = Type.body)
+            for (tag in item.tags) {
+                when (tag) {
+                    is Tag.Default -> DefaultView(tag, inbox, actions)
+                    is Tag.Ask -> AskView(tag, actions)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Panel(content: @Composable () -> Unit) {
+    val colours = Deck.colours
+    Column(
+        Modifier.fillMaxWidth().background(colours.paper2, RoundedCornerShape(10.dp)).border(1.dp, colours.rule, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) { content() }
+}
+
+/** A thread under a control: what the person said, and the agent's replies. */
+@Composable
+private fun Thread(answers: List<ReportAnswer>, agent: String?) {
+    val colours = Deck.colours
+    for (answer in answers) {
+        val mine = answer.kind != "reply"
+        BasicText(
+            "${if (mine) "You" else agent ?: "Agent"}: ${answer.value}",
+            style = Type.small.copy(color = if (mine) colours.muted else colours.ink, fontStyle = if (mine) FontStyle.Italic else FontStyle.Normal),
+        )
+    }
+}
+
+/** A message waiting out its undo window, with Undo. */
+@Composable
+private fun Waiting(value: String, undo: () -> Unit) {
+    val colours = Deck.colours
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicText("Sending: $value", style = Type.small.copy(color = colours.muted, fontStyle = FontStyle.Italic), modifier = Modifier.weight(1f))
+        Pill("Undo", onClick = undo)
+    }
+}
+
+/**
+ * What the agent will do, and whether it's done. Approve All approves its cards unless the person changed it: Change
+ * tells the agent what to do instead (an answer of kind `change`, after the undo window).
+ */
+@Composable
+private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
+    val colours = Deck.colours
+    val done = tag.cards.isNotEmpty() && tag.cards.all { it in inbox.finished_cards }
+    val key = tag.id ?: "cards:${tag.cards.joinToString(" ") { "c_$it" }}"
+    val thread = actions.report.answers.filter {
+        it.control == key || (it.cards != null && ReportText.cardIds(it.cards).any { c -> c in tag.cards })
+    }
+    var open by rememberSaveable(key) { mutableStateOf(false) }
+    var draft by rememberSaveable(key) { mutableStateOf("") }
+    val waiting = actions.waiting(key)
+    Panel {
+        Row(verticalAlignment = Alignment.Top) {
+            BasicText(if (done) "✓" else "→", style = Type.body.copy(color = if (done) colours.ok else colours.accentText), modifier = Modifier.width(20.dp))
+            BasicText(
+                tag.about,
+                style = Type.body.copy(color = if (done) colours.neutral else colours.ink),
+                modifier = Modifier.weight(1f),
+            )
+            if (!done && !open && waiting == null) {
+                BasicText(
+                    "Change",
+                    style = Type.small.copy(color = colours.accentText),
+                    modifier = Modifier.padding(start = 8.dp).clickable { open = true }.padding(4.dp),
+                )
+            }
+        }
+        if (thread.isNotEmpty()) Column(Modifier.padding(start = 20.dp)) { Thread(thread, actions.report.posted_by?.tab) }
+        if (waiting != null) {
+            Waiting(waiting) {
+                draft = actions.takeBack(key).orEmpty()
+                open = true
+            }
+        } else if (open) {
+            ReplyBox(draft, { draft = it }, "What should it do instead?") {
+                val value = draft.trim()
+                if (value.isNotEmpty()) {
+                    actions.answer(key, "change", tag.about, value)
+                    draft = ""
+                    open = false
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A question the agent asks: its options (and Other, when it takes one), or a question answered in words. A choice
+ * waits out the undo window, then goes as an answer of kind `choice`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AskView(tag: Tag.Ask, actions: Actions) {
+    val colours = Deck.colours
+    val control = tag.id ?: "ask:${tag.question}"
+    val thread = actions.report.answers.filter { it.control == control }
+    val picked = thread.lastOrNull { it.kind == "choice" }?.value
+    val waiting = actions.waiting(control)
+    val cards = tag.cards.takeIf { it.isNotEmpty() }?.joinToString(" ") { "c_$it" }
+    var other by rememberSaveable(control) { mutableStateOf(false) }
+    var draft by rememberSaveable(control) { mutableStateOf("") }
+    val words = tag.options.isEmpty()
+    Panel {
+        BasicText(tag.question, style = Type.body.copy(color = colours.ink))
+        if (!words) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in tag.options) {
+                    val on = (waiting ?: picked) == option
+                    Pill(option, strong = on, onClick = {
+                        other = false
+                        actions.answer(control, "choice", tag.question, option, cards)
+                    })
+                }
+                if (tag.other) Pill("Other", strong = other, onClick = { other = !other })
+            }
+        }
+        if (words) Thread(thread, actions.report.posted_by?.tab)
+        if (waiting != null && (words || waiting !in tag.options)) {
+            Waiting(waiting) {
+                val back = actions.takeBack(control).orEmpty()
+                if (words || back !in tag.options) {
+                    draft = back
+                    other = !words
+                }
+            }
+        } else if (waiting != null) {
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                Pill("Undo", onClick = { actions.takeBack(control) })
+            }
+        } else if (words || other) {
+            ReplyBox(draft, { draft = it }, if (words) "Your answer" else "Something else") {
+                val value = draft.trim()
+                if (value.isNotEmpty()) {
+                    actions.answer(control, "choice", tag.question, value, cards)
+                    draft = ""
+                    other = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Quiet(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) {
+        BasicText(text, style = Type.heading.copy(color = Deck.colours.neutral))
+    }
+}
+
+@Composable
+fun Notice(text: String) {
+    val colours = Deck.colours
+    BasicText(
+        text,
+        style = Type.small.copy(color = colours.danger),
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()
+            .background(colours.paper2, RoundedCornerShape(8.dp)).padding(10.dp),
+    )
+}

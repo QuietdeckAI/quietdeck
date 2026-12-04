@@ -80,7 +80,78 @@ data class Report(
 data class TimelineEntry(val id: Long, val text: String, val count: Int = 1, val created_at: String = "")
 
 @Serializable
-data class Approving(val batch: String, val release_at: String, val cards: List<Long> = emptyList())
+data class Skipped(val card_id: Long, val reason: String)
+
+/** What Approve All did: nothing is released until `release_at`, and Undo with `batch` cancels it until then. */
+@Serializable
+data class Approving(val batch: String, val release_at: String, val cards: List<Long> = emptyList(), val skipped: List<Skipped> = emptyList())
+
+/** Approve All for a report: the deck approves the cards of each `<Default>` the person didn't change. */
+@Serializable
+data class ApproveReport(val report_id: Long, val report_version: Long, val timeline: List<Long>, val on_screen: List<Long>)
+
+@Serializable
+data class Batch(val batch: String)
+
+@Serializable
+data class StopResult(val actions: Int = 0, val decisions: Int = 0)
+
+/** An answer from the Inbox: a choice on an `<Ask>`, or a change to a `<Default>` (or a reply in a question panel). */
+@Serializable
+data class ReportAnswerAdd(
+    val report_id: Long,
+    val report_version: Long,
+    val control: String,
+    val kind: String,
+    val about: String,
+    val value: String,
+    val cards: String? = null,
+)
+
+/** A document agents write (`GET /documents`): the Inbox, Work… Each sits under a top-level tab. */
+@Serializable
+data class Document(val id: Long, val slug: String, val name: String, val tab: String, val kind: String = "", val position: Int = 0)
+
+/** One agent's row on the Status board (`GET /board`). */
+@Serializable
+data class BoardRow(
+    val node: String,
+    val session_id: String,
+    val tab: String? = null,
+    val group: String = "",
+    val title: String? = null,
+    val progress: Int? = null,
+    val ongoing: Boolean = false,
+    val story: String? = null,
+    val story_url: String? = null,
+    val pr: String? = null,
+    val pr_url: String? = null,
+    val updated_at: String? = null,
+    val summary: String? = null,
+    val status_since: String = "",
+    val checkin_at: String? = null,
+)
+
+@Serializable
+data class Board(val rows: List<BoardRow> = emptyList(), val checkins: Boolean = false)
+
+/** A session as the deck serves it (`GET /sessions`): the fields the phone shows. */
+@Serializable
+data class SessionRow(
+    val node: String,
+    val session_id: String,
+    val tab: String? = null,
+    val project: String? = null,
+    val sentence: String? = null,
+    val status: String = "",
+    val status_changed_at: String = "",
+    val running: Boolean = false,
+    val node_online: Boolean = true,
+    val last_activity: String? = null,
+    val cwd: String? = null,
+    val closed_at: String? = null,
+    val pushed_at: String? = null,
+)
 
 /** The Inbox (`GET /inbox`): the triage agent's report, and the cards it names. */
 @Serializable

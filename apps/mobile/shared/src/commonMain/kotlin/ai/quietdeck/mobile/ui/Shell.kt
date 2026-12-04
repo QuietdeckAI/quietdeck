@@ -2,10 +2,10 @@ package ai.quietdeck.mobile.ui
 
 import ai.quietdeck.mobile.app.AppModel
 import ai.quietdeck.mobile.app.Screen
+import ai.quietdeck.mobile.core.Document
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,17 +46,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The deck's tabs on a phone, as the web app's phone layout has them. */
-enum class Tab(val title: String) {
-    Inbox("Inbox"),
-    Work("Work"),
-    Status("Status"),
-    Sessions("Sessions"),
+/** A tab at the bottom: one of the deck's documents (the Inbox, Work…), or Status or Sessions. */
+sealed interface Tab {
+    val title: String
+
+    data class Doc(override val title: String, val slug: String) : Tab
+
+    data object Status : Tab {
+        override val title = "Status"
+    }
+
+    data object Sessions : Tab {
+        override val title = "Sessions"
+    }
+
+    companion object {
+        /** Before the deck has said which documents it has: the two every deck starts with. */
+        val DEFAULT_DOCS = listOf(Doc("Inbox", AppModel.INBOX), Doc("Work", "work"))
+
+        /** The deck's documents' top-level tabs, each showing its first document, then Status and Sessions. */
+        fun of(documents: List<Document>?): List<Tab> {
+            val docs = documents?.sortedBy { it.position }?.groupBy { it.tab }?.map { (name, docs) -> Doc(name, docs.first().slug) }
+            return docs.orEmpty().ifEmpty { DEFAULT_DOCS } + listOf(Status, Sessions)
+        }
+    }
 }
 
 /** The whole app's frame: signing in, or the deck's tabs. */
 @Composable
-fun Root(model: AppModel, start: Tab = Tab.Inbox) {
+fun Root(model: AppModel, start: String = "Inbox") {
     val screen by model.screen.collectAsState()
     when (val s = screen) {
         is Screen.SignedOut -> SignInScreen(s, model::signIn, model::demo)
@@ -65,10 +84,13 @@ fun Root(model: AppModel, start: Tab = Tab.Inbox) {
 
 /** The current tab's screen above a tab bar, inside the phone's safe areas. */
 @Composable
-fun Shell(model: AppModel, deck: Screen.OnDeck, start: Tab = Tab.Inbox) {
+fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
     val colours = Deck.colours
-    var tab by rememberSaveable { mutableStateOf(start) }
-    val inbox by model.inbox.collectAsState()
+    var picked by rememberSaveable { mutableStateOf(start) }
+    val documents by model.documents.collectAsState()
+    val toast by model.toast.collectAsState()
+    val tabs = remember(documents.value) { Tab.of(documents.value) }
+    val tab = tabs.firstOrNull { it.title == picked } ?: tabs.first()
     val top = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
     val direction = LocalLayoutDirection.current
     Column(Modifier.fillMaxSize().background(colours.paper)) {
@@ -79,17 +101,14 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: Tab = Tab.Inbox) {
                 top = top.calculateTopPadding() + 8.dp,
             )
             when (tab) {
-                Tab.Inbox -> InboxScreen(inbox, model::refresh, padding)
-                else -> Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BasicText(tab.title, style = Type.title)
-                        BasicText("This screen comes in the next stage of the phone app.", style = Type.body.copy(color = colours.neutral))
-                    }
-                }
+                is Tab.Doc -> ReportScreen(model, tab.slug, padding)
+                Tab.Status -> StatusScreen(model, padding)
+                Tab.Sessions -> SessionsScreen(model, padding)
             }
             DeckMenu(deck, model::signOut, Modifier.align(Alignment.TopEnd).padding(top).padding(end = 12.dp, top = 6.dp))
+            ToastView(toast, model::dismiss, Modifier.align(Alignment.BottomCenter))
         }
-        TabBar(tab) { tab = it }
+        TabBar(tabs, tab) { picked = it.title }
     }
 }
 
@@ -122,7 +141,7 @@ private fun DeckMenu(deck: Screen.OnDeck, signOut: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun TabBar(current: Tab, pick: (Tab) -> Unit) {
+private fun TabBar(tabs: List<Tab>, current: Tab, pick: (Tab) -> Unit) {
     val colours = Deck.colours
     Column(Modifier.fillMaxWidth().background(colours.paper2)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colours.rule))
@@ -132,7 +151,7 @@ private fun TabBar(current: Tab, pick: (Tab) -> Unit) {
                 .height(52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Tab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val on = tab == current
                 Box(
                     Modifier.weight(1f).fillMaxSize()
