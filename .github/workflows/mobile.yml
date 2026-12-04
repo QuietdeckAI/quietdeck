@@ -55,20 +55,24 @@ jobs:
           cache-to: type=gha,scope=quietdeck-kmp,mode=max
       # Gradle's downloads, kept between runs: without them every run fetches everything from Maven Central, which
       # answers a busy runner's address with HTTP 429. A change of versions starts from the last cache, not from nothing.
+      # The build files are in the key too: a cache that hits exactly is never saved again, so a dependency added in a
+      # build file (compose.desktop for the screenshots) was fetched afresh on every run until the key changed.
       - uses: actions/cache@v4
         with:
           path: |
             apps/mobile/.gradle-home/caches
             apps/mobile/.gradle-home/wrapper
-          key: kmp-gradle-${{ hashFiles('apps/mobile/gradle/libs.versions.toml', 'apps/mobile/gradle/wrapper/gradle-wrapper.properties') }}
+          key: kmp-gradle-${{ hashFiles('apps/mobile/gradle/libs.versions.toml', 'apps/mobile/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/**/*.gradle.kts') }}
           restore-keys: kmp-gradle-
-      # A failed first try runs once more, refreshing what's cached and with --info, so the log says why (the lines
-      # naming what couldn't be fetched). That's how the 429s above were found.
+      # A failed first try runs once more after a pause, with --info, so the log says why (the lines naming what
+      # couldn't be fetched). That's how the 429s above were found. Not --refresh-dependencies: it fetches everything
+      # again, which is what draws the 429s.
       - name: Shared tests (JVM, Android host)
         run: |
           kmp() { docker run --rm -v "$PWD/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh "$@"; }
-          kmp test || { echo "::warning::Gradle failed; trying once more with --refresh-dependencies --info"
-            kmp test --refresh-dependencies --info > gradle-retry.log 2>&1 || { grep -iE "could not|refused|status code|timed out|unknown host|ssl" gradle-retry.log | head -40; tail -40 gradle-retry.log; exit 1; }
+          kmp test || { echo "::warning::Gradle failed; trying once more with --info in 30 seconds"
+            sleep 30
+            kmp test --info > gradle-retry.log 2>&1 || { grep -iE "could not|refused|status code|timed out|unknown host|ssl" gradle-retry.log | head -40; tail -40 gradle-retry.log; exit 1; }
             grep -iE "could not|refused|status code|timed out|unknown host" gradle-retry.log | head -20 || true; }
       - name: Android debug APK
         run: docker run --rm -v "$PWD/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh android
@@ -96,7 +100,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.konan
-          key: kmp-ios-${{ hashFiles('apps/mobile/gradle/libs.versions.toml', 'apps/mobile/gradle/wrapper/gradle-wrapper.properties') }}
+          key: kmp-ios-${{ hashFiles('apps/mobile/gradle/libs.versions.toml', 'apps/mobile/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/**/*.gradle.kts') }}
       - name: Shared tests (iOS simulator)
         working-directory: apps/mobile
         run: ./gradlew --console=plain :shared:iosSimulatorArm64Test
