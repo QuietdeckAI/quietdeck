@@ -61,12 +61,13 @@ fixed, and never commit screenshots. Run the shots locally with `pnpm build && p
 
 ## Watching CI
 
-Pushing main deploys the deck, and CI takes about 15 minutes. Watch it with
-`timeout 1020 gh run watch <id> --interval 60 --exit-status`. Never use the default 3-second polling, and never loop
-over `gh run list`. Every agent on Nathan's account shares one GitHub API limit (5,000 calls an hour). On 27 November
-2026, several sessions watching at once used it up, and every session's `gh` failed for 35 minutes. When `gh` answers
-403, `gh api rate_limit` says when it resets. Several sessions push to main, so a newer push cancels the run before
-it: watch the newest run that contains your commit.
+Pushing main deploys the deck, and CI takes about 15 minutes. Don't watch it: after a push, run
+`fleetlayer subscribe ci --commit` in your checkout and stop. Each workflow's result for your commit arrives as a
+message, and the subscription ends by itself. Only if it says nothing arrived, check once with `gh run view <id>`.
+Never run `gh run watch`, `gh pr checks --watch` or a loop over `gh run list`: every agent on Nathan's account shares
+one GitHub API limit (5,000 calls an hour), and polling used it up on 27 November and 4 December 2026, failing every
+session's `gh` until the hour turned. When `gh` answers 403, `gh api rate_limit` says when it resets. Several sessions
+push to main, so a newer push can cancel your run: the newest run that contains your commit is the one that counts.
 
 ## Guides to write
 
