@@ -18,6 +18,7 @@ import { SessionPageScreen } from "@/screens/SessionPage";
 import { SessionsScreen } from "@/screens/Sessions";
 import { SettingsScreen } from "@/screens/Settings";
 import { SignInScreen } from "@/screens/SignIn";
+import { PhoneScreen } from "@/screens/Phone";
 import { SnapshotScreen } from "@/screens/Snapshot";
 import type { AuthState } from "@/types/AuthState";
 import { tabAt, topTabs, useDocuments } from "@/lib/documents";
@@ -51,6 +52,8 @@ export function App() {
     );
   }
   if (!signedIn) return <SignInScreen setupNeeded={auth.data.setup_needed} signin={auth.data.signin ?? false} />;
+  // The phone app's sign-in sheet: a page of its own, without the deck's header.
+  if (window.location.pathname === "/phone") return <PhoneScreen />;
   return (
     // One column at least the screen's height: the header, then the screen, which can fill the rest (the Inbox does,
     // so its bar sits at the bottom with no scroll), without adding up pixel heights that rounding can upset.

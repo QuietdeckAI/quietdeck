@@ -16,17 +16,21 @@
 #   scripts/on-dev clean    delete this checkout's copy and target/ there
 #
 # The checkout is the one the current directory is in (the main one or a worktree); its name there is its directory's.
+# QUIETDECK_DEV_HOST=<ssh host> QUIETDECK_DEV_SLOT=<lease kind> build elsewhere while docspring-dev is down (Fleetlayer's
+# overflow boxes: `fleetlayer lease list` names them, and fleetlayer's .dev-host their hosts), e.g.
+# QUIETDECK_DEV_HOST=root@62.238.47.181 QUIETDECK_DEV_SLOT=agents-build-2.
 # The web app (pnpm, Vite, Playwright) still runs here. The dev deck, whose data stays on this Mac, is built here with
 # scripts/dev-deck-build, which compiles only the server with a small target directory of its own.
 set -euo pipefail
-host=docspring-dev.hs
+host=${QUIETDECK_DEV_HOST:-docspring-dev.hs}
+[ -n "${QUIETDECK_DEV_SLOT:-}" ] && export FLEETLAYER_DEV_SLOT_RESOURCE=$QUIETDECK_DEV_SLOT
 remote_root=/opt/code/quietdeck/checkouts
 dir=$(git rev-parse --show-toplevel)
 name=$(basename "$dir")
 remote=$remote_root/$name
 
 die() { echo "scripts/on-dev: $*" >&2; exit 1; }
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -gt 0 ] || usage
 cmd=$1; shift
 
@@ -83,7 +87,9 @@ case $cmd in
     versions=$(sed -n 's/^\([A-Z_]*=.*\)$/--build-arg \1/p' "$dir/apps/mobile/kmp-versions.env")
     # shellcheck disable=SC2086
     run docker build -q $versions -t quietdeck-kmp apps/mobile/docker
-    run docker run --rm --memory 6g --cpus 8 --cpuset-cpus=0-23 -v "$remote/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh "$@"
+    cpuset=--cpuset-cpus=0-23
+    [ -n "${QUIETDECK_DEV_HOST:-}" ] && cpuset=
+    run docker run --rm --memory 6g --cpus 8 $cpuset -v "$remote/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh "$@"
     if [ "${1:-}" = android ]; then
       mkdir -p "$dir/apps/mobile/out" && rsync -a "$host:$remote/apps/mobile/out/quietdeck-debug.apk" "$dir/apps/mobile/out/"
     fi

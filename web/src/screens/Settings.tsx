@@ -17,6 +17,7 @@ import type { DeckInfo } from "@/types/DeckInfo";
 import type { EnrolmentCode } from "@/types/EnrolmentCode";
 import type { NodeRow } from "@/types/NodeRow";
 import type { PasskeyInfo } from "@/types/PasskeyInfo";
+import type { PhoneInfo } from "@/types/PhoneInfo";
 import type { PushConfig } from "@/types/PushConfig";
 import type { PushDevice } from "@/types/PushDevice";
 import type { Settings } from "@/types/Settings";
@@ -35,6 +36,7 @@ export function SettingsScreen() {
       <IgnoredSessions />
       <Notifications />
       <Passkeys />
+      <Phones />
       <Nodes />
       <SignOut />
       <Release />
@@ -295,6 +297,47 @@ function Passkeys() {
       {(passkeys.error ?? add.error) && (
         <p role="alert" className="mt-2 text-sm text-danger">
           {(passkeys.error ?? add.error)?.message}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+/** The phones signed in with the Quietdeck app (sc-9230), shown once there's one. Signing one out ends its session. */
+function Phones() {
+  const qc = useQueryClient();
+  const phones = useQuery({ queryKey: ["phones"], queryFn: () => api<PhoneInfo[]>("/api/phones") });
+  const remove = useMutation({
+    mutationFn: (id: number) => api(`/api/phones/${id}`, { method: "DELETE" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["phones"] }),
+  });
+  if (!phones.data?.length) return null;
+  return (
+    <Section title="Phones">
+      <ul className="flex flex-col divide-y divide-rule rounded-lg border border-rule bg-paper-2">
+        {phones.data.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 p-4">
+            <div className="min-w-0 flex-1">
+              <p className="truncate">{p.name}</p>
+              <p className="text-sm text-neutral">
+                Signed in {when(p.created_at)} · last used {when(p.last_seen_at)}
+              </p>
+            </div>
+            <Button
+              variant="quiet"
+              size="icon"
+              aria-label={`Sign ${p.name} out`}
+              loading={remove.isPending && remove.variables === p.id}
+              onClick={() => remove.mutate(p.id)}
+            >
+              {!(remove.isPending && remove.variables === p.id) && <Trash2 />}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {remove.error && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {remove.error.message}
         </p>
       )}
     </Section>

@@ -36,7 +36,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.15.0";
+pub const API_VERSION: &str = "1.16.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -104,7 +104,9 @@ pub const TAGS: &[(&str, &str)] = &[
     (
         "auth",
         "Passkey sign-in for the owner's browsers. The first passkey takes a one-time setup code from the deck's \
-         host; signing in sets an HttpOnly cookie, which the `owner` security scheme names.",
+         host; signing in sets an HttpOnly cookie, which the `owner` security scheme names. The phone app signs in \
+         through a signed-in browser: a one-time code (`/auth/phone/code`) swapped for a bearer token \
+         (`/auth/phone/token`), which the `phone` security scheme names.",
     ),
     (
         "nodes",
@@ -208,6 +210,10 @@ pub const OPERATIONS: &[Doc] = &[
     op("get", "/passkeys", "list_passkeys", "auth", "The owner's passkeys"),
     op("patch", "/passkeys/{id}", "rename_passkey", "auth", "Rename a passkey"),
     op("delete", "/passkeys/{id}", "remove_passkey", "auth", "Remove a passkey"),
+    op("post", "/auth/phone/code", "phone_code", "auth", "A one-time code that signs the phone app in as this browser's owner"),
+    op("post", "/auth/phone/token", "phone_token", "auth", "The phone app swaps its one-time code for a token of its own"),
+    op("get", "/phones", "list_phones", "auth", "The phones signed in to the deck"),
+    op("delete", "/phones/{id}", "remove_phone", "auth", "Sign a phone out"),
     op("get", "/nodes", "list_nodes", "nodes", "The enrolled nodes"),
     op("post", "/nodes/enroll", "enroll", "nodes", "Enrol a node with a one-time enrolment code"),
     op("post", "/nodes/enrolment-codes", "new_code", "nodes", "Make a one-time enrolment code for a new node"),
@@ -424,6 +430,7 @@ const OPEN: &[&str] = &[
     "/auth/login/start",
     "/auth/login/finish",
     "/auth/logout",
+    "/auth/phone/token",
     "/nodes/enroll",
 ];
 
@@ -450,6 +457,13 @@ fn describe(spec: &mut Value, card_input: Value, changed: Value) {
             "name": crate::passkeys::COOKIE_NAME,
             "description": "The owner in a browser, signed in with a passkey (`/auth/login/*`). Requests that change \
                 something must come from the deck's own origin.",
+        },
+        "phone": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "qdp_…",
+            "description": "The owner in the phone app, with the token it swapped its one-time code for \
+                (`/auth/phone/token`). It acts as the owner wherever the `owner` cookie does.",
         },
         "session": {
             "type": "http",
@@ -478,7 +492,7 @@ fn describe(spec: &mut Value, card_input: Value, changed: Value) {
     paths[format!("{V1}/nodes/ws")]["get"]["security"] = json!([{ "node": [] }]);
     paths[format!("{V1}/events")] = json!({
         "get": {
-            "security": [{ "owner": [] }],
+            "security": [{ "owner": [] }, { "phone": [] }],
             "description": "Server-sent events. Every event is named `changed` (listen with \
                 `addEventListener(\"changed\", …)`: `onmessage` sees only unnamed events), and its `data` is a JSON \
                 string naming what changed (`Changed`), never the data itself: refetch that. `all` means the stream \
@@ -671,7 +685,7 @@ fn require(operation: &mut Operation, schemes: &[&str]) {
 
 impl OperationInput for Owner {
     fn operation_input(_ctx: &mut GenContext, operation: &mut Operation) {
-        require(operation, &["owner"]);
+        require(operation, &["owner", "phone"]);
     }
 }
 
@@ -683,7 +697,7 @@ impl OperationInput for Agent {
 
 impl OperationInput for Authed {
     fn operation_input(_ctx: &mut GenContext, operation: &mut Operation) {
-        require(operation, &["owner", "session", "node"]);
+        require(operation, &["owner", "phone", "session", "node"]);
     }
 }
 

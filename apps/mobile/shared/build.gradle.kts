@@ -36,9 +36,14 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
+            // The made-up deck answers inside the app through Ktor's mock engine (demo/DemoDeck.kt).
+            implementation(libs.ktor.client.mock)
         }
         androidMain.dependencies {
             implementation(libs.activity.compose)
+            // The sign-in sheet (Custom Tabs), over the host's FragmentActivity.
+            implementation(libs.browser)
+            implementation(libs.fragment)
             implementation(libs.ktor.client.okhttp)
         }
         jvmMain.dependencies {
@@ -50,7 +55,6 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
-            implementation(libs.ktor.client.mock)
         }
     }
 }

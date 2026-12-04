@@ -1,0 +1,166 @@
+package ai.quietdeck.mobile.core
+
+/**
+ * The triage report's Markdown, read into what the phone draws: headings, list items and paragraphs, with their
+ * inline styles, and the report's own tags (`<Default>`, `<Ask>`) as parts of their item. The web app renders the same
+ * text with markdown-to-jsx (web/src/components/Report.tsx); this reads only what reports are written with.
+ */
+sealed interface Block {
+    data class Heading(val level: Int, val text: List<Span>) : Block
+
+    data class Paragraph(val text: List<Span>) : Block
+
+    /** A list item, at `depth` (0 for the top level), with its text and the report's tags written in it. */
+    data class Item(val depth: Int, val ordered: Int?, val text: List<Span>, val tags: List<Tag>) : Block
+
+    data object Rule : Block
+}
+
+sealed interface Span {
+    val text: String
+
+    data class Plain(override val text: String) : Span
+
+    data class Bold(override val text: String) : Span
+
+    data class Italic(override val text: String) : Span
+
+    data class Code(override val text: String) : Span
+
+    data class Link(override val text: String, val url: String) : Span
+}
+
+sealed interface Tag {
+    /** `<Default id="…" cards="c_1 c_2">what the agent will do</Default>`: Approve All approves its cards. */
+    data class Default(val id: String?, val cards: List<Long>, val about: String) : Tag {
+        /** Its identity, as the web app keys it (`defaultKey`): its id, or else its cards as written. */
+        fun key(cardsAttribute: String?): String = id ?: "cards:${cardsAttribute.orEmpty()}"
+    }
+
+    /** `<Ask id="…" options="Yes|No">question</Ask>`; with no options, a question panel answered in words. */
+    data class Ask(val id: String?, val options: List<String>, val other: Boolean, val cards: List<Long>, val question: String) : Tag
+}
+
+object ReportText {
+    private val tagPattern = Regex("""<(Default|Ask)\b([^>]*)>([\s\S]*?)</\1>""")
+    private val attrPattern = Regex("""(\w+)(?:="([^"]*)")?""")
+
+    fun parse(markdown: String): List<Block> {
+        val blocks = mutableListOf<Block>()
+        val paragraph = StringBuilder()
+        fun flush() {
+            if (paragraph.isNotBlank()) blocks += Block.Paragraph(inline(paragraph.toString().trim()))
+            paragraph.clear()
+        }
+        var current: Pair<String, Int>? = null // an item's raw text so far, and its line's indent
+        var currentOrdered: Int? = null
+        fun flushItem() {
+            val (raw, indent) = current ?: return
+            val (text, tags) = tags(raw)
+            blocks += Block.Item(depth = indent / 2, ordered = currentOrdered, text = inline(text.trim()), tags = tags)
+            current = null
+        }
+        for (line in joinTags(markdown).lines()) {
+            val trimmed = line.trimStart()
+            val indent = line.length - trimmed.length
+            val heading = Regex("^(#{1,6})\\s+(.*)$").find(trimmed)
+            val bullet = Regex("^[-*+]\\s+(.*)$").find(trimmed)
+            val number = Regex("^(\\d+)[.)]\\s+(.*)$").find(trimmed)
+            when {
+                trimmed.isEmpty() -> {
+                    flushItem()
+                    flush()
+                }
+                heading != null && indent < 4 -> {
+                    flushItem()
+                    flush()
+                    blocks += Block.Heading(heading.groupValues[1].length, inline(heading.groupValues[2].trim()))
+                }
+                trimmed.matches(Regex("^(-{3,}|\\*{3,}|_{3,})$")) -> {
+                    flushItem()
+                    flush()
+                    blocks += Block.Rule
+                }
+                bullet != null -> {
+                    flushItem()
+                    flush()
+                    current = bullet.groupValues[1] to indent
+                    currentOrdered = null
+                }
+                number != null -> {
+                    flushItem()
+                    flush()
+                    current = number.groupValues[2] to indent
+                    currentOrdered = number.groupValues[1].toInt()
+                }
+                current != null -> current = current!!.first + "\n" + trimmed to current!!.second
+                else -> paragraph.append(trimmed).append(' ')
+            }
+        }
+        flushItem()
+        flush()
+        return blocks
+    }
+
+    /** A tag written across lines is read as one line, so the item it's in keeps it. */
+    private fun joinTags(markdown: String): String =
+        tagPattern.replace(markdown) { it.value.replace(Regex("\\s*\\n\\s*"), " ") }
+
+    /** Takes the report's tags out of an item's text. */
+    fun tags(raw: String): Pair<String, List<Tag>> {
+        val tags = mutableListOf<Tag>()
+        val text = tagPattern.replace(raw) { m ->
+            val attrs = attributes(m.groupValues[2])
+            val body = m.groupValues[3].trim()
+            tags += when (m.groupValues[1]) {
+                "Default" -> Tag.Default(attrs["id"], cardIds(attrs["cards"]), body)
+                else -> Tag.Ask(
+                    id = attrs["id"],
+                    options = attrs["options"]?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+                    other = attrs.containsKey("other"),
+                    cards = cardIds(attrs["cards"]),
+                    question = body,
+                )
+            }
+            ""
+        }
+        return text.replace(Regex("[ \\t]+\\n"), "\n").trim() to tags
+    }
+
+    fun attributes(text: String): Map<String, String> =
+        attrPattern.findAll(text).associate { it.groupValues[1] to it.groupValues[2] }
+
+    /** `c_12 c_13` or `12,13`: the card IDs. */
+    fun cardIds(cards: String?): List<Long> =
+        cards.orEmpty().split(Regex("[\\s,]+")).mapNotNull { it.removePrefix("c_").toLongOrNull() }
+
+    /** `**bold**`, `*italic*` / `_italic_`, `` `code` `` and `[text](url)`; anything else is plain. */
+    fun inline(text: String): List<Span> {
+        val spans = mutableListOf<Span>()
+        val plain = StringBuilder()
+        fun flush() {
+            if (plain.isNotEmpty()) spans += Span.Plain(plain.toString())
+            plain.clear()
+        }
+        var i = 0
+        while (i < text.length) {
+            val rest = text.substring(i)
+            val bold = Regex("^\\*\\*(.+?)\\*\\*").find(rest)
+            val code = Regex("^`([^`]+)`").find(rest)
+            val link = Regex("^\\[([^\\]]+)]\\(([^)\\s]+)\\)").find(rest)
+            val italic = Regex("^([*_])(?!\\s)(.+?)(?<!\\s)\\1(?![*_\\w])").find(rest)
+            when {
+                bold != null -> { flush(); spans += Span.Bold(bold.groupValues[1]); i += bold.value.length }
+                code != null -> { flush(); spans += Span.Code(code.groupValues[1]); i += code.value.length }
+                link != null -> { flush(); spans += Span.Link(link.groupValues[1], link.groupValues[2]); i += link.value.length }
+                italic != null && (i == 0 || !text[i - 1].isLetterOrDigit()) -> {
+                    flush(); spans += Span.Italic(italic.groupValues[2]); i += italic.value.length
+                }
+                rest.startsWith("\\") && rest.length > 1 -> { plain.append(rest[1]); i += 2 }
+                else -> { plain.append(text[i]); i++ }
+            }
+        }
+        flush()
+        return spans
+    }
+}

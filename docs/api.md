@@ -37,6 +37,14 @@ Each operation names the schemes it accepts:
 - **`owner`:** the owner's browser, signed in with a passkey (`/api/v1/auth/login/*`), as a cookie. Requests that
   change something must come from the deck's own origin. Sign-in through Fleetlayer, for frontends served from
   elsewhere, is planned.
+- **`phone`:** the phone app's token (`Bearer qdp_…`), which acts as the owner wherever the cookie does. The app
+  opens the deck's `/phone?state=<its own random value>` page in the system's sign-in sheet, where the owner signs in
+  as usual and taps "Sign in the app": the page asks `POST /api/v1/auth/phone/code` for a one-time code (five
+  minutes) and sends the browser to `ai.quietdeck.app:/signin?code=…&state=…`. The app checks `state` and swaps the
+  code at `POST /api/v1/auth/phone/token` for its token. The token keeps the passkey or Fleetlayer sign-in of the
+  browser that let it in (removing that passkey signs the phone out too), ends after 30 days unused, and is listed and
+  signed out under Settings, Phones (`GET /api/v1/phones`, `DELETE /api/v1/phones/{id}`), or by
+  `POST /api/v1/auth/logout` with the token.
 - **`session`:** an agent session's token (`Bearer qds_…`), which a node issues to the sessions on it.
 - **`node`:** a node's own token (`Bearer qdn_…`), from enrolment.
 

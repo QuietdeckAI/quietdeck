@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/phone/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-time code that signs the phone app in as this browser's owner */
+        post: operations["phone_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/phone/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The phone app swaps its one-time code for a token of its own */
+        post: operations["phone_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register/finish": {
         parameters: {
             query?: never;
@@ -1032,6 +1066,40 @@ export interface paths {
         head?: never;
         /** Rename a passkey */
         patch: operations["rename_passkey"];
+        trace?: never;
+    };
+    "/api/v1/phones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The phones signed in to the deck */
+        get: operations["list_phones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Sign a phone out */
+        delete: operations["remove_phone"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/pings": {
@@ -3015,6 +3083,38 @@ export interface components {
             /** @description When the batch is released to the runner. */
             release_at: string;
         };
+        /**
+         * @description A one-time code that lets the phone app sign in as this browser's owner (`POST /auth/phone/code`). The deck's
+         *     `/phone` page hands it to the app at `ai.quietdeck.app:/signin?code=…`; it works once, for two minutes.
+         */
+        PhoneCode: {
+            code: string;
+            /** Format: int64 */
+            expires_in: number;
+        };
+        /** @description A phone signed in to the deck (Settings lists them, beside passkeys). */
+        PhoneInfo: {
+            created_at: string;
+            /** Format: int64 */
+            id: number;
+            last_seen_at: string;
+            name: string;
+            /** @description The phone making this request. */
+            this_device: boolean;
+        };
+        /**
+         * @description The phone's token, sent as `Authorization: Bearer qdp_…`. It acts as the owner, ends after 30 days unused, and is
+         *     removed in Settings or by signing out.
+         */
+        PhoneToken: {
+            token: string;
+        };
+        /** @description The phone app swaps its one-time code for a token of its own (`POST /auth/phone/token`). */
+        PhoneTokenRequest: {
+            code: string;
+            /** @description The phone's name, as Settings lists it ("Nathan's iPhone"). */
+            name: string;
+        };
         Ping: {
             account?: string | null;
             body: string;
@@ -4170,6 +4270,75 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    phone_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description A one-time code that lets the phone app sign in as this browser's owner (`POST /auth/phone/code`). The deck's
+             *     `/phone` page hands it to the app at `ai.quietdeck.app:/signin?code=…`; it works once, for two minutes.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneCode"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    phone_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The phone app swaps its one-time code for a token of its own (`POST /auth/phone/token`). */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneTokenRequest"];
+            };
+        };
+        responses: {
+            /**
+             * @description The phone's token, sent as `Authorization: Bearer qdp_…`. It acts as the owner, ends after 30 days unused, and is
+             *     removed in Settings or by signing out.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneToken"];
+                };
+            };
             /** @description An error, with its message. */
             default: {
                 headers: {
@@ -5949,6 +6118,63 @@ export interface operations {
                 "application/json": components["schemas"]["PasskeyRename"];
             };
         };
+        responses: {
+            /** @description no content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    list_phones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneInfo"][];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    remove_phone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description no content */
             200: {

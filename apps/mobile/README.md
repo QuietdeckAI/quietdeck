@@ -21,10 +21,25 @@ only way onto a phone.
   doesn't find the JDK. `./gradlew :shared:iosSimulatorArm64Test` runs the shared tests on the simulator. A build for
   a phone signs with the DocSpring team, given on the command line (`DEVELOPMENT_TEAM=…`), never kept in the repository.
 - CI: `.github/workflows/mobile.yml`.
+- **Signing in** (`app/AppModel.kt`): the person types the deck's address; the app opens the deck's
+  `/phone?state=…` page in the system's sign-in sheet (`ASWebAuthenticationSession` with Safari's cookies, a Custom
+  Tab on Android, whose `ai.quietdeck.app` intent filter brings the answer back to `MainActivity`). There they sign in
+  as in a browser and tap "Sign in the app"; the page hands back a one-time code, which the app checks against its
+  `state` and swaps for the phone's token (`qdp_…`, docs/api.md "Sign-in"). The token lives in the Keychain (service
+  `ai.quietdeck.app`, this device only) or in a file sealed by an Android Keystore key; the deck's address in
+  UserDefaults or SharedPreferences. Settings on the deck lists the phone and signs it out.
+- **The deck's API** (`core/DeckClient.kt`): Ktor's client over URLSession or OkHttp, the v1 routes with the phone's
+  token, and the event stream (`/events`, server-sent events), opened again after it drops, refetching what changed.
+- **The Inbox** draws the triage report (`core/ReportText.kt` reads its Markdown and its `<Default>` and `<Ask>`
+  tags), read-only until stage 3.
+- **The made-up deck:** "Look around a demo deck" on the sign-in screen, or `-demo` at launch, opens on
+  `demo/DemoDeck.kt`, answered inside the app through Ktor's mock engine; it keeps nothing on the phone.
 - **The icon** is the deck's (`web/public/icon.svg`), drawn as PNGs by `scripts/make-icons.py`.
-- `-demoTheme light` or `dark` as a launch argument picks the theme (otherwise it follows the phone). On iOS pass it
-  to `xcrun simctl launch`; on Android as the activity's `args` extra
-  (`adb shell am start -n ai.quietdeck.app/ai.quietdeck.mobile.android.MainActivity --es args "-demoTheme light"`).
+- Launch arguments: `-demo` (the made-up deck), `-demoTheme light` or `dark` (otherwise it follows the phone). On iOS
+  pass them to `xcrun simctl launch`; on Android as the activity's `args` extra
+  (`adb shell am start -n ai.quietdeck.app/ai.quietdeck.mobile.android.MainActivity --es args "-demo -demoTheme light"`).
+- While docspring-dev is down, `QUIETDECK_DEV_HOST=… QUIETDECK_DEV_SLOT=… scripts/on-dev kmp …` builds on an overflow
+  box (`scripts/on-dev`'s header).
 
 ## Stages (sc-9230)
 

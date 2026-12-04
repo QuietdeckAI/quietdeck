@@ -226,6 +226,50 @@ pub struct PasskeyRename {
     pub device_name: String,
 }
 
+/// A one-time code that lets the phone app sign in as this browser's owner (`POST /auth/phone/code`). The deck's
+/// `/phone` page hands it to the app at `ai.quietdeck.app:/signin?code=…`; it works once, for two minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct PhoneCode {
+    pub code: String,
+    pub expires_in: i64,
+}
+
+/// The phone app swaps its one-time code for a token of its own (`POST /auth/phone/token`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]
+#[ts(export)]
+pub struct PhoneTokenRequest {
+    #[garde(length(min = 1, max = 100))]
+    pub code: String,
+    /// The phone's name, as Settings lists it ("Nathan's iPhone").
+    #[garde(length(min = 1, max = 60))]
+    pub name: String,
+}
+
+/// The phone's token, sent as `Authorization: Bearer qdp_…`. It acts as the owner, ends after 30 days unused, and is
+/// removed in Settings or by signing out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct PhoneToken {
+    pub token: String,
+}
+
+/// A phone signed in to the deck (Settings lists them, beside passkeys).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct PhoneInfo {
+    pub id: i64,
+    pub name: String,
+    #[ts(type = "string")]
+    #[schemars(with = "String")]
+    pub created_at: jiff::Timestamp,
+    #[ts(type = "string")]
+    #[schemars(with = "String")]
+    pub last_seen_at: jiff::Timestamp,
+    /// The phone making this request.
+    pub this_device: bool,
+}
+
 /// One message on the event stream (`GET /api/v1/events`): what changed, so it refetches that. Never the data
 /// itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]

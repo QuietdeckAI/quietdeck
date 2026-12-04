@@ -126,6 +126,12 @@ pub async fn resolve(state: &AppState, parts: &Parts) -> Result<Caller, AppError
             }
             return Ok(Caller::Session { session: caller_ref(&claims) });
         }
+        if token.starts_with(crate::passkeys::PHONE_TOKEN_PREFIX) {
+            let signed_in = crate::passkeys::owner_from_cookie(state, parts).await?.ok_or_else(|| {
+                AppError::Unauthorized("this phone was signed out: sign in again from the app".into())
+            })?;
+            return Ok(Caller::Owner { device: signed_in.device });
+        }
         if token.starts_with("qdn_") {
             let node = node_for_token(&state.db, token)
                 .await?
@@ -142,7 +148,8 @@ pub async fn resolve(state: &AppState, parts: &Parts) -> Result<Caller, AppError
         return Ok(Caller::Owner { device: "development".into() });
     }
     Err(AppError::Unauthorized(
-        "sign in: a session token from your node (the quietdeck CLI), or a passkey in the web app".into(),
+        "sign in: a session token from your node (the quietdeck CLI), a passkey in the web app, or the phone app"
+            .into(),
     ))
 }
 
@@ -208,27 +215,43 @@ impl FromRequestParts<AppState> for Agent {
     }
 }
 
-/// The owner in a browser, signed in with a passkey or through Fleetlayer's sign-in service.
+/// The owner in a browser, signed in with a passkey or through Fleetlayer's sign-in service, or in the phone app.
 pub struct Owner {
     /// The passkey this browser signed in with (none through Fleetlayer's sign-in, and in development, with
     /// QUIETDECK_DEV_TRUST_LOCAL).
     pub passkey_id: Option<i64>,
     /// The person's ID at Fleetlayer's sign-in, when signed in through it.
     pub person: Option<String>,
+    /// The phone's name, when it's the phone app (`Authorization: Bearer qdp_…`).
+    pub phone: Option<String>,
+    /// The session's token hash (none in development).
+    pub session_hash: Option<String>,
 }
 
 impl FromRequestParts<AppState> for Owner {
     type Rejection = AppError;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        if parts.headers.contains_key(axum::http::header::AUTHORIZATION) {
-            return Err(AppError::Forbidden("only the owner, in the web app, can do this".into()));
+        let phone = crate::passkeys::phone_token_of(&parts.headers).is_some();
+        if parts.headers.contains_key(axum::http::header::AUTHORIZATION) && !phone {
+            return Err(AppError::Forbidden("only the owner, in the web app or the phone app, can do this".into()));
         }
         if let Some(signed_in) = crate::passkeys::owner_from_cookie(state, parts).await? {
-            same_origin(state, parts)?;
-            return Ok(Owner { passkey_id: signed_in.passkey_id, person: signed_in.person });
+            // A phone's bearer token can't be sent by another site's page, so only a cookie needs the origin check.
+            if signed_in.phone.is_none() {
+                same_origin(state, parts)?;
+            }
+            return Ok(Owner {
+                passkey_id: signed_in.passkey_id,
+                person: signed_in.person,
+                phone: signed_in.phone,
+                session_hash: Some(signed_in.session_hash),
+            });
+        }
+        if phone {
+            return Err(AppError::Unauthorized("this phone was signed out: sign in again from the app".into()));
         }
         if state.dev_trust_local {
-            return Ok(Owner { passkey_id: None, person: None });
+            return Ok(Owner { passkey_id: None, person: None, phone: None, session_hash: None });
         }
         Err(AppError::Unauthorized("sign in with your passkey, or through Fleetlayer's sign-in".into()))
     }

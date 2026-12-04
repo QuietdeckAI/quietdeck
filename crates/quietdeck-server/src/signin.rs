@@ -425,13 +425,10 @@ mod tests {
         assert!(page.contains("url=/work"), "moves on to where the person was going: {page}");
         let who = signed_in(&state, &cookie).await.expect("signed in");
         assert_eq!(
-            who,
-            crate::passkeys::SignedIn {
-                passkey_id: None,
-                device: "sam (Fleetlayer sign-in)".into(),
-                person: Some("p_sam".into())
-            }
+            (who.passkey_id, who.device.as_str(), who.person.as_deref()),
+            (None, "sam (Fleetlayer sign-in)", Some("p_sam"))
         );
+        assert_eq!(who.phone, None);
 
         let logout = |token: String| {
             Request::post("/auth/backchannel-logout")

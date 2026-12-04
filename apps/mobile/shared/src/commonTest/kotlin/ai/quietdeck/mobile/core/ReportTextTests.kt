@@ -1,0 +1,60 @@
+package ai.quietdeck.mobile.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class ReportTextTests {
+    @Test
+    fun anItemKeepsItsDefaultWrittenOnTheNextLine() {
+        val blocks = ReportText.parse(
+            """
+            # Inbox
+            - **Renewal:** the price holds?
+              <Default id="renewal" cards="c_101 c_102">reply that it does,
+              then archive</Default>
+            - Plain line
+            """.trimIndent(),
+        )
+        assertEquals(3, blocks.size)
+        assertEquals(Block.Heading(1, listOf(Span.Plain("Inbox"))), blocks[0])
+        val item = assertIs<Block.Item>(blocks[1])
+        assertEquals(listOf(Span.Bold("Renewal:"), Span.Plain(" the price holds?")), item.text)
+        assertEquals(listOf<Tag>(Tag.Default("renewal", listOf(101L, 102L), "reply that it does, then archive")), item.tags)
+        assertEquals(listOf(Span.Plain("Plain line")), assertIs<Block.Item>(blocks[2]).text)
+    }
+
+    @Test
+    fun asksReadTheirOptionsCardsAndOther() {
+        val (text, tags) = ReportText.tags("""Sign-in <Ask id="signin" options="Yes|No, not me" other cards="c_7">Was this you?</Ask>""")
+        assertEquals("Sign-in", text)
+        assertEquals(listOf<Tag>(Tag.Ask("signin", listOf("Yes", "No, not me"), true, listOf(7L), "Was this you?")), tags)
+        val (_, panel) = ReportText.tags("""<Ask id="budget">How much?</Ask>""")
+        assertEquals(listOf<Tag>(Tag.Ask("budget", emptyList(), false, emptyList(), "How much?")), panel)
+    }
+
+    @Test
+    fun inlineStyles() {
+        assertEquals(
+            listOf(
+                Span.Bold("Bold"), Span.Plain(" and "), Span.Italic("it"), Span.Plain(", "), Span.Code("code"),
+                Span.Plain(", "), Span.Link("a link", "https://example.com"), Span.Plain(", snake_case_word and 2*3*4"),
+            ),
+            ReportText.inline("**Bold** and *it*, `code`, [a link](https://example.com), snake_case_word and 2*3*4"),
+        )
+    }
+
+    @Test
+    fun nestedAndNumberedItems() {
+        val blocks = ReportText.parse("1. First\n   - inner\n2. Second")
+        assertEquals(1, (blocks[0] as Block.Item).ordered)
+        assertEquals(1, (blocks[1] as Block.Item).depth)
+        assertEquals(2, (blocks[2] as Block.Item).ordered)
+    }
+
+    @Test
+    fun cardIdsTakeEitherForm() {
+        assertEquals(listOf(1L, 2L, 3L), ReportText.cardIds("c_1 c_2,3"))
+        assertEquals(emptyList(), ReportText.cardIds(null))
+    }
+}

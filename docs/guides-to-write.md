@@ -403,3 +403,21 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   or the person's real work after a check-in would never make the next idle news), and where Fleetlayer's turn exists it decides first: the person typing wakes the
   overseer even right after a check-in, and the deck's own message while a check-in is owed is that check-in
   (`overseer::person_started`). Tests in overseer.rs (1 December, the quietdeck features tab).
+
+## Building Quietdeck while docspring-dev is down, and the phone app's build footguns
+
+When docspring-dev is short of memory, Fleetlayer's leases mark it down and `scripts/on-dev` couldn't take a slot
+("couldn't take a light build slot"); Fleetlayer's own on-dev overflows to its rented build boxes, Quietdeck's had no
+way to. Now `QUIETDECK_DEV_HOST=<ssh host> QUIETDECK_DEV_SLOT=<lease kind> scripts/on-dev …` builds on another box
+with that box's slot (`QUIETDECK_DEV_HOST=root@62.238.47.181 QUIETDECK_DEV_SLOT=agents-build-2`; the hosts are in
+fleetlayer's `.dev-host`). Found building the phone app (sc-9230), 4 December. Where it lives: `scripts/on-dev`'s
+header.
+
+The phone app's first CI run failed on Maven Central answering the runner HTTP 429 with nothing cached yet (Fleetlayer
+met the same): rerunning the failed job got through, and the Gradle cache keeps later runs off Maven Central. Building
+iOS and putting it on Nathan's phone, from the session that built Fleetlayer's app: plain `xcodebuild` (archive, then
+`-exportArchive` with `method=app-store-connect` and `destination=upload` for TestFlight, run with
+`PATH=/usr/bin:/bin:/usr/sbin:/sbin` since Homebrew's rsync breaks the export), the DocSpring team on the command line
+and never in the repository, automatic signing; Nathan installs Release builds straight to his phone
+(`xcrun devicectl device install app`) rather than through TestFlight. Where it lives: `apps/mobile/README.md`, and
+fleetlayer's `docs/guides/phone-app.md`.
