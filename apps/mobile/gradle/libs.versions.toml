@@ -1,0 +1,47 @@
+# Every library the phone app uses: Apache-2.0 unless a line says otherwise (NOTICE lists them).
+[versions]
+kotlin = "2.5.0"
+compose-multiplatform = "1.13.0"
+agp = "9.5.3"
+android-compileSdk = "37"
+android-minSdk = "28"
+activity-compose = "1.13.0"
+# The fingerprint and face prompts (BiometricPrompt), and the sign-in sheet (Custom Tabs). Apache-2.0.
+biometric = "1.4.0"
+browser = "1.10.0"
+fragment = "1.8.9"
+kotlinx-coroutines = "1.11.0"
+kotlinx-serialization = "1.13.0"
+navigationevent = "1.1.0"
+ktor = "3.6.2"
+
+[libraries]
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-multiplatform" }
+# Fonts and pictures carried once for both platforms (shared/src/commonMain/composeResources).
+compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
+# Back gestures and the system back for the app's own navigation stacks (Compose's iOS edge swipe goes through it).
+navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
+biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+browser = { module = "androidx.browser:browser", version.ref = "browser" }
+# The Android host's activity is a FragmentActivity, which BiometricPrompt needs.
+fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+# The network: Ktor's client over each platform's own HTTP stack (URLSession on iOS, OkHttp on Android and the JVM).
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }

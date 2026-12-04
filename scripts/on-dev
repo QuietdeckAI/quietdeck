@@ -8,6 +8,9 @@
 #       cargo fmt --check; cargo check; clippy --all-targets -D warnings; cargo test; cargo build. test copies back
 #       the TypeScript ts-rs writes (web/src/types) and the OpenAPI spec (api/openapi.json), as a local `cargo test`
 #       would.
+#   scripts/on-dev kmp [test|android|<gradle tasks>]   the phone app's JVM and Android parts (apps/mobile, its
+#       scripts/kmp.sh), in a container built from apps/mobile/docker/Dockerfile at the versions in kmp-versions.env;
+#       android copies the debug APK back to apps/mobile/out/quietdeck-debug.apk. iOS builds on a Mac.
 #   scripts/on-dev sync     only copy the checkout there
 #   Each build command first takes a build slot (fleetlayer-dev-slot, where Fleetlayer's leases are set up).
 #   scripts/on-dev clean    delete this checkout's copy and target/ there
@@ -23,7 +26,7 @@ name=$(basename "$dir")
 remote=$remote_root/$name
 
 die() { echo "scripts/on-dev: $*" >&2; exit 1; }
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -gt 0 ] || usage
 cmd=$1; shift
 
@@ -57,7 +60,7 @@ slot() {
 }
 
 case $cmd in
-  fmt | check | clippy) slot light ;;
+  fmt | check | clippy | kmp) slot light ;;
   build | test) slot heavy ;;
 esac
 
@@ -74,6 +77,16 @@ case $cmd in
     rsync -a --no-owner --no-group --delete "$host:$remote/web/src/types/" "$dir/web/src/types/"
     rsync -a --no-owner --no-group "$host:$remote/api/openapi.json" "$dir/api/openapi.json"
     exit "$status"
+    ;;
+  kmp)
+    sync
+    versions=$(sed -n 's/^\([A-Z_]*=.*\)$/--build-arg \1/p' "$dir/apps/mobile/kmp-versions.env")
+    # shellcheck disable=SC2086
+    run docker build -q $versions -t quietdeck-kmp apps/mobile/docker
+    run docker run --rm --memory 6g --cpus 8 --cpuset-cpus=0-23 -v "$remote/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh "$@"
+    if [ "${1:-}" = android ]; then
+      mkdir -p "$dir/apps/mobile/out" && rsync -a "$host:$remote/apps/mobile/out/quietdeck-debug.apk" "$dir/apps/mobile/out/"
+    fi
     ;;
   clean) ssh "$host" "rm -rf '$remote'" ;;
   *) die "unknown command $cmd" ;;

@@ -9,3 +9,18 @@ licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/
 - install.sh and .github/workflows/release.yml, from Fleetlayer's of the same names: changed for Quietdeck's
   binaries, repository and messages, and to build the web app before the release build.
 - site/, from Fleetlayer's site: see site/NOTICE for what changed.
+
+The phone app (apps/mobile) is modelled on Fleetlayer's (apps/mobile there), Copyright 2026 Nathan Broadbent, Apache
+License 2.0. Adapted from it, each changed for Quietdeck's names, IDs and screens: the Gradle build (settings.gradle.kts,
+build.gradle.kts, gradle.properties, gradle/libs.versions.toml, shared/ and androidApp/ build files), kmp-versions.env,
+docker/Dockerfile, scripts/kmp.sh, iosApp/project.yml and the iOS and Android hosts, the `kmp` command of
+scripts/on-dev, and .github/workflows/mobile.yml.
+
+The phone app depends on, unmodified: Kotlin and its standard library, kotlinx.coroutines and kotlinx.serialization
+(https://github.com/JetBrains/kotlin, https://github.com/Kotlin), Compose Multiplatform
+(https://github.com/JetBrains/compose-multiplatform), Ktor (https://github.com/ktorio/ktor) with OkHttp and Okio
+(https://github.com/square/okhttp, https://github.com/square/okio) and kotlinx-io (https://github.com/Kotlin/kotlinx-io),
+and the AndroidX libraries it and the Android host use (https://android.googlesource.com/platform/frameworks/support),
+all under the Apache License 2.0, and SLF4J's API (https://github.com/qos-ch/slf4j, MIT License, Copyright (c) 2004-2022
+QOS.ch Sarl), which Ktor depends on. Its Gradle wrapper (apps/mobile/gradlew, gradle/wrapper) is Gradle's
+(https://github.com/gradle/gradle, Apache License 2.0).
