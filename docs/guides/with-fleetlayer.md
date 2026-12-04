@@ -324,8 +324,8 @@ service's cross-site navigation.
 
 ## Claude accounts
 
-Claude sign-ins and their usage belong to Fleetlayer's [Claude accounts
-plugin](https://fleetlayer.ai/docs/plugins/claude-auth-manager/), which serves the Claude account rotator's
+Claude sign-ins and their usage belong to Fleetlayer's [AI auth
+plugin](https://fleetlayer.ai/docs/plugins/ai-auth/), which serves the Claude account rotator's
 `coordinator.sock`. Quietdeck's node never reads a Claude sign-in or serves that socket; the old `usage.claude` and
 `usage.serve_coordinator_api` keys in its `node.yaml` are accepted and ignored.
 

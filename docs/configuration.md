@@ -62,7 +62,7 @@ with a warning in its log when the section turns summaries on.
 
 Legacy: the node no longer reads account usage. The section and its keys (`enabled`, `poll_minutes`, `codex`, `claude`,
 `serve_coordinator_api`) are accepted and ignored, so an older node.yaml still loads. Usage readings are Fleetlayer's
-(`fleetlayer readings claude.usage`, from its claude-auth-manager plugin).
+(`fleetlayer readings claude.usage`, from its ai-auth plugin).
 
 ### runner
 

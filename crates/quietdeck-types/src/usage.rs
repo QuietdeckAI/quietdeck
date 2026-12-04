@@ -132,7 +132,7 @@ pub enum UsageCommand {
     Check { local_id: Option<String> },
 }
 
-/// `usage:` in node.yaml. Claude sign-ins are Fleetlayer's claude-auth-manager's: the old `claude` and
+/// `usage:` in node.yaml. Claude sign-ins are Fleetlayer's ai-auth plugin's: the old `claude` and
 /// `serve_coordinator_api` keys are still accepted and ignored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(default)]

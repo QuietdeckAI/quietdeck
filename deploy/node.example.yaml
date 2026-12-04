@@ -7,7 +7,7 @@ node:
   token_file: ~/.config/quietdeck/node-token    # mode 600; or token_env: QUIETDECK_NODE_TOKEN
 
 # Account usage for this machine's Codex sign-in. No token leaves the machine. Claude sign-ins, their usage and the
-# account rotator's coordinator are Fleetlayer's claude-auth-manager plugin's.
+# account rotator's coordinator are Fleetlayer's ai-auth plugin's.
 usage:
   enabled: true
   poll_minutes: 5
