@@ -10,6 +10,7 @@ class JvmPhone(override val sheet: SignInSheet = object : SignInSheet {
     override val name = "JVM"
     override val settings: Keep = MemoryKeep()
     override val secrets: Keep = MemoryKeep()
+    override val files: Folder = MemoryFolder()
 
     override fun http(): HttpClient = HttpClient(OkHttp) { deckDefaults() }
 }

@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 internal class Actions(val model: AppModel, val doc: String, val report: Report, val pending: Map<String, Pending>) {
     fun waiting(control: String): String? = pending["$doc/$control"]?.answer?.value
 
+    /** Waiting in the outbox for the deck to answer, rather than in its undo window. */
+    fun queued(control: String): Boolean = pending["$doc/$control"]?.queued == true
+
     fun answer(control: String, kind: String, about: String, value: String, cards: String? = null) =
         model.answer(doc, report, control, kind, about, value, cards)
 
@@ -73,6 +76,7 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
     val reports by model.reports.collectAsState()
     val pending by model.pending.collectAsState()
     val sending by model.approving.collectAsState()
+    val outbox by model.outbox.collectAsState()
     val loaded = reports[doc] ?: Loaded(loading = true)
     val inbox = loaded.value
     val report = inbox?.report
@@ -112,6 +116,7 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
                 inbox = inbox,
                 blocks = blocks,
                 sending = sending,
+                queued = outbox.any { it.doc == doc && it.report != null },
                 approve = { model.approveAll(doc, onScreen(list, blocks)) },
                 undo = { batch -> model.undo(doc, batch) },
                 stop = { model.stop(doc) },
@@ -146,6 +151,7 @@ private fun ApproveButton(
     inbox: Inbox,
     blocks: List<Block>,
     sending: Boolean,
+    queued: Boolean,
     approve: () -> Unit,
     undo: (String) -> Unit,
     stop: () -> Unit,
@@ -182,6 +188,7 @@ private fun ApproveButton(
                 "${if (n == 1) "1 card" else "$n cards"} · ${left}s"
             }
             sending -> "Approving…"
+            queued -> "Approve All will send when the deck answers"
             inbox.running -> "Working…"
             else -> null
         }
@@ -196,7 +203,7 @@ private fun ApproveButton(
         if (inbox.running) Pill("Stop", danger = true, floating = true, onClick = stop)
         when {
             approving != null -> Pill("Undo", floating = true, onClick = { undo(approving.batch) })
-            !nothing -> Pill("Approve All", strong = true, floating = true, enabled = !sending && !settling, onClick = approve)
+            !nothing && !queued -> Pill("Approve All", strong = true, floating = true, enabled = !sending && !settling, onClick = approve)
         }
     }
 }
@@ -259,10 +266,10 @@ private fun Thread(answers: List<ReportAnswer>, agent: String?) {
 
 /** A message waiting out its undo window, with Undo. */
 @Composable
-private fun Waiting(value: String, undo: () -> Unit) {
+private fun Waiting(value: String, queued: Boolean, undo: () -> Unit) {
     val colours = Deck.colours
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText("Sending: $value", style = Type.small.copy(color = colours.muted, fontStyle = FontStyle.Italic), modifier = Modifier.weight(1f))
+        BasicText(if (queued) "Will send: $value" else "Sending: $value", style = Type.small.copy(color = colours.muted, fontStyle = FontStyle.Italic), modifier = Modifier.weight(1f))
         Pill("Undo", onClick = undo)
     }
 }
@@ -309,7 +316,7 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
         }
         if (thread.isNotEmpty()) Column(Modifier.padding(start = 20.dp)) { Thread(thread, actions.report.posted_by?.tab) }
         if (waiting != null) {
-            Waiting(waiting) {
+            Waiting(waiting, actions.queued(key)) {
                 draft = actions.takeBack(key).orEmpty()
                 open = true
             }
@@ -358,7 +365,7 @@ private fun AskView(tag: Tag.Ask, actions: Actions) {
         }
         if (words) Thread(thread, actions.report.posted_by?.tab)
         if (waiting != null && (words || waiting !in tag.options)) {
-            Waiting(waiting) {
+            Waiting(waiting, actions.queued(control)) {
                 val back = actions.takeBack(control).orEmpty()
                 if (words || back !in tag.options) {
                     draft = back

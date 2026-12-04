@@ -38,6 +38,7 @@ class SignInTests {
         override val name = "Test phone"
         override val settings = MemoryKeep()
         override val secrets = MemoryKeep()
+        override val files = MemoryFolder()
         override val sheet = object : SignInSheet {
             override suspend fun authenticate(url: String, callbackScheme: String): String? {
                 opened += url

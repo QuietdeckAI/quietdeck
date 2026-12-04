@@ -15,7 +15,8 @@ License 2.0. Adapted from it, each changed for Quietdeck's names, IDs and screen
 build.gradle.kts, gradle.properties, gradle/libs.versions.toml, shared/ and androidApp/ build files), kmp-versions.env,
 docker/Dockerfile, scripts/kmp.sh, iosApp/project.yml and the iOS and Android hosts, the `kmp` command of
 scripts/on-dev, .github/workflows/mobile.yml, and in shared/: the symbols' drawing helpers, the sessions and gauge
-symbols, Symbol and Spinner (ui/Symbols.kt), and the floating glass tab bar (ui/Shell.kt).
+symbols, Symbol and Spinner (ui/Symbols.kt), the floating glass tab bar (ui/Shell.kt), and the phone's folder
+(app/Files.kt and its iOS and javaShared versions, from Disk.kt); the outbox follows the pattern of its Sender.
 
 The phone app depends on, unmodified: Kotlin and its standard library, kotlinx.coroutines and kotlinx.serialization
 (https://github.com/JetBrains/kotlin, https://github.com/Kotlin), Compose Multiplatform

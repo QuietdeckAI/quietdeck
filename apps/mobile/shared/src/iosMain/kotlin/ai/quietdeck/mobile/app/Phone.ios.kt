@@ -23,5 +23,7 @@ class IosPhone : Phone {
 
     override val sheet: SignInSheet = WebSheet()
 
+    override val files: Folder = Folder(applicationSupport() + "/quietdeck")
+
     override fun http(): HttpClient = HttpClient(Darwin) { deckDefaults() }
 }

@@ -52,6 +52,9 @@ kotlin {
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }
+        // Files.java.kt: one java.io version of the phone's folder for both.
+        androidMain { kotlin.srcDir("src/javaShared/kotlin") }
+        jvmMain { kotlin.srcDir("src/javaShared/kotlin") }
         jvmTest.dependencies {
             // Skia for this machine, to draw the screens to pictures (ScreensTest).
             implementation(compose.desktop.currentOs)

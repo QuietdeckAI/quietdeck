@@ -36,6 +36,8 @@ class AndroidPhone(context: Context) : Phone {
 
     override val sheet: SignInSheet = CustomTabSheet()
 
+    override val files: Folder = Folder(File(app.filesDir, "quietdeck").path)
+
     override fun http(): HttpClient = HttpClient(OkHttp) { deckDefaults() }
 }
 

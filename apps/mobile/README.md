@@ -48,6 +48,13 @@ only way onto a phone.
 - **Status and Sessions** (`ui/BoardScreens.kt`): the agents' board (`/board`) grouped as on the web, with progress,
   stories and PRs, and every session (`/sessions`), running ones first. Pull down to refresh; the event stream
   refreshes what changed.
+- **On the phone** (`app/Keeping.kt`, `app/Files.kt`): what the deck last showed (the documents, each report, the
+  board, the sessions) is kept in the app's folder, so a tab opens with it at once, and with no connection, while a
+  fresh copy comes. An answer, Approve All or a card's own Approve that can't reach the deck (no connection, the deck
+  restarting: no answer or 502–504) goes into the outbox (`outbox.json`). It's sent in order when the deck answers:
+  when the event stream is back, or after 5 seconds doubling to a minute. A queued answer shows "Will send" on its
+  item, with Undo, and the header shows how many are waiting. The deck still checks each one against the report's and
+  cards' versions, so one that's out of date by then is refused with a toast. Signing out forgets all of it.
 - **The frame** (`ui/Shell.kt`, `ui/Symbols.kt`, after Fleetlayer's app): a floating glass tab bar, with a symbol over
   each label, that blurs what scrolls under it. Approve All, and Next and Approve in Focus, float above it in the
   corner. The pull-to-refresh indicator shows only for the person's own pull (`Refreshable`). Loads in the background

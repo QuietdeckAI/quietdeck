@@ -4,7 +4,7 @@ import io.ktor.client.HttpClient
 
 /**
  * What the app needs from the phone it runs on, made by each platform (`Phone.ios.kt`, `Phone.android.kt`): its name
- * (Settings on the deck lists it), where it keeps the deck's address and its token, the sign-in sheet, and an HTTP
+ * (Settings on the deck lists it), where it keeps the deck's address, its token and its files, the sign-in sheet, and an HTTP
  * client over the platform's own stack.
  */
 interface Phone {
@@ -17,6 +17,9 @@ interface Phone {
     val secrets: Keep
 
     val sheet: SignInSheet
+
+    /** The app's own folder: what the deck last showed, and the outbox (app/Keeping.kt). */
+    val files: Folder
 
     fun http(): HttpClient
 }
