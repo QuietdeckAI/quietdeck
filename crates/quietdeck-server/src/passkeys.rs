@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use aide::axum::ApiRouter;
 use aide::axum::routing::{delete, get, patch, post};
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE, USER_AGENT};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
@@ -26,7 +26,7 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use quietdeck_types::api::{
-    AuthState, Ceremony, CeremonyFinish, PasskeyInfo, PasskeyRename, PhoneCode, PhoneInfo, PhoneToken,
+    AuthState, Ceremony, CeremonyFinish, PasskeyInfo, PasskeyRename, PhoneCode, PhoneCodeQuery, PhoneInfo, PhoneToken,
     PhoneTokenRequest, RegisterStart,
 };
 use sha2::{Digest, Sha256};
@@ -77,6 +77,8 @@ enum Pending {
     /// A phone app's one-time code (the ceremony's ID), from the browser session with this token hash.
     Phone {
         session_hash: String,
+        /// PKCE (S256): the swap must bring the verifier that hashes to this.
+        challenge: Option<String>,
     },
 }
 
@@ -527,7 +529,12 @@ const PHONE_CODE_SECONDS: i64 = CEREMONY_TTL.as_secs() as i64;
 
 /// A one-time code for the phone app, from a signed-in browser (the deck's `/phone` page). Not from a phone: a phone
 /// can't let in another.
-async fn phone_code(State(state): State<AppState>, owner: Owner) -> AppResult<Json<PhoneCode>> {
+async fn phone_code(
+    State(state): State<AppState>,
+    owner: Owner,
+    Query(q): Query<PhoneCodeQuery>,
+) -> AppResult<Json<PhoneCode>> {
+    garde::Validate::validate(&q).map_err(bad)?;
     let session_hash = match (owner.phone, owner.session_hash) {
         (None, Some(hash)) => hash,
         (Some(_), _) => {
@@ -539,7 +546,7 @@ async fn phone_code(State(state): State<AppState>, owner: Owner) -> AppResult<Js
             ));
         }
     };
-    let code = state.ceremonies.put(Pending::Phone { session_hash });
+    let code = state.ceremonies.put(Pending::Phone { session_hash, challenge: q.code_challenge });
     Ok(Json(PhoneCode { code, expires_in: PHONE_CODE_SECONDS }))
 }
 
@@ -547,9 +554,19 @@ async fn phone_code(State(state): State<AppState>, owner: Owner) -> AppResult<Js
 /// same passkey or Fleetlayer sign-in, while that browser's session still exists.
 async fn phone_token(State(state): State<AppState>, Json(req): Json<PhoneTokenRequest>) -> AppResult<Json<PhoneToken>> {
     garde::Validate::validate(&req).map_err(bad)?;
-    let Ok(Pending::Phone { session_hash }) = state.ceremonies.take(&req.code) else {
+    let Ok(Pending::Phone { session_hash, challenge }) = state.ceremonies.take(&req.code) else {
         return Err(AppError::Unauthorized("that code is unknown, used or expired: sign in again from the app".into()));
     };
+    // A code made for an app's challenge works only with that app's verifier: one sent to another app (another can
+    // claim ai.quietdeck.app on Android) is useless.
+    if let Some(challenge) = challenge {
+        let ok = req.code_verifier.as_deref().is_some_and(|v| B64.encode(Sha256::digest(v.as_bytes())) == challenge);
+        if !ok {
+            return Err(AppError::Unauthorized(
+                "that code was made for another app: sign in again from the app".into(),
+            ));
+        }
+    }
     let token = format!("{PHONE_TOKEN_PREFIX}{}", B64.encode(random_bytes::<32>()));
     let now = now_ms();
     let made = sqlx::query(
@@ -730,6 +747,36 @@ mod tests {
         let token = token["token"].as_str().unwrap().to_string();
         assert!(token.starts_with("qdp_"), "{token}");
         assert_eq!(send(swap(&code)).await.0, 401, "a code works once");
+
+        // PKCE: a code made for the app's challenge works only with its verifier, and a bad challenge is refused.
+        let verifier = "a-verifier-the-app-keeps-to-itself-0123456789abcdef";
+        let challenge = B64.encode(Sha256::digest(verifier.as_bytes()));
+        let bad = post("/api/v1/auth/phone/code?code_challenge=short", Some("qd_auth=browser"), serde_json::json!({}));
+        assert_eq!(send(bad).await.0, 422, "a challenge that isn't S256-sized is refused");
+        let pkce = |c: &str| {
+            post(&format!("/api/v1/auth/phone/code?code_challenge={c}"), Some("qd_auth=browser"), serde_json::json!({}))
+        };
+        let pkce_swap = |code: &str, v: Option<&str>| {
+            let mut body = serde_json::json!({ "code": code, "name": "iPhone" });
+            if let Some(v) = v {
+                body["code_verifier"] = v.into();
+            }
+            post("/api/v1/auth/phone/token", None, body)
+        };
+        let (_, c) = send(pkce(&challenge)).await;
+        assert_eq!(send(pkce_swap(c["code"].as_str().unwrap(), None)).await.0, 401, "no verifier");
+        let (_, c) = send(pkce(&challenge)).await;
+        let other = "another-app-made-this-up-0123456789abcdef-0123456789";
+        assert_eq!(send(pkce_swap(c["code"].as_str().unwrap(), Some(other))).await.0, 401, "another app's verifier");
+        let (_, c) = send(pkce(&challenge)).await;
+        let (status, t) = send(pkce_swap(c["code"].as_str().unwrap(), Some(verifier))).await;
+        assert_eq!(status, 200, "{t}");
+        // That phone is signed out again, so the rest of the test sees one phone.
+        sqlx::query("DELETE FROM auth_sessions WHERE token_hash = ?")
+            .bind(sha256_hex(t["token"].as_str().unwrap()))
+            .execute(&state.db)
+            .await
+            .unwrap();
 
         // The token is the owner, for the owner's routes and the shared ones, and a phone's request needs no origin.
         let (status, info) = send(get("/api/v1/info", &token)).await;

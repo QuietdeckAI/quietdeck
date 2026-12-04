@@ -3,9 +3,15 @@ package ai.quietdeck.mobile.ui
 import ai.quietdeck.mobile.app.AppModel
 import ai.quietdeck.mobile.app.Screen
 import ai.quietdeck.mobile.core.Document
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,8 +28,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,36 +38,77 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.delay
 
-/** A tab at the bottom: one of the deck's documents (the Inbox, Work…), or Status or Sessions. */
+/** A tab at the bottom: one of the deck's documents (the Inbox, Work…), or Status, Focus or Sessions. */
 sealed interface Tab {
     val title: String
+    val symbol: ImageVector
 
-    data class Doc(override val title: String, val slug: String) : Tab
+    data class Doc(override val title: String, val slug: String) : Tab {
+        override val symbol: ImageVector
+            get() = when (slug) {
+                AppModel.INBOX -> Symbols.inbox
+                "work" -> Symbols.work
+                else -> Symbols.document
+            }
+    }
 
     data object Status : Tab {
         override val title = "Status"
+        override val symbol get() = Symbols.status
     }
 
     data object Focus : Tab {
         override val title = "Focus"
+        override val symbol get() = Symbols.focus
     }
 
     data object Sessions : Tab {
         override val title = "Sessions"
+        override val symbol get() = Symbols.sessions
     }
 
     companion object {
@@ -76,6 +123,12 @@ sealed interface Tab {
     }
 }
 
+/**
+ * Taps on the top of the screen (where iOS scrolls a list to its top from the status bar, which Compose doesn't get),
+ * or on the tab already chosen: each screen scrolls its list to the top when this counts up.
+ */
+val LocalScrollToTop = compositionLocalOf { 0 }
+
 /** The whole app's frame: signing in, or the deck's tabs. */
 @Composable
 fun Root(model: AppModel, start: String = "Inbox") {
@@ -86,43 +139,115 @@ fun Root(model: AppModel, start: String = "Inbox") {
     }
 }
 
-/** The current tab's screen above a tab bar, inside the phone's safe areas. */
+private val BAR_HEIGHT = 62.dp
+
+/**
+ * The current tab's screen under a floating tab bar (adapted from Fleetlayer's app: a capsule of glass that blurs what
+ * scrolls under it, an icon over each label, the chosen tab on a pill of its own). The screens scroll under it; their
+ * content is padded clear of it.
+ */
 @Composable
 fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
     val colours = Deck.colours
+    val haptics = LocalHapticFeedback.current
     var picked by rememberSaveable { mutableStateOf(start) }
     val documents by model.documents.collectAsState()
     val toast by model.toast.collectAsState()
+    val busy by model.busy.collectAsState()
     val tabs = remember(documents.value) { Tab.of(documents.value) }
     val tab = tabs.firstOrNull { it.title == picked } ?: tabs.first()
+    var toTop by remember { mutableIntStateOf(0) }
     val top = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
+    val bottomInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+    // The bar floats a little above the home indicator, as the system's does.
+    val barBottom = maxOf(bottomInset - 13.dp, 12.dp)
     val direction = LocalLayoutDirection.current
-    Column(Modifier.fillMaxSize().background(colours.paper)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+    val backdrop = rememberGraphicsLayer()
+    Box(Modifier.fillMaxSize().background(colours.paper)) {
+        Box(
+            Modifier.fillMaxSize().drawWithContent {
+                backdrop.record { this@drawWithContent.drawContent() }
+                drawLayer(backdrop)
+            },
+        ) {
             val padding = PaddingValues(
                 start = top.calculateStartPadding(direction),
                 end = top.calculateEndPadding(direction),
                 top = top.calculateTopPadding() + 8.dp,
+                bottom = BAR_HEIGHT + barBottom + 16.dp,
             )
-            when (tab) {
-                is Tab.Doc -> ReportScreen(model, tab.slug, padding)
-                Tab.Status -> StatusScreen(model, padding)
-                Tab.Focus -> FocusScreen(model, padding)
-                Tab.Sessions -> SessionsScreen(model, padding)
+            CompositionLocalProvider(LocalScrollToTop provides toTop) {
+                when (tab) {
+                    is Tab.Doc -> ReportScreen(model, tab.slug, padding)
+                    Tab.Status -> StatusScreen(model, padding)
+                    Tab.Focus -> FocusScreen(model, padding)
+                    Tab.Sessions -> SessionsScreen(model, padding)
+                }
             }
-            DeckMenu(deck, model::signOut, Modifier.align(Alignment.TopEnd).padding(top).padding(end = 12.dp, top = 6.dp))
-            ToastView(toast, model::dismiss, Modifier.align(Alignment.BottomCenter))
         }
-        TabBar(tabs, tab) { picked = it.title }
+        // The status bar's strip: a tap there scrolls the screen to its top.
+        Box(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().height(top.calculateTopPadding() + 6.dp)
+                .clickable(remember { MutableInteractionSource() }, indication = null) { toTop++ },
+        )
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(top).padding(end = 12.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Activity(busy)
+            DeckMenu(deck, model::signOut)
+        }
+        // What scrolls under the bar fades into the background around it, so the bar stands clear of it.
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BAR_HEIGHT + barBottom + 24.dp)
+                .background(Brush.verticalGradient(0f to colours.paper.copy(alpha = 0f), 0.45f to colours.paper.copy(alpha = 0.85f), 1f to colours.paper.copy(alpha = 0.95f))),
+        )
+        ToastView(toast, model::dismiss, Modifier.align(Alignment.BottomCenter).padding(bottom = BAR_HEIGHT + barBottom + 64.dp))
+        TabBar(
+            tabs = tabs,
+            chosen = tab,
+            choose = {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                if (it == tab) toTop++ else picked = it.title
+            },
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barBottom),
+        )
+    }
+}
+
+/**
+ * The deck being asked something in the background: a small spinner beside the menu, shown for at least half a second
+ * and faded out, so it never flickers.
+ */
+@OptIn(ExperimentalTime::class)
+@Composable
+private fun Activity(busy: Boolean) {
+    var shown by remember { mutableStateOf(false) }
+    var since by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            // A quick answer shows nothing at all.
+            delay(250)
+            since = Clock.System.now().toEpochMilliseconds()
+            shown = true
+        } else if (shown) {
+            delay((500 - (Clock.System.now().toEpochMilliseconds() - since)).coerceAtLeast(0))
+            shown = false
+        }
+    }
+    AnimatedVisibility(shown, enter = fadeIn(tween(200)), exit = fadeOut(tween(400))) {
+        Spinner(size = 18.dp)
     }
 }
 
 /** The deck's address and Sign out, behind a button in the corner (the web app's header menu). */
 @Composable
-private fun DeckMenu(deck: Screen.OnDeck, signOut: () -> Unit, modifier: Modifier) {
+private fun DeckMenu(deck: Screen.OnDeck, signOut: () -> Unit) {
     val colours = Deck.colours
     var open by rememberSaveable { mutableStateOf(false) }
-    Box(modifier) {
+    Box {
         Box(
             Modifier.size(36.dp).background(colours.paper2, CircleShape).clickable { open = true },
             contentAlignment = Alignment.Center,
@@ -146,34 +271,73 @@ private fun DeckMenu(deck: Screen.OnDeck, signOut: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun TabBar(tabs: List<Tab>, current: Tab, pick: (Tab) -> Unit) {
+private fun TabBar(tabs: List<Tab>, chosen: Tab, choose: (Tab) -> Unit, backdrop: GraphicsLayer, modifier: Modifier = Modifier) {
     val colours = Deck.colours
-    Column(Modifier.fillMaxWidth().background(colours.paper2)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colours.rule))
-        Row(
-            Modifier.fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .height(52.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEach { tab ->
-                val on = tab == current
-                Box(
-                    Modifier.weight(1f).fillMaxSize()
-                        .clickable(interactionSource = MutableInteractionSource(), indication = null) { pick(tab) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        tab.title,
-                        style = TextStyle(
-                            color = if (on) colours.accentText else colours.neutral,
-                            fontSize = 13.sp,
-                            fontFamily = Fonts.sans,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                    )
+    val shape = RoundedCornerShape(50)
+    var at by remember { mutableStateOf(Offset.Zero) }
+    val blurred = rememberGraphicsLayer()
+    val tint = colours.paper2.copy(alpha = if (colours.dark) 0.62f else 0.72f)
+    val shadow = Color.Black.copy(alpha = if (colours.dark) 0.5f else 0.14f)
+    Box(
+        modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .height(BAR_HEIGHT)
+            .onGloballyPositioned { at = it.positionInRoot() }
+            .shadow(24.dp, shape, ambientColor = shadow, spotColor = shadow)
+            .clip(shape)
+            .drawBehind {
+                // What's behind the bar, blurred: only the bar's own stretch of the screen is recorded, its edges
+                // clamped, and the layer clips itself to the capsule (a parent's clip doesn't reach a layer's blur).
+                val radius = 16.dp.toPx()
+                blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                blurred.clip = true
+                blurred.setRoundRectOutline(Offset.Zero, size, size.height / 2)
+                blurred.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                    translate(-at.x, -at.y) { drawLayer(backdrop) }
                 }
+                drawLayer(blurred)
+                drawRect(tint)
             }
+            .border(1.dp / LocalDensity.current.density, colours.rule, shape)
+            .padding(4.dp),
+    ) {
+        Layout(
+            content = { tabs.forEach { tab -> TabButton(tab, tab == chosen) { choose(tab) } } },
+        ) { measurables, constraints ->
+            val n = measurables.size
+            val inner = constraints.maxWidth
+            // A little wider than an even share, so neighbouring pills overlap as the system's do.
+            val pill = minOf(inner / n + 6.dp.roundToPx(), inner)
+            val step = if (n > 1) (inner - pill) / (n - 1) else 0
+            val placeables = measurables.map { it.measure(constraints.copy(minWidth = pill, maxWidth = pill)) }
+            layout(inner, constraints.maxHeight) {
+                placeables.forEachIndexed { i, p -> p.place(i * step, 0) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabButton(tab: Tab, chosen: Boolean, choose: () -> Unit) {
+    val colours = Deck.colours
+    val ink = if (chosen) colours.accentText else colours.muted
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (chosen) colours.ink.copy(alpha = if (colours.dark) 0.1f else 0.07f) else Color.Transparent, RoundedCornerShape(50))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = choose),
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(top = 6.dp).height(27.dp), contentAlignment = Alignment.Center) {
+                Symbol(tab.symbol, ink, if (tab == Tab.Sessions) 23.dp else 22.dp)
+            }
+            BasicText(
+                tab.title,
+                style = TextStyle(color = ink, fontSize = 10.sp, lineHeight = 12.sp, fontFamily = Fonts.sans, fontWeight = FontWeight.Medium),
+                modifier = Modifier.padding(top = 1.dp),
+                maxLines = 1,
+            )
         }
     }
 }

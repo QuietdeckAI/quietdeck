@@ -203,6 +203,7 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         .route("/healthz", get(health))
         .route("/healthz/runners", get(crate::health::runners))
         .route("/healthz/overseer", get(crate::overseer::health))
+        .route("/.well-known/quietdeck", get(well_known))
         .merge(signin::router())
         .merge(openapi::routes(state.clone()).0)
         .nest_service("/mcp", mcp::service(state.clone()));
@@ -254,4 +255,31 @@ async fn shutdown() {
     #[cfg(not(unix))]
     let term = std::future::pending::<()>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+}
+
+/// Says this address is a Quietdeck deck, without signing in: the phone app checks it before opening sign-in, so an
+/// address that's something else (another service's dashboard) is refused with a reason instead of signing in there.
+/// Fleetlayer's control plane does the same at `/.well-known/fleetlayer`.
+async fn well_known() -> axum::Json<serde_json::Value> {
+    axum::Json(well_known_body())
+}
+
+fn well_known_body() -> serde_json::Value {
+    serde_json::json!({
+        "service": "quietdeck",
+        "version": env!("CARGO_PKG_VERSION"),
+        "api": openapi::API_VERSION,
+        "phone_signin": "/phone",
+    })
+}
+
+#[cfg(test)]
+mod well_known_tests {
+    #[test]
+    fn says_it_is_quietdeck() {
+        let body = super::well_known_body();
+        assert_eq!(body["service"], "quietdeck");
+        assert_eq!(body["api"], super::openapi::API_VERSION);
+        assert_eq!(body["phone_signin"], "/phone");
+    }
 }

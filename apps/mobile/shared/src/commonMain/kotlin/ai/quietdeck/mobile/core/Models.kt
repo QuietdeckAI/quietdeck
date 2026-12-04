@@ -21,7 +21,7 @@ data class ApiError(val error: String)
 data class AuthState(val signed_in: Boolean, val setup_needed: Boolean = false, val signin: Boolean = false)
 
 @Serializable
-data class PhoneTokenRequest(val code: String, val name: String)
+data class PhoneTokenRequest(val code: String, val name: String, val code_verifier: String? = null)
 
 @Serializable
 data class PhoneToken(val token: String)
@@ -92,6 +92,10 @@ data class Approving(val batch: String, val release_at: String, val cards: List<
 /** Approve All for a report: the deck approves the cards of each `<Default>` the person didn't change. */
 @Serializable
 data class ApproveReport(val report_id: Long, val report_version: Long, val timeline: List<Long>, val on_screen: List<Long>)
+
+/** What a deck says it is at `/.well-known/quietdeck`, before anyone signs in. */
+@Serializable
+data class DeckIdentity(val service: String = "", val version: String = "", val api: String = "", val phone_signin: String = "/phone")
 
 @Serializable
 data class Batch(val batch: String)

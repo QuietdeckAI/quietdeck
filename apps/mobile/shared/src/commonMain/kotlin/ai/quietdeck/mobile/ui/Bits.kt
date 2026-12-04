@@ -33,6 +33,18 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -40,10 +52,21 @@ import kotlinx.coroutines.delay
 
 /** A small button: `strong` for the one thing to do (accent), otherwise quiet. */
 @Composable
-fun Pill(text: String, strong: Boolean = false, danger: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Pill(
+    text: String,
+    strong: Boolean = false,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    floating: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colours = Deck.colours
     val haptics = LocalHapticFeedback.current
+    val shape = if (floating) RoundedCornerShape(50) else RoundedCornerShape(9.dp)
+    val shadow = Color.Black.copy(alpha = if (colours.dark) 0.5f else 0.18f)
     val background = when {
+        !enabled && floating -> colours.paper3
         !enabled -> colours.paper3
         strong -> colours.accent
         else -> colours.paper3
@@ -55,12 +78,16 @@ fun Pill(text: String, strong: Boolean = false, danger: Boolean = false, enabled
         else -> colours.ink
     }
     Box(
-        modifier.heightIn(min = 36.dp).background(background, RoundedCornerShape(9.dp))
+        modifier
+            .then(if (floating) Modifier.shadow(14.dp, shape, ambientColor = shadow, spotColor = shadow) else Modifier)
+            .heightIn(min = if (floating) 46.dp else 36.dp).background(background, shape)
+            .then(if (floating) Modifier.border(1.dp / LocalDensity.current.density, colours.rule, shape) else Modifier)
+            .clip(shape)
             .clickable(enabled = enabled) {
                 haptics.performHapticFeedback(if (strong) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = if (floating) 20.dp else 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(text, style = Type.label.copy(color = ink))
@@ -157,4 +184,52 @@ fun since(iso: String?, now: Long): String {
         mins < 60 * 24 -> "${mins / 60} hr"
         else -> "${mins / 60 / 24} d"
     }
+}
+
+/**
+ * A screen's list goes back to its top, animated, when the person taps the top of the screen or the tab they're on
+ * (LocalScrollToTop counts the taps).
+ */
+@Composable
+fun ScrollsToTop(list: LazyListState) {
+    val taps = LocalScrollToTop.current
+    var seen by remember { mutableIntStateOf(taps) }
+    LaunchedEffect(taps) {
+        if (taps != seen) {
+            seen = taps
+            list.animateScrollToItem(0)
+        }
+    }
+}
+
+@Composable
+fun ScrollsToTop(scroll: ScrollState) {
+    val taps = LocalScrollToTop.current
+    var seen by remember { mutableIntStateOf(taps) }
+    LaunchedEffect(taps) {
+        if (taps != seen) {
+            seen = taps
+            scroll.animateScrollTo(0)
+        }
+    }
+}
+
+/**
+ * Pull to refresh that bounces only for the person's own pull: a refresh in the background (the event stream, a tab
+ * opening) shows nothing here, only the small spinner beside the menu.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(loading: Boolean, refresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) { if (!loading) pulled = false }
+    PullToRefreshBox(
+        isRefreshing = pulled && loading,
+        onRefresh = {
+            pulled = true
+            refresh()
+        },
+        modifier = modifier,
+        content = content,
+    )
 }

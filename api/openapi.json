@@ -3664,6 +3664,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "code_verifier": {
+            "description": "PKCE: the secret whose SHA-256 (base64url, no padding) the app sent as `code_challenge` when it opened the\n`/phone` page. Required when the code was made with a challenge; it binds the code to the app that asked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "The phone's name, as Settings lists it (\"Nathan's iPhone\").",
             "maxLength": 60,
@@ -6641,7 +6648,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.16.0"
+    "version": "1.17.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6841,6 +6848,17 @@
     "/api/v1/auth/phone/code": {
       "post": {
         "operationId": "phone_code",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code_challenge",
+            "schema": {
+              "default": null,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
         "responses": {
           "200": {
             "content": {

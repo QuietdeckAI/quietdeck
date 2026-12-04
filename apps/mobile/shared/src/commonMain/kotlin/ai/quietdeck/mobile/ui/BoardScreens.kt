@@ -22,8 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,15 +56,16 @@ private const val STALE_MS = 60 * 60_000L
 private val GROUPS = listOf("waiting" to "Waiting on you", "working" to "Working", "idle" to "Idle in the last 30 minutes")
 
 /** What each agent is working on now and how far along it is, by its own report (the web app's Status). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatusScreen(model: AppModel, contentPadding: PaddingValues) {
     LaunchedEffect(Unit) { model.wantBoard() }
     val board by model.board.collectAsState()
     val now = now()
     val rows = board.value?.rows.orEmpty()
-    PullToRefreshBox(isRefreshing = board.loading && board.value != null, onRefresh = model::refreshBoard, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    val list = rememberLazyListState()
+    ScrollsToTop(list)
+    Refreshable(loading = board.loading, refresh = model::refreshBoard, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = contentPadding) {
             item(key = "title") {
                 BasicText("Status", style = Type.title, modifier = Modifier.padding(start = 20.dp, end = 64.dp, top = 8.dp, bottom = 4.dp))
             }
@@ -184,7 +184,6 @@ fun stateWords(s: SessionRow, now: Long): String = when {
 fun sessionTitle(s: SessionRow): String = s.tab ?: s.project ?: s.cwd?.split('/')?.lastOrNull { it.isNotEmpty() } ?: "Untitled session"
 
 /** Every session on every machine, running ones first (the web app's Sessions, without search yet). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionsScreen(model: AppModel, contentPadding: PaddingValues) {
     LaunchedEffect(Unit) { model.wantSessions() }
@@ -193,8 +192,10 @@ fun SessionsScreen(model: AppModel, contentPadding: PaddingValues) {
     val all = sessions.value.orEmpty()
     val running = all.filter { it.running && it.node_online }
     val rest = all.filterNot { it.running && it.node_online }
-    PullToRefreshBox(isRefreshing = sessions.loading && sessions.value != null, onRefresh = model::refreshSessions, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    val list = rememberLazyListState()
+    ScrollsToTop(list)
+    Refreshable(loading = sessions.loading, refresh = model::refreshSessions, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = contentPadding) {
             item(key = "title") {
                 BasicText("Sessions", style = Type.title, modifier = Modifier.padding(start = 20.dp, end = 64.dp, top = 8.dp, bottom = 4.dp))
             }

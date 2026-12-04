@@ -2,6 +2,9 @@ package ai.quietdeck.mobile.app
 
 import ai.quietdeck.mobile.core.DeckClient
 import ai.quietdeck.mobile.core.DeckProblem
+import ai.quietdeck.mobile.core.patiently
+import ai.quietdeck.mobile.core.sha256
+import kotlin.io.encoding.Base64
 import ai.quietdeck.mobile.core.ApproveAll
 import ai.quietdeck.mobile.core.ApproveReport
 import ai.quietdeck.mobile.core.CardDecision
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Where the app is: signing in, or on a deck. */
@@ -88,6 +92,11 @@ class AppModel(
      * Answers in their undo window, by `doc/control`: sent when it ends, or at once when Approve All is pressed, and
      * taken back with Undo until then (the web app's useUndoWindow).
      */
+    private val _loads = MutableStateFlow(0)
+
+    /** Something being fetched from the deck in the background: the small spinner beside the menu. */
+    val busy: StateFlow<Boolean> = _loads.map { it > 0 }.stateIn(scope, SharingStarted.Eagerly, false)
+
     private val _pending = MutableStateFlow<Map<String, Pending>>(emptyMap())
     val pending: StateFlow<Map<String, Pending>> = _pending.asStateFlow()
     private val pendingJobs = mutableMapOf<String, Job>()
@@ -115,8 +124,21 @@ class AppModel(
         _screen.value = Screen.SignedOut(typed, busy = true)
         scope.launch {
             val problem = try {
+                // Only a Quietdeck deck gets the sign-in sheet: another service at that address would sign in there.
+                // The first request may wait on iOS's Local Network prompt (patiently).
+                val identity = phone.http().let { http ->
+                    try {
+                        patiently { DeckClient(address, null, http).identify() }
+                    } finally {
+                        http.close()
+                    }
+                }
                 val state = Random.nextBytes(24).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-                val back = phone.sheet.authenticate("$address/phone?state=$state", SCHEME)
+                // PKCE: the code the page hands back works only with this verifier, which never leaves the app.
+                val verifier = BASE64URL.encode(Random.nextBytes(48))
+                val challenge = BASE64URL.encode(sha256(verifier.encodeToByteArray()))
+                val page = identity.phone_signin.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/phone"
+                val back = phone.sheet.authenticate("$address$page?state=$state&code_challenge=$challenge", SCHEME)
                 if (back == null) {
                     null
                 } else {
@@ -127,7 +149,7 @@ class AppModel(
                     } else {
                         val http = phone.http()
                         val token = try {
-                            DeckClient(address, null, http).phoneToken(code, phone.name.take(60).ifBlank { "Phone" }).token
+                            patiently { DeckClient(address, null, http).phoneToken(code, phone.name.take(60).ifBlank { "Phone" }, verifier) }.token
                         } finally {
                             http.close()
                         }
@@ -144,7 +166,8 @@ class AppModel(
             } catch (e: SignInProblem) {
                 e.message
             } catch (e: Exception) {
-                "Sign-in didn't finish: ${e.message}"
+                println("Quietdeck: sign-in failed: $e")
+                "Sign-in didn't finish. Try again."
             }
             _screen.value = Screen.SignedOut(typed, problem)
         }
@@ -202,6 +225,7 @@ class AppModel(
     private fun <T> load(what: String, now: () -> Loaded<T>, set: (Loaded<T>) -> Unit, fetch: suspend (DeckClient) -> T) {
         val client = client ?: return
         set(now().copy(loading = true))
+        _loads.update { it + 1 }
         scope.launch {
             val next = try {
                 Loaded(fetch(client))
@@ -210,6 +234,8 @@ class AppModel(
             } catch (e: DeckProblem) {
                 if (e.signedOut) return@launch signedOut()
                 Loaded(now().value, e.message)
+            } finally {
+                _loads.update { it - 1 }
             }
             // Signed out or moved to another deck meanwhile: what came back is for the old one.
             if (this@AppModel.client === client) set(next)
@@ -423,6 +449,8 @@ class AppModel(
         const val DEMO_ADDRESS = "https://demo.quietdeck.invalid"
 
         const val INBOX = "inbox"
+
+        private val BASE64URL = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
         /** How long an answer waits before it's sent, for Undo (the web app's five seconds). */
         const val UNDO_MS = 5_000L

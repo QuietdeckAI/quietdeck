@@ -16,6 +16,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readLine
@@ -26,8 +27,40 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.serializer
 
 /** What the deck answered with, in words for the person: its status and its message. */
-class DeckProblem(val status: Int, message: String) : Exception(message) {
+class DeckProblem(val status: Int, message: String, cause: Throwable? = null, val offline: Boolean = false) : Exception(message, cause) {
     val signedOut: Boolean get() = status == 401
+}
+
+/**
+ * The deck didn't answer: one plain line for the person (never the platform's error dump), the detail in the log.
+ * On iOS a deck on the local network fails as "offline" until the app is allowed to reach it.
+ */
+fun unreachable(host: String, e: Throwable): DeckProblem {
+    println("Quietdeck: $host didn't answer: $e")
+    val off = offline(e)
+    val words = if (off) {
+        "Couldn't reach $host. Check that Quietdeck may use the local network (Settings, Privacy & Security, Local Network)."
+    } else {
+        "Couldn't reach $host. Check the address and your connection."
+    }
+    return DeckProblem(0, words, e, off)
+}
+
+/**
+ * Tries again every second for up to two minutes while the phone says it's offline: on iOS the first request to a
+ * deck on the local network fails that way until the person answers the Local Network prompt, and the try after they
+ * allow it goes through. Such a request never reached the deck, so a one-time code isn't spent by it.
+ */
+suspend fun <T> patiently(seconds: Int = 120, work: suspend () -> T): T {
+    var left = seconds
+    while (true) {
+        try {
+            return work()
+        } catch (e: DeckProblem) {
+            if (!e.offline || left-- <= 0) throw e
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
 }
 
 /**
@@ -55,7 +88,7 @@ class DeckClient(val address: String, private val token: String?, private val ht
             throw e
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            throw DeckProblem(0, "The deck isn't answering: ${e.message ?: "no connection"}")
+            throw unreachable(Url(address).host, e)
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {
@@ -73,6 +106,25 @@ class DeckClient(val address: String, private val token: String?, private val ht
         call(HttpMethod.Post, path, DeckJson.encodeToString(serializer<B>(), body), serializer())
 
     suspend fun authState(): AuthState = get("/auth/state")
+
+    /**
+     * Checks that the address is a Quietdeck deck (`/.well-known/quietdeck`, public), before sign-in opens there:
+     * another service's address (a dashboard that would sign in on its own) is refused with a reason.
+     */
+    suspend fun identify(): DeckIdentity {
+        val host = Url(address).host
+        val notADeck = DeckProblem(0, "$host isn't a Quietdeck deck. Check the address: it's the one you open the deck at in a browser.")
+        val response = try {
+            http.request(address.trimEnd('/') + "/.well-known/quietdeck") { method = HttpMethod.Get }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            throw unreachable(host, e)
+        }
+        if (!response.status.isSuccess()) throw notADeck
+        val identity = runCatching { DeckJson.decodeFromString(DeckIdentity.serializer(), response.bodyAsText()) }.getOrNull()
+        if (identity?.service != "quietdeck") throw notADeck
+        return identity
+    }
 
     /** A document's report and the cards it names: the Inbox (`inbox`), Work (`work`)… */
     suspend fun inbox(doc: String = "inbox"): Inbox = get(if (doc == "inbox") "/inbox" else "/inbox?doc=${doc.encodeURLParameter()}")
@@ -96,7 +148,8 @@ class DeckClient(val address: String, private val token: String?, private val ht
 
     suspend fun answer(answer: ReportAnswerAdd): Report = post("/report/answers", answer)
 
-    suspend fun phoneToken(code: String, name: String): PhoneToken = post("/auth/phone/token", PhoneTokenRequest(code, name))
+    suspend fun phoneToken(code: String, name: String, verifier: String? = null): PhoneToken =
+        post("/auth/phone/token", PhoneTokenRequest(code, name, verifier))
 
     suspend fun signOut() {
         call(HttpMethod.Post, "/auth/logout", null, AuthState.serializer())

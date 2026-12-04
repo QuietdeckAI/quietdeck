@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,15 +78,20 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
     val report = inbox?.report
     val blocks = remember(report?.markdown) { report?.markdown?.let(ReportText::parse).orEmpty() }
     val list = rememberLazyListState()
+    ScrollsToTop(list)
     val direction = LocalLayoutDirection.current
     val showBar = inbox != null && report != null && !report.finished
-    Column(Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = loaded.loading && inbox != null,
-            onRefresh = { model.refreshReport(doc) },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) {
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = contentPadding) {
+    // The floating Approve All sits above the tab bar; the list scrolls clear of it.
+    val bottom = contentPadding.calculateBottomPadding()
+    val listPadding = PaddingValues(
+        start = contentPadding.calculateStartPadding(direction),
+        end = contentPadding.calculateEndPadding(direction),
+        top = contentPadding.calculateTopPadding(),
+        bottom = bottom + if (showBar) 62.dp else 0.dp,
+    )
+    Box(Modifier.fillMaxSize()) {
+        Refreshable(loading = loaded.loading, refresh = { model.refreshReport(doc) }, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = listPadding) {
                 loaded.problem?.let { problem -> item(key = "problem") { Notice(problem) } }
                 when {
                     inbox == null && loaded.loading -> item(key = "quiet") { Quiet("Loading…") }
@@ -104,16 +108,16 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
             }
         }
         if (showBar) {
-            ApproveBar(
+            ApproveButton(
                 inbox = inbox,
                 blocks = blocks,
                 sending = sending,
                 approve = { model.approveAll(doc, onScreen(list, blocks)) },
                 undo = { batch -> model.undo(doc, batch) },
                 stop = { model.stop(doc) },
-                modifier = Modifier.padding(
-                    start = contentPadding.calculateStartPadding(direction),
-                    end = contentPadding.calculateEndPadding(direction),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(
+                    end = contentPadding.calculateEndPadding(direction) + 20.dp,
+                    bottom = bottom - 4.dp,
                 ),
             )
         }
@@ -134,11 +138,11 @@ private fun open(blocks: List<Block>, inbox: Inbox): Int =
         .count { tag -> tag.cards.isNotEmpty() && !tag.cards.all { it in inbox.finished_cards } }
 
 /**
- * The one button, then Undo for the undo window, and Stop while anything runs (the web app's ApproveAllBar). It
- * never counts what's waiting.
+ * The one button, floating above the tab bar in the corner: Approve All, then Undo for the undo window with what it's
+ * approving beside it, and Stop while anything runs (the web app's ApproveAllBar). It never counts what's waiting.
  */
 @Composable
-private fun ApproveBar(
+private fun ApproveButton(
     inbox: Inbox,
     blocks: List<Block>,
     sending: Boolean,
@@ -166,29 +170,33 @@ private fun ApproveBar(
         }
     }
     val now = now(every = 250)
-    Column(Modifier.fillMaxWidth().background(colours.paper2)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colours.rule))
-        Row(
-            modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val words = when {
-                approving != null -> {
-                    val left = ((millis(approving.release_at) ?: now) - now).coerceAtLeast(0) / 1000 + 1
-                    val n = approving.cards.size
-                    "Approving ${if (n == 1) "1 card" else "$n cards"} · ${left}s"
-                }
-                sending -> "Approving…"
-                inbox.running -> "Working…"
-                else -> null
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val words = when {
+            approving != null -> {
+                val left = ((millis(approving.release_at) ?: now) - now).coerceAtLeast(0) / 1000 + 1
+                val n = approving.cards.size
+                "${if (n == 1) "1 card" else "$n cards"} · ${left}s"
             }
-            BasicText(words.orEmpty(), style = Type.small.copy(color = colours.muted), modifier = Modifier.weight(1f))
-            if (inbox.running) Pill("Stop", danger = true, onClick = stop)
-            when {
-                approving != null -> Pill("Undo", onClick = { undo(approving.batch) })
-                !nothing -> Pill("Approve All", strong = true, enabled = !sending && !settling, onClick = approve)
-            }
+            sending -> "Approving…"
+            inbox.running -> "Working…"
+            else -> null
+        }
+        if (words != null) {
+            BasicText(
+                words,
+                style = Type.small.copy(color = colours.muted),
+                modifier = Modifier.background(colours.paper2.copy(alpha = 0.92f), RoundedCornerShape(50))
+                    .border(1.dp, colours.rule, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        if (inbox.running) Pill("Stop", danger = true, floating = true, onClick = stop)
+        when {
+            approving != null -> Pill("Undo", floating = true, onClick = { undo(approving.batch) })
+            !nothing -> Pill("Approve All", strong = true, floating = true, enabled = !sending && !settling, onClick = approve)
         }
     }
 }

@@ -244,6 +244,23 @@ pub struct PhoneTokenRequest {
     /// The phone's name, as Settings lists it ("Nathan's iPhone").
     #[garde(length(min = 1, max = 60))]
     pub name: String,
+    /// PKCE: the secret whose SHA-256 (base64url, no padding) the app sent as `code_challenge` when it opened the
+    /// `/phone` page. Required when the code was made with a challenge; it binds the code to the app that asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[garde(inner(length(min = 43, max = 128)))]
+    #[ts(optional)]
+    pub code_verifier: Option<String>,
+}
+
+/// `POST /auth/phone/code?code_challenge=…`: the app's PKCE challenge (S256, base64url), from the `/phone` page's
+/// address. With one, the page goes straight back to the app; without one, it asks for a tap first.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS, JsonSchema, Validate)]
+#[ts(export)]
+pub struct PhoneCodeQuery {
+    #[serde(default)]
+    #[garde(inner(length(min = 43, max = 43), pattern(r"^[A-Za-z0-9_-]+$")))]
+    #[ts(optional)]
+    pub code_challenge: Option<String>,
 }
 
 /// The phone's token, sent as `Authorization: Bearer qdp_…`. It acts as the owner, ends after 30 days unused, and is

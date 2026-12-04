@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -96,7 +100,9 @@ fun FocusScreen(model: AppModel, contentPadding: PaddingValues) {
         return
     }
     val shown = entries.filter { it.status == tab }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    val list = rememberLazyListState()
+    ScrollsToTop(list)
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = contentPadding) {
         item(key = "title") {
             BasicText("Focus", style = Type.title, modifier = Modifier.padding(start = 20.dp, end = 64.dp, top = 8.dp, bottom = 12.dp))
         }
@@ -190,9 +196,19 @@ private fun ItemScreen(
         e.item.defaults.any { "${e.item.doc}/$it" in pending }
     var busy by remember(e.item.key) { mutableStateOf(false) }
     val label = e.item.item.tags.filterIsInstance<ai.quietdeck.mobile.core.Tag.Default>().firstOrNull()?.about ?: "Approved"
-    Column(Modifier.fillMaxSize()) {
+    val scroll = rememberScrollState()
+    ScrollsToTop(scroll)
+    val direction = LocalLayoutDirection.current
+    val bottom = contentPadding.calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(contentPadding)
+            Modifier.fillMaxSize().verticalScroll(scroll)
+                .padding(
+                    start = contentPadding.calculateStartPadding(direction),
+                    end = contentPadding.calculateEndPadding(direction),
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = bottom + 62.dp,
+                )
                 .pointerInput(e.item.key) {
                     var dx = 0f
                     detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
@@ -211,38 +227,33 @@ private fun ItemScreen(
             BasicText(placeOf(e.doc), style = Type.small, modifier = Modifier.padding(start = 20.dp, top = 12.dp))
             BasicText(e.item.title, style = Type.heading, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp))
             ItemView(e.item.item, e.inbox, actions)
+            val words = when {
+                e.status == FocusStatus.Done -> "Done"
+                e.status == FocusStatus.Working -> "In progress"
+                changed -> "Changed: the agent will do what you said"
+                else -> null
+            }
+            if (words != null) BasicText(words, style = Type.small.copy(color = colours.muted), modifier = Modifier.padding(start = 20.dp, top = 12.dp))
             Spacer(Modifier.height(24.dp))
         }
-        Column(Modifier.fillMaxWidth().background(colours.paper2)) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colours.rule))
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                BasicText(
-                    when {
-                        e.status == FocusStatus.Done -> "Done"
-                        e.status == FocusStatus.Working -> "In progress"
-                        changed -> "Changed: the agent will do what you said"
-                        else -> ""
-                    },
-                    style = Type.small.copy(color = colours.muted),
-                    modifier = Modifier.weight(1f),
-                )
-                Pill("Next", onClick = next)
-                if (approvable.isNotEmpty() && !changed && e.status == FocusStatus.Needs) {
-                    Pill("Approve", strong = true, enabled = !busy, modifier = Modifier.width(110.dp), onClick = {
-                        busy = true
-                        actions.approve(approvable, "$label: ${e.item.title}") { ok ->
-                            busy = false
-                            if (ok) {
-                                approved(approvable)
-                                next()
-                            }
+        // Next and Approve float above the tab bar in the corner, as Approve All does.
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = contentPadding.calculateEndPadding(direction) + 20.dp, bottom = bottom - 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Pill("Next", floating = true, onClick = next)
+            if (approvable.isNotEmpty() && !changed && e.status == FocusStatus.Needs) {
+                Pill("Approve", strong = true, floating = true, enabled = !busy, modifier = Modifier.width(120.dp), onClick = {
+                    busy = true
+                    actions.approve(approvable, "$label: ${e.item.title}") { ok ->
+                        busy = false
+                        if (ok) {
+                            approved(approvable)
+                            next()
                         }
-                    })
-                }
+                    }
+                })
             }
         }
     }

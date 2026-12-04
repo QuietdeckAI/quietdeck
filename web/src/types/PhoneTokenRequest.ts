@@ -7,4 +7,9 @@ export type PhoneTokenRequest = { code: string,
 /**
  * The phone's name, as Settings lists it ("Nathan's iPhone").
  */
-name: string, };
+name: string, 
+/**
+ * PKCE: the secret whose SHA-256 (base64url, no padding) the app sent as `code_challenge` when it opened the
+ * `/phone` page. Required when the code was made with a challenge; it binds the code to the app that asked.
+ */
+code_verifier?: string, };

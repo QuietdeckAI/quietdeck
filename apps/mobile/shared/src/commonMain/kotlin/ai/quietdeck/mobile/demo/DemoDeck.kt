@@ -7,6 +7,7 @@ import ai.quietdeck.mobile.core.ApproveReport
 import ai.quietdeck.mobile.core.Approving
 import ai.quietdeck.mobile.core.Block
 import ai.quietdeck.mobile.core.Board
+import ai.quietdeck.mobile.core.DeckIdentity
 import ai.quietdeck.mobile.core.BoardRow
 import ai.quietdeck.mobile.core.Document
 import ai.quietdeck.mobile.core.ReportAnswerAdd
@@ -62,6 +63,7 @@ object DemoDeck {
             fun body() = (request.body as? TextContent)?.text.orEmpty()
             settle(state)
             when (path) {
+                "/.well-known/quietdeck" -> ok(DeckIdentity.serializer(), DeckIdentity("quietdeck", "demo", "1.16.0"))
                 "/auth/state" -> ok(AuthState.serializer(), AuthState(signed_in = true))
                 "/auth/logout" -> ok(AuthState.serializer(), AuthState(signed_in = false))
                 "/inbox" -> ok(Inbox.serializer(), if (request.url.parameters["doc"] == "work") state.work else state.inbox)

@@ -1,6 +1,8 @@
 package ai.quietdeck.mobile.app
 
+import ai.quietdeck.mobile.core.sha256
 import ai.quietdeck.mobile.demo.DemoDeck
+import kotlin.io.encoding.Base64
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -27,7 +29,11 @@ import kotlin.test.assertTrue
 private suspend fun <T> soon(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(5_000) { block() } }
 
 class SignInTests {
-    private class TestPhone(val deck: (HttpRequestData) -> Pair<HttpStatusCode, String>, val answer: (String) -> String?) : Phone {
+    private class TestPhone(
+        val deck: (HttpRequestData) -> Pair<HttpStatusCode, String>,
+        val answer: (String) -> String?,
+        val isDeck: Boolean = true,
+    ) : Phone {
         val opened = mutableListOf<String>()
         override val name = "Test phone"
         override val settings = MemoryKeep()
@@ -41,6 +47,14 @@ class SignInTests {
         }
 
         override fun http() = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/.well-known/quietdeck") {
+                // Another service answers its own page (a dashboard's HTML), not Quietdeck's JSON.
+                return@MockEngine if (isDeck) {
+                    respond("""{"service":"quietdeck","version":"0.1.0","api":"1.17.0","phone_signin":"/phone"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                } else {
+                    respond("<!doctype html><title>Fleetlayer</title>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html"))
+                }
+            }
             val (status, body) = deck(request)
             respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
         })
@@ -72,7 +86,23 @@ class SignInTests {
         assertEquals("qdp_new", phone.secrets.read(AppModel.TOKEN))
         assertEquals("https://deck.example.com", phone.settings.read(AppModel.ADDRESS))
         assertTrue(swapped.orEmpty().contains("one-time") && swapped.orEmpty().contains("Test phone"), swapped)
+        // PKCE: the page got the challenge, and the swap the verifier that hashes to it.
+        val challenge = Url(phone.opened.single()).parameters["code_challenge"]!!
+        val verifier = Regex("\"code_verifier\":\"([^\"]+)\"").find(swapped!!)!!.groupValues[1]
+        assertEquals(challenge, Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(sha256(verifier.encodeToByteArray())))
+        assertTrue(verifier.length in 43..128, verifier)
         model.signOut()
+    }
+
+    @Test
+    fun anAddressThatIsntADeckIsRefusedBeforeSignIn() = runTest {
+        val phone = TestPhone(deck = { HttpStatusCode.OK to "{}" }, answer = { "ai.quietdeck.app:/signin?code=x&state=y" }, isDeck = false)
+        val model = model(phone)
+        model.signIn("fleetlayer.example.com")
+        val out = soon { model.screen.first { it is Screen.SignedOut && !it.busy && it.problem != null } } as Screen.SignedOut
+        assertEquals("fleetlayer.example.com", out.address)
+        assertTrue(out.problem!!.startsWith("fleetlayer.example.com isn't a Quietdeck deck"), out.problem)
+        assertTrue(phone.opened.isEmpty(), "the sign-in sheet never opened")
     }
 
     @Test

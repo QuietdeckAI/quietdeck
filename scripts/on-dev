@@ -24,7 +24,9 @@
 # scripts/dev-deck-build, which compiles only the server with a small target directory of its own.
 set -euo pipefail
 host=${QUIETDECK_DEV_HOST:-docspring-dev.hs}
-[ -n "${QUIETDECK_DEV_SLOT:-}" ] && export FLEETLAYER_DEV_SLOT_RESOURCE=$QUIETDECK_DEV_SLOT
+# The lease is for the box this script connects to (docspring-dev unless QUIETDECK_DEV_HOST says otherwise), never
+# fleetlayer-dev-slot's default (the build pool), which may hand out a slot on another box.
+export FLEETLAYER_DEV_SLOT_RESOURCE=${QUIETDECK_DEV_SLOT:-docspring-dev}
 remote_root=/opt/code/quietdeck/checkouts
 dir=$(git rev-parse --show-toplevel)
 name=$(basename "$dir")

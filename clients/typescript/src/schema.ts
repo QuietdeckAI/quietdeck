@@ -3112,6 +3112,11 @@ export interface components {
         /** @description The phone app swaps its one-time code for a token of its own (`POST /auth/phone/token`). */
         PhoneTokenRequest: {
             code: string;
+            /**
+             * @description PKCE: the secret whose SHA-256 (base64url, no padding) the app sent as `code_challenge` when it opened the
+             *     `/phone` page. Required when the code was made with a challenge; it binds the code to the app that asked.
+             */
+            code_verifier?: string | null;
             /** @description The phone's name, as Settings lists it ("Nathan's iPhone"). */
             name: string;
         };
@@ -4283,7 +4288,9 @@ export interface operations {
     };
     phone_code: {
         parameters: {
-            query?: never;
+            query?: {
+                code_challenge?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

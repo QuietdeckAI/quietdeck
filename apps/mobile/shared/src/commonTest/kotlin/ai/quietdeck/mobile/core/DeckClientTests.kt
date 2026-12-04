@@ -48,4 +48,18 @@ class DeckClientTests {
         })
         assertEquals(listOf("cards", "sessions"), DeckClient("https://deck.example.com", "qdp_x", http).events().toList())
     }
+
+    @Test
+    fun patientlyWaitsThroughOfflineButNotOtherProblems() = runTest {
+        var tries = 0
+        val got = patiently {
+            if (++tries < 3) throw DeckProblem(0, "offline", offline = true)
+            "answered"
+        }
+        assertEquals("answered" to 3, got to tries)
+        tries = 0
+        val e = runCatching { patiently { tries++; throw DeckProblem(401, "signed out") } }.exceptionOrNull()
+        assertEquals(401, (e as DeckProblem).status)
+        assertEquals(1, tries)
+    }
 }

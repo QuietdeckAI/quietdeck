@@ -18,6 +18,8 @@ targets:
       path: iosApp/Info.plist
       properties:
         CADisableMinimumFrameDurationOnPhone: true
+        # Asked the first time the app reaches a deck on the person's own network (a 10.x or 192.168.x address).
+        NSLocalNetworkUsageDescription: Quietdeck connects to your deck, which may run on your own network.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
     preBuildScripts:
@@ -37,6 +39,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Quietdeck
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # iOS 26 draws an asset catalog's icon as glass, with a sheen and a shadow. iosApp/AppIcon.icon (an Icon
+        # Composer file of the same name) turns those off, so the icon stays matte; its fill is the picture's own
+        # background. The appiconset stays for older iOS and for Xcode before 26, which ignore the .icon.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
