@@ -89,6 +89,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # VisualCI finds the screenshots' baseline through the commit's ancestors
       - name: Xcode
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
@@ -120,3 +122,52 @@ jobs:
           xcodegen generate
           xcodebuild build -project Quietdeck.xcodeproj -scheme Quietdeck -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      # The app's main screens on a simulator, light and dark, from the made-up deck (-demo), sent to VisualCI as a
+      # suite of their own (`--name ios`, named ios/<screen>/402-<theme>: an iPhone 17 Pro is 402 points wide). They
+      # feed quietdeck.ai/screenshots (visualci.yml's iOS group). A changed screen never fails this: it waits for a
+      # review on VisualCI. The demo deck's times are relative to now, so a picture changes only with the app.
+      - name: The simulator
+        run: |
+          udid=$(xcrun simctl create shots "iPhone 17 Pro")
+          os=$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key' | sed -E 's/.*iOS-//; s/-/./g')
+          echo "SIM=$udid" >> "$GITHUB_ENV"
+          echo "PLATFORM=ios-$os/iphone-17-pro" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          xcrun simctl install "$udid" apps/mobile/iosApp/build/Build/Products/Debug-iphonesimulator/Quietdeck.app
+      - name: Take the pictures
+        run: |
+          for theme in light dark; do
+            xcrun simctl ui "$SIM" appearance "$theme"
+            # The sign-in screen: the app as it first opens, before any deck.
+            shots=("signin:" "inbox:-demo -tab Inbox" "work:-demo -tab Work" "status:-demo -tab Status" "focus:-demo -tab Focus" "sessions:-demo -tab Sessions")
+            for shot in "${shots[@]}"; do
+              name=${shot%%:*}
+              # shellcheck disable=SC2086
+              xcrun simctl launch --terminate-running-process "$SIM" ai.quietdeck.app ${shot#*:} -demoTheme "$theme"
+              sleep 6
+              mkdir -p "screenshots/ios/$name"
+              xcrun simctl io "$SIM" screenshot "screenshots/ios/$name/402-$theme.png"
+            done
+          done
+          find screenshots/ios -name '*.png' | sort
+      - name: Send them to VisualCI
+        continue-on-error: true # VisualCI being down never fails CI
+        env:
+          VISUALCI_TOKEN: ${{ secrets.VISUALCI_TOKEN }}
+        run: |
+          [ -n "$VISUALCI_TOKEN" ] || { echo "no VisualCI token here"; exit 0; }
+          curl -fsSL https://visualci.com/install.sh | VISUALCI_INSTALL_DIR="$RUNNER_TEMP" sh
+          export PATH="$RUNNER_TEMP:$PATH"
+          export VISUALCI_BUILD_ID=$(visualci build create --name ios)
+          visualci upload --platform "$PLATFORM" --prefix ios/ screenshots/ios
+          visualci build finalize
+      - name: Keep them with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screenshots
+          path: screenshots/ios
+          if-no-files-found: ignore

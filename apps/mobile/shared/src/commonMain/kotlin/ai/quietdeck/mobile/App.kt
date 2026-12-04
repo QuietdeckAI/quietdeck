@@ -18,7 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 /**
  * The whole app, the same on iOS and Android: each platform's host only puts it on screen, with its launch arguments
  * and the [Phone] it runs on. `-demo` opens on the made-up deck and keeps nothing on the phone; `-demoTheme light` or
- * `dark` picks the theme (otherwise it follows the phone).
+ * `dark` picks the theme (otherwise it follows the phone); `-tab Status` opens on that tab (the screenshots).
  */
 @Composable
 fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
@@ -29,7 +29,8 @@ fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
-    DeckTheme(dark) { Root(model) }
+    val tab = arguments.zipWithNext().firstOrNull { it.first == "-tab" }?.second ?: "Inbox"
+    DeckTheme(dark) { Root(model, tab) }
 }
 
 object Product {
