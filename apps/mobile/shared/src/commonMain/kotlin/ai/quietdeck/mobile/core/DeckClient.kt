@@ -1,7 +1,9 @@
 package ai.quietdeck.mobile.core
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
@@ -87,7 +89,10 @@ class DeckClient(val address: String, private val token: String?, private val ht
         http.prepareGet(url("/events")) {
             auth()
             header("Accept", "text/event-stream")
-            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS; socketTimeoutMillis = 60_000 }
+            // A stream stays open: no limit on the whole request, only on a silence longer than three keep-alives.
+            if (http.pluginOrNull(HttpTimeout) != null) {
+                timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS; socketTimeoutMillis = 60_000 }
+            }
         }.execute { response ->
             if (response.status == HttpStatusCode.Unauthorized) throw DeckProblem(401, "Signed out")
             if (!response.status.isSuccess()) throw DeckProblem(response.status.value, "The event stream answered ${response.status.value}")
