@@ -464,3 +464,10 @@ A footgun in Kotlin builds: after a class moves or changes shape (the phone app'
 incremental compilation can fail with "The following FqNames can't be derived from DirtyData.dirtyLookupSymbols".
 The code is fine. `scripts/on-dev kmp test -Pkotlin.incremental=false` builds it whole once, and the next ordinary
 build works again (4 December, sc-9230).
+- **Closing a session can lose what the person was typing.** Fleetlayer's `node/session_close` now refuses when the
+  session's input line holds text typed and not sent (`data.reason: "draft"`, the message quotes it), unless
+  `discardDraft: true`. Quietdeck passes the refusal through marked `unsent draft: ` (`DRAFT_REFUSED`); the runner's
+  and the overseer's closes never discard, so the close card fails with the draft named, and the web app shows it on
+  Work and on the card with "Close anyway (discard the draft)" (POST /api/sessions/close `{discard_draft: true}`, the
+  owner only) and "Keep it open" (dismisses the card). Tests: control.rs (node and deck), e2e/draft-close.spec.ts
+  (sc-9342, 4 December, the quietdeck features tab).

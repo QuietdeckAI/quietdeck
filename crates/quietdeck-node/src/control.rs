@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use quietdeck_types::AgentKind;
-use quietdeck_types::directory::{SessionResume, SessionStart, SessionStarted};
+use quietdeck_types::directory::{DRAFT_REFUSED, SessionResume, SessionStart, SessionStarted};
 
 use crate::Node;
 use crate::config::expand;
@@ -378,22 +378,43 @@ async fn resume_via(node: &Node, socket: &Path, spec: SessionResume) -> Result<S
     })
 }
 
-pub async fn close(node: &Node, session_id: &str) -> Result<(), String> {
-    close_via(node, &crate::fleetlayer::node_socket(), session_id).await
+/// Closes a session's tab. Fleetlayer refuses over an unsent draft (text typed in the input line and not sent): that
+/// comes back as an error starting with [`DRAFT_REFUSED`], never retried here. `discard_draft`, the person's choice on
+/// the deck, closes it anyway.
+pub async fn close(node: &Node, session_id: &str, discard_draft: bool) -> Result<(), String> {
+    close_via(node, &crate::fleetlayer::node_socket(), session_id, discard_draft).await
 }
 
-async fn close_via(node: &Node, socket: &Path, session_id: &str) -> Result<(), String> {
-    let params = serde_json::json!({"to": session_id, "why": "closed from Quietdeck's deck"});
+async fn close_via(node: &Node, socket: &Path, session_id: &str, discard_draft: bool) -> Result<(), String> {
+    let params = close_params(session_id, discard_draft);
     if let Some(closed) =
-        crate::fleetlayer::node_call(socket, "node/session_close", params, FLEETLAYER_CLOSES_WITHIN).await
+        crate::fleetlayer::node_call_with_data(socket, "node/session_close", params, FLEETLAYER_CLOSES_WITHIN).await
     {
-        closed.map_err(|e| e.message)?;
+        closed.map_err(|(e, data)| refusal(e.message, &data))?;
         tracing::info!(%session_id, "closed a session's tab for the deck, through Fleetlayer");
         return Ok(());
     }
     node.orchestrator.close(session_id).await?;
     tracing::info!(%session_id, "closed a session's tab for the deck");
     Ok(())
+}
+
+fn close_params(session_id: &str, discard_draft: bool) -> serde_json::Value {
+    let mut params = serde_json::json!({"to": session_id, "why": "closed from Quietdeck's deck"});
+    if discard_draft {
+        params["discardDraft"] = serde_json::json!(true);
+    }
+    params
+}
+
+/// A close's refusal as the deck reads it: one over an unsent draft (`data.reason: "draft"`) is marked with
+/// [`DRAFT_REFUSED`], ahead of Fleetlayer's words, which quote the text.
+fn refusal(message: String, data: &serde_json::Value) -> String {
+    if data.get("reason").and_then(|r| r.as_str()) == Some("draft") {
+        format!("{DRAFT_REFUSED}{message}")
+    } else {
+        message
+    }
 }
 
 pub async fn interrupt(node: &Node, session_id: &str) -> Result<(), String> {
@@ -578,6 +599,45 @@ mod tests {
         assert_eq!(resumed.address, "w1:p9");
         assert_eq!(*closed.lock().unwrap(), vec!["w1:t3".to_string()]);
         assert_eq!(asked.lock().unwrap().len(), 2, "asked again after closing it");
+    }
+
+    #[tokio::test]
+    async fn a_close_over_an_unsent_draft_is_marked_and_discards_only_when_asked() {
+        assert!(close_params("s-1", false).get("discardDraft").is_none(), "never discarded unless asked");
+        assert_eq!(close_params("s-1", true)["discardDraft"], true);
+        let d = tempfile::tempdir().unwrap();
+        let (socket, asked) = fake_fleetlayer(d.path(), |_, p| {
+            if p["discardDraft"] == true {
+                serde_json::json!({"result": {}})
+            } else {
+                serde_json::json!({"error": {"code": -32011, "message": "billing@agents has text typed in its input \
+                    line that isn't sent: \"and then deploy\". Send or clear it, or close with --discard-draft",
+                    "data": {"reason": "draft"}}})
+            }
+        });
+        let (e, data) = crate::fleetlayer::node_call_with_data(
+            &socket,
+            "node/session_close",
+            close_params("s-1", false),
+            FLEETLAYER_CLOSES_WITHIN,
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        let refused = refusal(e.message, &data);
+        assert!(refused.starts_with(DRAFT_REFUSED) && refused.contains("\"and then deploy\""), "{refused}");
+        crate::fleetlayer::node_call_with_data(
+            &socket,
+            "node/session_close",
+            close_params("s-1", true),
+            FLEETLAYER_CLOSES_WITHIN,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(asked.lock().unwrap().len(), 2);
+        // Any other refusal keeps Fleetlayer's words as they are.
+        assert_eq!(refusal("no such session".into(), &serde_json::Value::Null), "no such session");
     }
 
     #[tokio::test]

@@ -282,8 +282,15 @@ pub enum DeckRequest {
     StartSession { spec: SessionStart },
     /// Resume a session in a new tab. Answers [`crate::directory::SessionStarted`].
     ResumeSession { spec: SessionResume },
-    /// Close a running session's tab.
-    CloseSession { session_id: String },
+    /// Close a running session's tab. Refused over an unsent draft (an error starting with
+    /// [`crate::directory::DRAFT_REFUSED`]) unless `discard_draft`, the person's choice. Sent only when true, so a node
+    /// from before it still reads every other close.
+    CloseSession {
+        session_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        discard_draft: Option<bool>,
+    },
     /// The person's answer to a session's blocked prompt, through Fleetlayer. Answers `()`, or an error saying the
     /// prompt has gone.
     AnswerPrompt { session_id: String, prompt: String, answers: Vec<crate::directory::PromptAnswer> },

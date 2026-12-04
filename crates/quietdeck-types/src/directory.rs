@@ -159,6 +159,24 @@ pub struct SessionTarget {
     pub session: String,
 }
 
+/// The registry's Close: a session, and whether to close it over text typed in its input line and not sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]
+#[ts(export)]
+pub struct SessionClose {
+    #[garde(length(min = 1, max = 300))]
+    pub session: String,
+    /// Close it even over an unsent draft, which is lost. Only the person's own choice, after the deck showed them
+    /// the draft ([`DRAFT_REFUSED`]): a session, the runner and the overseer never send it.
+    #[serde(default)]
+    #[garde(skip)]
+    pub discard_draft: bool,
+}
+
+/// How a close refused over an unsent draft begins: Fleetlayer won't close a session whose input line holds text
+/// someone typed and hasn't sent, and its words, quoting the text, follow. The web app offers "Close anyway (discard
+/// the draft)" on a card whose close failed this way.
+pub const DRAFT_REFUSED: &str = "unsent draft: ";
+
 /// What the node did for a start or a resume.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[ts(export)]

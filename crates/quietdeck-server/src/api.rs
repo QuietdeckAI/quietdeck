@@ -857,11 +857,13 @@ async fn resume_session(
 async fn close_session(
     State(state): State<AppState>,
     Authed(caller): Authed,
-    Json(target): Json<SessionTarget>,
+    Json(req): Json<quietdeck_types::directory::SessionClose>,
 ) -> AppResult<Json<serde_json::Value>> {
-    // The owner closes any session; a session closes itself, or one that has moved (control::close checks).
+    // The owner closes any session; a session closes itself, or one that has moved (control::close checks). Over an
+    // unsent draft only the owner's explicit choice closes it.
+    garde::Validate::validate(&req).map_err(|e| AppError::BadRequest(e.to_string()))?;
     let caller = person_or_session(caller)?;
-    control::close(&state, &caller, target).await?;
+    control::close(&state, &caller, SessionTarget { session: req.session }, req.discard_draft).await?;
     Ok(Json(serde_json::json!({})))
 }
 

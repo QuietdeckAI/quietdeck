@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useState } from "react";
+import { DraftRefusal, refusedClose } from "@/components/DraftRefusal";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -403,6 +404,11 @@ export function ActionCard({
               </Button>
             </div>
           )}
+        </div>
+      )}
+      {refusedClose(card) && (
+        <div className="pb-2 pl-6">
+          <DraftRefusal refused={refusedClose(card)!} />
         </div>
       )}
       {error && (

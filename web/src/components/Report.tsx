@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Markdown as Render } from "markdown-to-jsx/react";
 import { Check, CircleHelp, Loader2, MessageSquare, MessageSquareText, Square, Undo2 } from "lucide-react";
 import { Children, createContext, Fragment, isValidElement, type ReactNode, use, useEffect, useRef, useState } from "react";
+import { DraftRefusal, refusedClose } from "@/components/DraftRefusal";
 import { useInfo } from "@/components/AccountTabs";
 import { EmailMenu } from "@/components/EmailMenu";
 import { SessionMenu, useMarkSession } from "@/components/SessionMenu";
@@ -729,6 +730,10 @@ function Default({
           />
         )}
       </span>
+      {namedCards(cards, byId).map((c) => {
+        const refused = refusedClose(c);
+        return refused && <DraftRefusal key={c.id} refused={refused} />;
+      })}
       {open ? (
         <>
           <ThreadMessages thread={thread} ownKey={key} ownLabel={about} pending={sending} />

@@ -223,7 +223,8 @@ async fn answer_inner(state: &AppState, node: &str, request: NodeRequest) -> App
         }
         NodeRequest::CloseSession { session } => {
             let target = quietdeck_types::directory::SessionTarget { session };
-            crate::control::close(state, &caller, target).await?;
+            // The runner carries out an approved close: never over an unsent draft, which only the person may discard.
+            crate::control::close(state, &caller, target, false).await?;
             Reply::ok(&())
         }
         NodeRequest::CompactSession { session } => {

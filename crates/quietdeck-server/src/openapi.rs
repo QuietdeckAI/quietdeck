@@ -36,7 +36,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.17.0";
+pub const API_VERSION: &str = "1.18.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -256,7 +256,7 @@ pub const OPERATIONS: &[Doc] = &[
     op("get", "/sessions/catchup", "session_catchup", "sessions", "What happened in a session since the owner's last message"),
     op("post", "/sessions/start", "start_session", "sessions", "Start a session on a node"),
     op("post", "/sessions/resume", "resume_session", "sessions", "Resume a session"),
-    op("post", "/sessions/close", "close_session", "sessions", "Close a session"),
+    op("post", "/sessions/close", "close_session", "sessions", "Close a session (refused over an unsent draft unless the owner discards it)"),
     op("post", "/sessions/interrupt", "interrupt_session", "sessions", "Interrupt a session"),
     op("post", "/sessions/answer", "answer_prompt", "sessions", "Answer a session's blocked prompt (its own menu), through Fleetlayer"),
     op("get", "/who-has", "who_has", "sessions", "Which session has a thread, account or topic"),

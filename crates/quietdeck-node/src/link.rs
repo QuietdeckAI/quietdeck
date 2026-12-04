@@ -262,10 +262,12 @@ async fn answer(node: &Node, request: DeckRequest) -> Reply {
             Ok(started) => Reply::ok(&started),
             Err(error) => Reply::Err { error },
         },
-        DeckRequest::CloseSession { session_id } => match crate::control::close(node, &session_id).await {
-            Ok(()) => Reply::ok(&serde_json::json!({})),
-            Err(error) => Reply::Err { error },
-        },
+        DeckRequest::CloseSession { session_id, discard_draft } => {
+            match crate::control::close(node, &session_id, discard_draft.unwrap_or(false)).await {
+                Ok(()) => Reply::ok(&serde_json::json!({})),
+                Err(error) => Reply::Err { error },
+            }
+        }
         DeckRequest::AnswerPrompt { session_id, prompt, answers } => {
             let params = serde_json::json!({"to": session_id, "prompt": prompt, "answers": answers,
                 "why": "the person answered it on the deck's Work tab"});

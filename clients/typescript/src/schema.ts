@@ -1662,7 +1662,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Close a session */
+        /** Close a session (refused over an unsent draft unless the owner discards it) */
         post: operations["close_session"];
         delete?: never;
         options?: never;
@@ -3669,6 +3669,16 @@ export interface components {
              *     reads them.
              */
             spf_pass?: boolean | null;
+        };
+        /** @description The registry's Close: a session, and whether to close it over text typed in its input line and not sent. */
+        SessionClose: {
+            /**
+             * @description Close it even over an unsent draft, which is lost. Only the person's own choice, after the deck showed them
+             *     the draft ([`DRAFT_REFUSED`]): a session, the runner and the overseer never send it.
+             * @default false
+             */
+            discard_draft?: boolean;
+            session: string;
         };
         /** @description `quietdeck sessions show <session>`: one session, and with `--timeline` every summary point it has, oldest first. */
         SessionDetail: {
@@ -7476,13 +7486,10 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /**
-         * @description `quietdeck session resume <session>` and the registry's Resume and Close: a session by address (`tab@machine`,
-         *     a tab name, or a session ID).
-         */
+        /** @description The registry's Close: a session, and whether to close it over text typed in its input line and not sent. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SessionTarget"];
+                "application/json": components["schemas"]["SessionClose"];
             };
         };
         responses: {

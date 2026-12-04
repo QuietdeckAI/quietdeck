@@ -133,7 +133,7 @@ const inboxMarkdown = `# Needs you
 <Default id="archive-all" cards="c_103">Archive all</Default>
 `;
 
-const workCard = card(412, {
+export const workCard = card(412, {
   posted_by: { node: "agents", tab: "overseer", session_id: null },
   account: "sessions",
   thread_key: "search@agents",

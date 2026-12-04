@@ -191,7 +191,15 @@ pub async fn interrupt(state: &AppState, target: SessionTarget) -> AppResult<()>
     Ok(())
 }
 
-pub async fn close(state: &AppState, caller: &Caller, target: SessionTarget) -> AppResult<()> {
+/// Closes a session's tab. Over an unsent draft the node refuses with an error starting with
+/// [`quietdeck_types::directory::DRAFT_REFUSED`] (a 409): the session stays open. `discard_draft` closes it anyway and
+/// is the person's choice only: a session's own close (the runner's included) never sends it.
+pub async fn close(state: &AppState, caller: &Caller, target: SessionTarget, discard_draft: bool) -> AppResult<()> {
+    if discard_draft && !matches!(caller, Caller::Owner { .. }) {
+        return Err(AppError::Forbidden(
+            "only the person may close a session over its unsent draft: it's lost when the tab closes".into(),
+        ));
+    }
     let row = &running_one(state, &target).await?;
     if let Caller::Session { session } = caller {
         let own = session.node == row.node && session.session_id.as_deref() == Some(row.info.session_id.as_str());
@@ -204,10 +212,14 @@ pub async fn close(state: &AppState, caller: &Caller, target: SessionTarget) -> 
             )));
         }
     }
-    let request = DeckRequest::CloseSession { session_id: row.info.session_id.clone() };
+    let request = DeckRequest::CloseSession {
+        session_id: row.info.session_id.clone(),
+        discard_draft: discard_draft.then_some(true),
+    };
     ask(state, &row.node, request, CLOSE_TIMEOUT).await?;
     let refs = vec![row.address(), row.info.session_id.clone()];
-    let text = format!("Closed {}{}", row.address(), asked_by(caller));
+    let discarded = if discard_draft { ", discarding its unsent draft" } else { "" };
+    let text = format!("Closed {}{discarded}{}", row.address(), asked_by(caller));
     timeline::log(&state.db, TimelineKind::SessionClosed, &refs, &text).await?;
     state.changed(Changed::Timeline);
     Ok(())
@@ -427,15 +439,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_draft_refusal_reaches_the_caller_and_only_the_person_discards() {
+        let state = AppState::for_tests().await;
+        sessions::upsert(&state.db, &state.config, "laptop", &info("s1", "billing", true)).await.unwrap();
+        let mut reg = state.hub.register("laptop").await;
+        let target = || SessionTarget { session: "billing@laptop".into() };
+        // The runner's close (or any session's) never discards: refused before the node is asked.
+        let runner = Caller::Node { node: "laptop".into() };
+        assert!(matches!(close(&state, &runner, target(), true).await.unwrap_err(), AppError::Forbidden(_)));
+        // The node's refusal over a draft comes back as it is, marked, for the web app to offer Close anyway.
+        let s = state.clone();
+        let call = tokio::spawn(async move { close(&s, &runner_caller(), target(), false).await });
+        let refused = format!(
+            "{}billing@laptop has text typed in its input line: \"and then\"",
+            quietdeck_types::directory::DRAFT_REFUSED
+        );
+        let req = answer_next(&mut reg, Reply::Err { error: refused.clone() }).await;
+        assert_eq!(req, DeckRequest::CloseSession { session_id: "s1".into(), discard_draft: None });
+        let e = call.await.unwrap().unwrap_err();
+        assert!(matches!(&e, AppError::Conflict(m) if *m == refused), "{e}");
+        // The person's Close anyway sends the flag.
+        let s = state.clone();
+        let call = tokio::spawn(async move { close(&s, &owner(), target(), true).await });
+        let req = answer_next(&mut reg, Reply::ok(&serde_json::json!({}))).await;
+        assert_eq!(req, DeckRequest::CloseSession { session_id: "s1".into(), discard_draft: Some(true) });
+        call.await.unwrap().unwrap();
+    }
+
+    fn runner_caller() -> Caller {
+        Caller::Node { node: "laptop".into() }
+    }
+
+    #[tokio::test]
     async fn close_asks_the_node_and_the_close_event_records_how_it_ended() {
         let state = AppState::for_tests().await;
         sessions::upsert(&state.db, &state.config, "laptop", &info("s1", "billing", true)).await.unwrap();
         let mut reg = state.hub.register("laptop").await;
         let s = state.clone();
-        let call =
-            tokio::spawn(async move { close(&s, &owner(), SessionTarget { session: "billing@laptop".into() }).await });
+        let call = tokio::spawn(async move {
+            close(&s, &owner(), SessionTarget { session: "billing@laptop".into() }, false).await
+        });
         let req = answer_next(&mut reg, Reply::ok(&serde_json::json!({}))).await;
-        assert_eq!(req, DeckRequest::CloseSession { session_id: "s1".into() });
+        assert_eq!(req, DeckRequest::CloseSession { session_id: "s1".into(), discard_draft: None });
         call.await.unwrap().unwrap();
         // The node then forwards herdr's tab_closed.
         sessions::closed(&state.db, "laptop", "s1", Timestamp::now(), Some(&SessionEnd::TabClosed)).await.unwrap();

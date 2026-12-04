@@ -5152,6 +5152,25 @@
         },
         "type": "object"
       },
+      "SessionClose": {
+        "description": "The registry's Close: a session, and whether to close it over text typed in its input line and not sent.",
+        "properties": {
+          "discard_draft": {
+            "default": false,
+            "description": "Close it even over an unsent draft, which is lost. Only the person's own choice, after the deck showed them\nthe draft ([`DRAFT_REFUSED`]): a session, the runner and the overseer never send it.",
+            "type": "boolean"
+          },
+          "session": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
       "SessionDetail": {
         "description": "`quietdeck sessions show <session>`: one session, and with `--timeline` every summary point it has, oldest first.",
         "properties": {
@@ -6648,7 +6667,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.17.0"
+    "version": "1.18.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -11868,11 +11887,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SessionTarget"
+                "$ref": "#/components/schemas/SessionClose"
               }
             }
           },
-          "description": "`quietdeck session resume <session>` and the registry's Resume and Close: a session by address (`tab@machine`,\na tab name, or a session ID).",
+          "description": "The registry's Close: a session, and whether to close it over text typed in its input line and not sent.",
           "required": true
         },
         "responses": {
@@ -11909,7 +11928,7 @@
             "node": []
           }
         ],
-        "summary": "Close a session",
+        "summary": "Close a session (refused over an unsent draft unless the owner discards it)",
         "tags": [
           "sessions"
         ]
