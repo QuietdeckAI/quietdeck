@@ -13,6 +13,7 @@ import ai.quietdeck.mobile.core.Document
 import ai.quietdeck.mobile.core.ReportAnswerAdd
 import ai.quietdeck.mobile.core.ReportText
 import ai.quietdeck.mobile.core.SessionRow
+import ai.quietdeck.mobile.core.Skipped
 import ai.quietdeck.mobile.core.StopResult
 import ai.quietdeck.mobile.core.Tag
 import io.ktor.http.content.TextContent
@@ -52,13 +53,34 @@ object DemoDeck {
         var work = DemoDeck.work
         var nextAnswer = 100L
         var batches = 0
+        var revised = false
     }
 
-    /** The demo deck's client. `offline` (for tests) makes every request fail as a phone with no connection does. */
-    fun http(offline: () -> Boolean = { false }): HttpClient {
+    /** Both reports and every card as the agents changing them would leave them: one version newer each. */
+    private fun revise(inbox: Inbox): Inbox {
+        fun newer(cards: List<Card>) = cards.map { it.copy(version = it.version + 1) }
+        return inbox.copy(
+            report = inbox.report?.let { it.copy(version = it.version + 1) },
+            actions = newer(inbox.actions),
+            suggestions = newer(inbox.suggestions),
+            archive_list = newer(inbox.archive_list),
+            sent = newer(inbox.sent),
+        )
+    }
+
+    /**
+     * The demo deck's client. For tests: `offline` makes every request fail as a phone with no connection does, and
+     * `revised` has the agents change the reports and cards once (each a version newer), as the deck checks versions.
+     */
+    fun http(offline: () -> Boolean = { false }, revised: () -> Boolean = { false }): HttpClient {
         val state = State()
         return HttpClient(MockEngine { request ->
             if (offline()) throw IllegalStateException("The Internet connection appears to be offline.")
+            if (revised() && !state.revised) {
+                state.revised = true
+                state.inbox = revise(state.inbox)
+                state.work = revise(state.work)
+            }
             val path = request.url.encodedPath.removePrefix("/api/v1")
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             fun <T> ok(serializer: KSerializer<T>, value: T) = respond(DeckJson.encodeToString(serializer, value), headers = json)
@@ -75,6 +97,14 @@ object DemoDeck {
                 "/report/approve" -> {
                     val req = DeckJson.decodeFromString(ApproveReport.serializer(), body())
                     val which = if (req.report_id == state.work.report?.id) state.work else state.inbox
+                    // As the deck does: Approve All approves only the report the person saw.
+                    if (req.report_version != which.report?.version) {
+                        return@MockEngine respond(
+                            DeckJson.encodeToString(ApiError.serializer(), ApiError("the report changed (version ${which.report?.version} is newer than the ${req.report_version} on screen): read it, then approve")),
+                            HttpStatusCode.Conflict,
+                            json,
+                        )
+                    }
                     val cards = defaults(which).filter { it !in which.finished_cards }
                     val wait = if (cards.isNotEmpty() && cards.all { it in req.on_screen }) 1 else 5
                     val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards)
@@ -86,9 +116,13 @@ object DemoDeck {
                     val ids = req.cards.map { it.card_id }
                     val work = ids.any { it in state.work.cardsById }
                     val which = if (work) state.work else state.inbox
-                    val cards = ids.filter { it !in which.finished_cards }
+                    // As the deck does: a card that changed since it was on screen is left alone.
+                    val stale = req.cards.filter { d -> which.cardsById[d.card_id]?.version.let { it != null && it != d.version } }
+                    val skipped = stale.map { d -> Skipped(d.card_id, "changed: version ${which.cardsById[d.card_id]?.version} is newer than the one on screen") }
+                    val cards = ids.filter { it !in which.finished_cards && stale.none { d -> d.card_id == it } }
                     val wait = if (cards.all { it in req.on_screen.orEmpty() }) 1 else 5
-                    val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards)
+                    val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards, skipped)
+                    if (cards.isEmpty()) return@MockEngine ok(Approving.serializer(), approving)
                     if (work) state.work = which.copy(approving = approving) else state.inbox = which.copy(approving = approving)
                     ok(Approving.serializer(), approving)
                 }

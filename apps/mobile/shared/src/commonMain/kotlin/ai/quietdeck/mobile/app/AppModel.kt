@@ -86,6 +86,13 @@ class AppModel(
     private val _toast = MutableStateFlow<Toast?>(null)
     val toast: StateFlow<Toast?> = _toast.asStateFlow()
 
+    /**
+     * What the outbox couldn't send (the deck refused it: the report or a card changed while it waited), in a toast
+     * that stays until the person taps it, above the ordinary one, so nothing they did vanishes unseen.
+     */
+    private val _notSent = MutableStateFlow<Toast?>(null)
+    val notSent: StateFlow<Toast?> = _notSent.asStateFlow()
+
     /** An Approve All being sent (from the tap until the deck answers): the bar shows it's busy. */
     private val _approving = MutableStateFlow(false)
     val approving: StateFlow<Boolean> = _approving.asStateFlow()
@@ -111,6 +118,7 @@ class AppModel(
     val outbox: StateFlow<List<Outgoing>> = _outbox.asStateFlow()
     private var outboxFile: OutboxFile? = null
     private var draining: Job? = null
+    private val leftAlone = mutableMapOf<Long, List<Skipped>>()
     private var outgoing = 0L
 
     /** What the deck last showed, on the phone: a tab opens with it while a fresh copy comes. */
@@ -376,8 +384,9 @@ class AppModel(
         val was = _pending.value[key] ?: return null
         _pending.value = _pending.value - key
         if (was.queued) {
-            _outbox.value = _outbox.value.filterNot { it.answer == was.answer && it.doc == doc }
-            outboxFile?.write(_outbox.value)
+            val next = _outbox.value.filterNot { it.answer == was.answer && it.doc == doc }
+            outboxFile?.write(next)
+            _outbox.value = next
         }
         return was.answer.value
     }
@@ -414,9 +423,11 @@ class AppModel(
 
     /** Into the outbox, saved, to send when the deck answers; a queued answer stays on its item as "Will send". */
     private fun queue(item: Outgoing) {
-        _outbox.value = _outbox.value + item
-        outboxFile?.write(_outbox.value)
+        // Saved and on its item before the outbox shows it, so whoever sees the outbox sees all of it.
+        val next = _outbox.value + item
+        outboxFile?.write(next)
         item.answer?.let { a -> _pending.value = _pending.value + ("${item.doc}/${a.control}" to Pending(item.doc, a, queued = true)) }
+        _outbox.value = next
         if (_outbox.value.size == 1) note("Will send when the deck answers.")
         drain(after = 3_000)
     }
@@ -440,7 +451,7 @@ class AppModel(
                         item.answer != null -> client.answer(item.answer)
                         item.report != null -> approved(client.approveReport(item.report).skipped)
                         item.cards != null -> client.approveCards(item.cards).skipped.let { s ->
-                            if (s.isNotEmpty()) note("Left alone: ${s.map { it.reason }.distinct().joinToString("; ")}")
+                            if (s.isNotEmpty()) leftAlone[item.id] = s
                         }
                     }
                     null
@@ -451,15 +462,26 @@ class AppModel(
                 }
                 if (this@AppModel.client !== client) return@launch
                 if (problem != null && problem.signedOut) return@launch signedOut()
+                // A card left alone was approved by nobody: say so, as for a refusal.
+                val left = if (problem == null) leftAlone[item.id] else null
+                leftAlone.remove(item.id)
                 if (problem != null && retryable(problem)) {
                     delay(wait)
                     wait = (wait * 2).coerceAtMost(60_000L)
                     continue
                 }
-                _outbox.value = _outbox.value.filterNot { it.id == item.id }
-                outboxFile?.write(_outbox.value)
+                val next = _outbox.value.filterNot { it.id == item.id }
+                outboxFile?.write(next)
                 item.answer?.let { a -> _pending.value = _pending.value - "${item.doc}/${a.control}" }
-                if (problem != null) note("Couldn't send ${item.label}: ${problem.message}")
+                _outbox.value = next
+                if (problem != null) {
+                    val why = if (problem.status == 409) "The report changed while it waited: read it again." else problem.message.orEmpty()
+                    notSent("Not sent: ${item.label}. $why")
+                } else if (left != null) {
+                    val changed = left.any { it.reason.startsWith("changed") }
+                    val why = if (changed) "It changed while it waited: read it again." else left.map { it.reason }.distinct().joinToString("; ")
+                    notSent("Not approved: ${item.label}. $why")
+                }
                 refreshReport(item.doc)
             }
         }
@@ -488,6 +510,13 @@ class AppModel(
 
     fun dismiss(toast: Toast) {
         if (_toast.value == toast) _toast.value = null
+        if (_notSent.value == toast) _notSent.value = null
+    }
+
+    /** One more line for the not-sent toast, which keeps the ones before until it's tapped away. */
+    private fun notSent(line: String) {
+        val was = _notSent.value?.text
+        _notSent.value = Toast(++toasts, if (was == null) line else "$was\n$line", ms = STICKY)
     }
 
     private fun open(address: String, token: String, demo: Boolean) {
@@ -571,6 +600,8 @@ class AppModel(
         draining?.cancel()
         draining = null
         _outbox.value = emptyList()
+        _notSent.value = null
+        leftAlone.clear()
         outboxFile = null
         cache = null
         client = null
@@ -603,6 +634,9 @@ class AppModel(
 
         /** How long an answer waits before it's sent, for Undo (the web app's five seconds). */
         const val UNDO_MS = 5_000L
+
+        /** A toast that stays until it's tapped. */
+        const val STICKY = Long.MAX_VALUE
 
         /** What changes a report (web/src/lib/events.ts's STALE). */
         val REPORT_CHANGES = setOf("cards", "timeline", "rules", "documents", "sessions", "all")

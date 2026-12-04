@@ -20,7 +20,7 @@ private suspend fun <T> soon(ms: Long = 5_000, block: suspend () -> T): T = with
 
 /** What the phone keeps (what the deck showed, the outbox), against the demo deck as a signed-in deck that can go offline. */
 class OfflineTests {
-    private class OfflinePhone(override val files: Folder, var offline: Boolean = false) : Phone {
+    private class OfflinePhone(override val files: Folder, var offline: Boolean = false, var revised: Boolean = false) : Phone {
         override val name = "Test phone"
         override val settings = MemoryKeep(mapOf(AppModel.ADDRESS to "https://demo.quietdeck.invalid"))
         override val secrets = MemoryKeep(mapOf(AppModel.TOKEN to "qdp_test"))
@@ -28,7 +28,7 @@ class OfflineTests {
             override suspend fun authenticate(url: String, callbackScheme: String): String? = null
         }
 
-        override fun http() = DemoDeck.http { offline }
+        override fun http() = DemoDeck.http(offline = { offline }, revised = { revised })
     }
 
     private fun model(phone: Phone, undoMs: Long = 100) =
@@ -91,6 +91,47 @@ class OfflineTests {
         assertEquals("Refund whole", again.takeBack("work", "refund"))
         assertTrue(again.outbox.value.isEmpty())
         assertNull(files.read(OutboxFile.FILE))
+    }
+
+    @Test
+    fun anApproveAllQueuedOfflineIsRefusedWhenTheReportChangedMeanwhile() = runTest {
+        val phone = OfflinePhone(MemoryFolder())
+        val model = model(phone)
+        val seen = soon { model.reports.first { it[AppModel.INBOX]?.value?.report != null } }[AppModel.INBOX]!!.value!!
+        phone.offline = true
+        model.approveAll(AppModel.INBOX, onScreen = emptyList())
+        val queued = soon { model.outbox.first { it.size == 1 } }.single()
+        assertEquals(seen.report!!.version, queued.report!!.report_version, "the version on screen at the tap")
+
+        // The agents rewrite the report before the phone is back online: what he saw is no longer what's there.
+        phone.revised = true
+        phone.offline = false
+        soon(15_000) { model.outbox.first { it.isEmpty() } }
+        val said = soon { model.notSent.first { it != null } }!!
+        assertEquals("Not sent: Approve All. The report changed while it waited: read it again.", said.text)
+        assertEquals(AppModel.STICKY, said.ms, "it stays until he taps it")
+        val now = soon { model.reports.first { it[AppModel.INBOX]?.value?.report?.version == seen.report.version + 1 } }[AppModel.INBOX]!!.value!!
+        assertNull(now.approving, "nothing was approved")
+        assertTrue(now.finished_cards.isEmpty())
+    }
+
+    @Test
+    fun aCardsOwnApproveQueuedOfflineLeavesACardThatChanged() = runTest {
+        val phone = OfflinePhone(MemoryFolder())
+        val model = model(phone)
+        soon { model.reports.first { it[AppModel.INBOX]?.value?.report != null } }
+        phone.offline = true
+        model.approveCards(AppModel.INBOX, listOf(101L), "Approved: reply that it does")
+        soon { model.outbox.first { it.size == 1 } }
+
+        phone.revised = true
+        phone.offline = false
+        soon(15_000) { model.outbox.first { it.isEmpty() } }
+        val said = soon { model.notSent.first { it != null } }!!
+        assertEquals("Not approved: Approved: reply that it does. It changed while it waited: read it again.", said.text)
+        val now = soon { model.reports.first { it[AppModel.INBOX]?.value?.cardsById?.get(101L)?.version == 2L } }[AppModel.INBOX]!!.value!!
+        assertNull(now.approving)
+        assertTrue(101L !in now.finished_cards)
     }
 
     @Test

@@ -153,6 +153,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
     var picked by rememberSaveable { mutableStateOf(start) }
     val documents by model.documents.collectAsState()
     val toast by model.toast.collectAsState()
+    val notSent by model.notSent.collectAsState()
     val busy by model.busy.collectAsState()
     val outbox by model.outbox.collectAsState()
     val tabs = remember(documents.value) { Tab.of(documents.value) }
@@ -205,7 +206,10 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BAR_HEIGHT + barBottom + 24.dp)
                 .background(Brush.verticalGradient(0f to colours.paper.copy(alpha = 0f), 0.45f to colours.paper.copy(alpha = 0.85f), 1f to colours.paper.copy(alpha = 0.95f))),
         )
-        ToastView(toast, model::dismiss, Modifier.align(Alignment.BottomCenter).padding(bottom = BAR_HEIGHT + barBottom + 64.dp))
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = BAR_HEIGHT + barBottom + 64.dp)) {
+            ToastView(notSent, model::dismiss)
+            ToastView(toast, model::dismiss)
+        }
         TabBar(
             tabs = tabs,
             chosen = tab,
