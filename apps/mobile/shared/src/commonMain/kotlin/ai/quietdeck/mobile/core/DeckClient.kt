@@ -19,7 +19,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.serializer
@@ -83,9 +83,10 @@ class DeckClient(val address: String, private val token: String?, private val ht
 
     /**
      * The deck's event stream (`GET /events`, server-sent events): what changed, one name at a time (`Changed`:
-     * `cards`, `sessions`, `all`…). It ends when the connection does; the caller opens it again.
+     * `cards`, `sessions`, `all`…). It ends when the connection does; the caller opens it again. A channelFlow: Ktor's
+     * native engine runs the response's block on its own dispatcher, where a plain flow may not emit.
      */
-    fun events(): Flow<String> = flow {
+    fun events(): Flow<String> = channelFlow {
         http.prepareGet(url("/events")) {
             auth()
             header("Accept", "text/event-stream")
@@ -104,7 +105,7 @@ class DeckClient(val address: String, private val token: String?, private val ht
                     line.startsWith("event:") -> event = line.removePrefix("event:").trim()
                     line.startsWith("data:") && event == "changed" -> {
                         val data = line.removePrefix("data:").trim()
-                        emit(runCatching { DeckJson.decodeFromString(String.serializer(), data) }.getOrDefault("all"))
+                        send(runCatching { DeckJson.decodeFromString(String.serializer(), data) }.getOrDefault("all"))
                     }
                     line.isEmpty() -> event = null
                 }
