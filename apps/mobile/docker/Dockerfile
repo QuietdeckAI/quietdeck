@@ -5,7 +5,7 @@ ARG JDK
 FROM eclipse-temurin:${JDK}-jdk-noble
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl unzip \
+    && apt-get install -y --no-install-recommends curl unzip libgl1 libfontconfig1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Each download is tried again when it fails: a build mustn't fall over on one bad answer from a download server.

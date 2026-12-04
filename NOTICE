@@ -24,3 +24,8 @@ and the AndroidX libraries it and the Android host use (https://android.googleso
 all under the Apache License 2.0, and SLF4J's API (https://github.com/qos-ch/slf4j, MIT License, Copyright (c) 2004-2022
 QOS.ch Sarl), which Ktor depends on. Its Gradle wrapper (apps/mobile/gradlew, gradle/wrapper) is Gradle's
 (https://github.com/gradle/gradle, Apache License 2.0).
+
+The phone app bundles, unmodified, the fonts the web app uses (apps/mobile/shared/src/commonMain/composeResources/font):
+Newsreader (Copyright 2020 The Newsreader Project Authors, https://github.com/productiontype/Newsreader) and Geist and
+Geist Mono (Copyright 2024 The Geist Project Authors, https://github.com/vercel/geist-font), from Google Fonts'
+variable builds, under the SIL Open Font License 1.1 (apps/mobile/licenses).

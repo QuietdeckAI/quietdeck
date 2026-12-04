@@ -115,7 +115,7 @@ private fun BoardRowView(r: BoardRow, now: Long) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Dot(dot)
             BasicText(r.tab ?: r.session_id.take(8), style = Type.label)
-            BasicText(r.node, style = Type.small.copy(fontFamily = FontFamily.Monospace), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(r.node, style = Type.small.copy(fontFamily = Fonts.mono), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BasicText(whenText, style = Type.small, modifier = Modifier.padding(start = 16.dp))
         Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -131,7 +131,7 @@ private fun BoardRowView(r: BoardRow, now: Long) {
             if (r.title != null && progress != null && !r.ongoing) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Bar(progress, if (progress >= 100) colours.ok else if (stale) colours.neutral else colours.accent, Modifier.weight(1f))
-                    BasicText("$progress%", style = Type.label.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp))
+                    BasicText("$progress%", style = Type.label.copy(fontFamily = Fonts.mono, fontSize = 14.sp))
                 }
                 BasicText(if (stale) "Stale: last update ${since(r.updated_at, now)} ago" else stage(progress), style = Type.small.copy(color = colours.muted))
             }
@@ -162,7 +162,7 @@ private fun Chip(text: String, open: (() -> Unit)?) {
     val colours = Deck.colours
     BasicText(
         text,
-        style = Type.small.copy(color = if (open != null) colours.accentText else colours.muted, fontFamily = FontFamily.Monospace),
+        style = Type.small.copy(color = if (open != null) colours.accentText else colours.muted, fontFamily = Fonts.mono),
         modifier = Modifier.border(1.dp, colours.rule, RoundedCornerShape(4.dp))
             .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
             .padding(horizontal = 6.dp, vertical = 2.dp),

@@ -2,6 +2,7 @@
 # The Kotlin Multiplatform build's JVM and Android parts, in the container (../docker/Dockerfile), from apps/mobile:
 #   kmp.sh test      the shared tests on the JVM and Android's host
 #   kmp.sh android   the Android app's debug APK, left in out/quietdeck-debug.apk
+#   kmp.sh screens   pictures of the screens on the demo deck, light and dark, left in out/screens
 #   kmp.sh <tasks>   any other Gradle tasks
 set -euo pipefail
 # Gradle's downloads and caches stay in the checkout's copy on the build host (gitignored), not in the container,
@@ -16,5 +17,9 @@ case "${1:-test}" in
     mkdir -p out
     cp androidApp/build/outputs/apk/debug/androidApp-debug.apk out/quietdeck-debug.apk
     ls -l out/quietdeck-debug.apk ;;
+  screens) shift
+    rm -rf out/screens
+    QUIETDECK_SCREENS=$PWD/out/screens gradle :shared:jvmTest --tests 'ai.quietdeck.mobile.ScreensTest' --rerun "$@"
+    ls out/screens ;;
   *) gradle "$@" ;;
 esac

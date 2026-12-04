@@ -15,16 +15,38 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
+import ai.quietdeck.mobile.resources.Res
+import ai.quietdeck.mobile.resources.geist
+import ai.quietdeck.mobile.resources.geist_mono
+import ai.quietdeck.mobile.resources.newsreader
+import org.jetbrains.compose.resources.Font
 
-/** The deck's type, at phone sizes: the web app's text-base is 15px, its headings are its serif's. */
+/** The web app's fonts (app.css): Newsreader for headings, Geist for text, Geist Mono for times and IDs. */
+object Fonts {
+    val display: FontFamily @Composable get() = FontFamily(
+        Font(Res.font.newsreader, FontWeight.Normal),
+        Font(Res.font.newsreader, FontWeight.Medium),
+        Font(Res.font.newsreader, FontWeight.SemiBold),
+    )
+    val sans: FontFamily @Composable get() = FontFamily(
+        Font(Res.font.geist, FontWeight.Normal),
+        Font(Res.font.geist, FontWeight.Medium),
+        Font(Res.font.geist, FontWeight.SemiBold),
+    )
+    val mono: FontFamily @Composable get() = FontFamily(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
+}
+
+/** The deck's type, at phone sizes: the web app's text-base is 15px, its headings are Newsreader at 500. */
 object Type {
-    val body: TextStyle @Composable get() = TextStyle(color = Deck.colours.ink, fontSize = 16.sp, lineHeight = 23.sp)
-    val small: TextStyle @Composable get() = TextStyle(color = Deck.colours.neutral, fontSize = 13.sp, lineHeight = 18.sp)
-    val title: TextStyle @Composable get() =
-        TextStyle(color = Deck.colours.ink, fontSize = 30.sp, lineHeight = 36.sp, fontFamily = FontFamily.Serif)
-    val heading: TextStyle @Composable get() =
-        TextStyle(color = Deck.colours.ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = FontFamily.Serif)
-    val label: TextStyle @Composable get() = TextStyle(color = Deck.colours.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    val body: TextStyle @Composable get() = TextStyle(color = Deck.colours.ink, fontSize = 16.sp, lineHeight = 24.sp, fontFamily = Fonts.sans)
+    val small: TextStyle @Composable get() = TextStyle(color = Deck.colours.neutral, fontSize = 13.sp, lineHeight = 18.sp, fontFamily = Fonts.sans)
+    val title: TextStyle @Composable get() = TextStyle(
+        color = Deck.colours.ink, fontSize = 30.sp, lineHeight = 36.sp, fontFamily = Fonts.display, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp,
+    )
+    val heading: TextStyle @Composable get() = TextStyle(
+        color = Deck.colours.ink, fontSize = 22.sp, lineHeight = 27.sp, fontFamily = Fonts.display, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp,
+    )
+    val label: TextStyle @Composable get() = TextStyle(color = Deck.colours.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = Fonts.sans)
 }
 
 /** A report's inline text as styled text: bold, italic, code and links (which open in the browser). */
@@ -37,7 +59,7 @@ fun spans(spans: List<Span>): AnnotatedString {
                 is Span.Plain -> append(span.text)
                 is Span.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
                 is Span.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(span.text) }
-                is Span.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = colours.paper3, fontSize = 14.sp)) {
+                is Span.Code -> withStyle(SpanStyle(fontFamily = Fonts.mono, background = colours.paper3, fontSize = 14.sp)) {
                     append(span.text)
                 }
                 is Span.Link -> withLink(

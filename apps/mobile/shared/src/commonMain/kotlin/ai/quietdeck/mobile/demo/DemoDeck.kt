@@ -15,6 +15,7 @@ import ai.quietdeck.mobile.core.StopResult
 import ai.quietdeck.mobile.core.Tag
 import io.ktor.http.content.TextContent
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -64,8 +65,8 @@ object DemoDeck {
                 "/auth/logout" -> ok(AuthState.serializer(), AuthState(signed_in = false))
                 "/inbox" -> ok(Inbox.serializer(), if (request.url.parameters["doc"] == "work") state.work else state.inbox)
                 "/documents" -> ok(ListSerializer(Document.serializer()), documents)
-                "/board" -> ok(Board.serializer(), board)
-                "/sessions" -> ok(ListSerializer(SessionRow.serializer()), sessions)
+                "/board" -> ok(Board.serializer(), board())
+                "/sessions" -> ok(ListSerializer(SessionRow.serializer()), sessions())
                 "/report/approve" -> {
                     val req = DeckJson.decodeFromString(ApproveReport.serializer(), body())
                     val which = if (req.report_id == state.work.report?.id) state.work else state.inbox
@@ -125,22 +126,23 @@ object DemoDeck {
         Document(2, "work", "Work", "Work", "work", 1),
     )
 
-    private const val NOW = "2026-12-01T08:41:00Z"
+    /** A time `minutes` ago, so the board and sessions look current whenever the demo opens. */
+    private fun ago(minutes: Int) = (Clock.System.now() - minutes.minutes).toString()
 
-    val board = Board(
+    fun board() = Board(
         rows = listOf(
-            BoardRow("laptop", "a1b2c3d4", "billing", "waiting", "Refund for Harbour Lights", 60, story = "sc-412", status_since = "2026-12-01T08:20:00Z", updated_at = NOW),
-            BoardRow("server", "e5f6a7b8", "website", "working", "New pricing page", 80, story = "sc-398", pr = "acme/site#77", status_since = NOW, updated_at = NOW),
-            BoardRow("server", "c9d0e1f2", "triage", "working", "Email triage", ongoing = true, status_since = NOW, updated_at = NOW),
-            BoardRow("laptop", "a3b4c5d6", "docs", "idle", "API guide for webhooks", 100, status_since = "2026-12-01T08:30:00Z", updated_at = "2026-12-01T08:29:00Z"),
+            BoardRow("laptop", "a1b2c3d4", "billing", "waiting", "Refund for Harbour Lights", 60, story = "sc-412", status_since = ago(21), updated_at = ago(24)),
+            BoardRow("server", "e5f6a7b8", "website", "working", "New pricing page", 80, story = "sc-398", pr = "acme/site#77", status_since = ago(40), updated_at = ago(6)),
+            BoardRow("server", "c9d0e1f2", "triage", "working", "Email triage", ongoing = true, status_since = ago(90), updated_at = ago(2)),
+            BoardRow("laptop", "a3b4c5d6", "docs", "idle", "API guide for webhooks", 100, status_since = ago(12), updated_at = ago(13)),
         ),
     )
 
-    val sessions = listOf(
-        SessionRow("server", "e5f6a7b8", "website", "site", "Building the new pricing page's comparison table.", "working", NOW, running = true),
-        SessionRow("laptop", "a1b2c3d4", "billing", "billing", "Asks whether to refund the December charge in full.", "blocked", NOW, running = true),
-        SessionRow("server", "c9d0e1f2", "triage", "mail", "Sorted 14 new emails; three wait in the Inbox.", "idle", NOW, running = true),
-        SessionRow("laptop", "a3b4c5d6", "docs", "site", "Wrote the webhooks guide and opened its PR.", "done", NOW, closed_at = "2026-11-30T17:02:00Z"),
+    fun sessions() = listOf(
+        SessionRow("server", "e5f6a7b8", "website", "site", "Building the new pricing page's comparison table.", "working", ago(1), running = true),
+        SessionRow("laptop", "a1b2c3d4", "billing", "billing", "Asks whether to refund the December charge in full.", "blocked", ago(21), running = true),
+        SessionRow("server", "c9d0e1f2", "triage", "mail", "Sorted 14 new emails; three wait in the Inbox.", "idle", ago(9), running = true),
+        SessionRow("laptop", "a3b4c5d6", "docs", "site", "Wrote the webhooks guide and opened its PR.", "done", ago(200), closed_at = ago(180)),
     )
 
     private const val AT = "2026-12-01T08:41:00Z"

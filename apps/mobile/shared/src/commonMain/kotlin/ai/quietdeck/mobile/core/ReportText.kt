@@ -124,7 +124,8 @@ object ReportText {
             }
             ""
         }
-        return text.replace(Regex("[ \\t]+\\n"), "\n").trim() to tags
+        // A line break inside an item is Markdown's soft break: a space, as the web app shows it.
+        return text.replace(Regex("\\s*\\n\\s*"), " ").trim() to tags
     }
 
     fun attributes(text: String): Map<String, String> =

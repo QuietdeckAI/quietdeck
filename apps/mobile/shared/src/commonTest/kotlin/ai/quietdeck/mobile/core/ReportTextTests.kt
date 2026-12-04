@@ -57,4 +57,11 @@ class ReportTextTests {
         assertEquals(listOf(1L, 2L, 3L), ReportText.cardIds("c_1 c_2,3"))
         assertEquals(emptyList(), ReportText.cardIds(null))
     }
+
+    @Test
+    fun aLineBreakInAnItemIsASpace() {
+        val item = ReportText.parse("- **Renewal:** Mia asks whether the\n  price holds. <Default id=\"r\">reply</Default>").single() as Block.Item
+        assertEquals("Mia asks whether the price holds.", item.text.drop(1).joinToString("") { (it as Span.Plain).text }.trim())
+        assertEquals(1, item.tags.size)
+    }
 }

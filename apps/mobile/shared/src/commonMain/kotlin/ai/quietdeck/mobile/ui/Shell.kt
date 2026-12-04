@@ -163,6 +163,7 @@ private fun TabBar(tabs: List<Tab>, current: Tab, pick: (Tab) -> Unit) {
                         style = TextStyle(
                             color = if (on) colours.accentText else colours.neutral,
                             fontSize = 13.sp,
+                            fontFamily = Fonts.sans,
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                     )
