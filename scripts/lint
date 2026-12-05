@@ -3,9 +3,10 @@
 # Fleetlayer's scripts/lint (Apache-2.0, same owner), trimmed to Quietdeck's checks.
 #
 #   scripts/lint          all of them
-#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets
+#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit
 #
 # Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
+# cargo-deny needs cargo; where there's none (the agents VM) it's skipped with a note, and CI runs it.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 if command -v mise > /dev/null; then eval "$(mise env -s bash)"; mise install --quiet; fi
@@ -15,8 +16,21 @@ run_zizmor() { zizmor --quiet .; }
 run_typos() { typos; }
 # The whole history: a secret removed in a later commit is still public.
 run_secrets() { betterleaks git --config .betterleaks.toml --no-banner --redact .; }
+# Known vulnerabilities, licences and sources of the Rust crates (deny.toml); an ignore that no longer matches fails.
+run_deny() {
+  if ! command -v cargo > /dev/null; then
+    echo "lint: no cargo here, so cargo-deny is skipped (CI runs it)" >&2
+    return 0
+  fi
+  cargo deny --log-level warn check --hide-inclusion-graph
+}
+# Known vulnerabilities in the JavaScript dependencies: the web app and the client (pnpm), the site (npm).
+run_audit() {
+  (cd web && pnpm audit --audit-level low) && (cd clients/typescript && pnpm audit --audit-level low) &&
+    (cd site && npm audit --audit-level=low)
+}
 
-all=(actions zizmor typos secrets)
+all=(actions zizmor typos secrets deny audit)
 [ $# -gt 0 ] || set -- "${all[@]}"
 failed=()
 for name in "$@"; do
