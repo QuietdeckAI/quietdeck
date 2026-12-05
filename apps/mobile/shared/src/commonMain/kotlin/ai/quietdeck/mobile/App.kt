@@ -1,6 +1,7 @@
 package ai.quietdeck.mobile
 
 import ai.quietdeck.mobile.app.AppModel
+import ai.quietdeck.mobile.app.Folder
 import ai.quietdeck.mobile.app.MemoryFolder
 import ai.quietdeck.mobile.app.MemoryKeep
 import ai.quietdeck.mobile.app.Phone
@@ -10,18 +11,24 @@ import ai.quietdeck.mobile.ui.DeckTheme
 import ai.quietdeck.mobile.ui.Root
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * The whole app, the same on iOS and Android: each platform's host only puts it on screen, with its launch arguments
  * and the [Phone] it runs on. `-demo` opens on the made-up deck and keeps nothing on the phone; `-demoTheme light` or
  * `dark` picks the theme (otherwise Settings' choice, or the phone's); `-tab Status` opens on that tab and `-open settings`
- * on Settings (the screenshots).
+ * on Settings (the screenshots). `-shotReady <folder>` writes `shot-ready` there once the screen has drawn and the
+ * deck's answers are in, so CI's screenshot waits for that instead of a fixed time (a shot taken before the first frame
+ * came out blank).
  */
 @Composable
 fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
@@ -35,7 +42,18 @@ fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
     }
     val tab = arguments.zipWithNext().firstOrNull { it.first == "-tab" }?.second ?: "Inbox"
     val open = arguments.zipWithNext().firstOrNull { it.first == "-open" }?.second
+    val shotReady = arguments.zipWithNext().firstOrNull { it.first == "-shotReady" }?.second
     DeckTheme(dark) { Root(model, tab, open) }
+    if (shotReady != null) LaunchedEffect(shotReady) { drawn(model, Folder(shotReady)) }
+}
+
+/** The screen is ready to photograph: it has drawn, nothing is loading, and the activity spinner has faded out. */
+private suspend fun drawn(model: AppModel, folder: Folder) {
+    repeat(2) { withFrameNanos {} }
+    model.busy.first { !it }
+    delay(1_000)
+    repeat(2) { withFrameNanos {} }
+    folder.write("shot-ready", ByteArray(0))
 }
 
 object Product {
