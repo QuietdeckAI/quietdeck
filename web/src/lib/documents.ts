@@ -66,9 +66,6 @@ export function tabAt(docs: Document[] | undefined, path: string): TopTab | unde
   return topTabs(docs).find((t) => t.path !== "/" && t.path === clean);
 }
 
-/** `tab@node` for a session mark or an entry's `session` attribute. */
-export const sessionAddress = (node: string, tab: string) => `${tab}@${node}`;
-
 /** `tab@node` → [node, tab]; the node is after the last @. */
 export function splitAddress(address: string): { node: string; tab: string } | null {
   const at = address.lastIndexOf("@");

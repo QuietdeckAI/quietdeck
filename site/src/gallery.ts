@@ -9,7 +9,7 @@
 
 import type { LoadOptions } from "visualci-gallery/render";
 
-export const MANIFEST = "https://app.visualci.com/g/docspring/quietdeck.json";
+const MANIFEST = "https://app.visualci.com/g/docspring/quietdeck.json";
 
 // Titles, captions and order for the screens we know; anything new comes after them, under its own name.
 const KNOWN: Record<string, [string, string]> = {

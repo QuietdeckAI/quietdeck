@@ -1,0 +1,5 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Generated from api/openapi.json by openapi-typescript (pnpm generate): every type in the spec, used or not.
+  "ignore": ["src/schema.ts"]
+}

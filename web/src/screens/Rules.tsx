@@ -30,7 +30,7 @@ const NEW_RULE: RuleInput = {
 };
 
 /** What a rule matches, in a line. */
-export function ruleMatches(r: Rule): string {
+function ruleMatches(r: Rule): string {
   if (r.mode === "fuzzy") {
     const from = r.known_sender_domains.length ? ` (from ${r.known_sender_domains.join(", ")})` : "";
     return `${r.instruction ?? ""}${from}`;
@@ -47,7 +47,7 @@ export function ruleMatches(r: Rule): string {
 }
 
 /** What a rule allows, in a line. */
-export function ruleAllows(r: Rule): string {
+function ruleAllows(r: Rule): string {
   const words = r.action_template.types.map((t) => ACTION_WORD[t].toLowerCase()).join(", ");
   const to = r.action_template.target ? ` to ${r.action_template.target.tab}` : "";
   return `${words}${to}`;

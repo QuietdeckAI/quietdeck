@@ -39,12 +39,10 @@ clap = { version = "4.6.9", features = ["derive", "env"] }
 yaml_serde = "0.10.7"
 sha2 = "0.11"
 hmac = "0.13"
-subtle = "2.6"
 base64 = "0.23"
 rand = "0.10"
 hex = "0.4"
 futures = "0.3"
-async-trait = "0.1"
 anyhow = "1"
 # p256 stays on 0.13 while web-push-native 0.5 is built on elliptic-curve 0.13: 0.14 doesn't fit its types
 # (dependabot.yml ignores it until then).
