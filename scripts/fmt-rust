@@ -13,6 +13,10 @@ if command -v rustfmt >/dev/null 2>&1; then
   exec rustfmt --edition 2024 "$@"
 fi
 host=docspring-dev.hs
+if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null; then
+  echo "fmt-rust: no rustfmt here and $host is unreachable: retry, or commit with LEFTHOOK_EXCLUDE=rustfmt git commit … and format later" >&2
+  exit 1
+fi
 tar -c rust-toolchain.toml rustfmt.toml "$@" |
   ssh -o BatchMode=yes "$host" 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; cd "$d"; tar -x
     export PATH=$HOME/.cargo/bin:$PATH; files=$(find . -name "*.rs" -type f)
