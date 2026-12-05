@@ -65,7 +65,8 @@ class AppModel(
     private val phone: Phone,
     private val scope: CoroutineScope,
     private val demoHttp: MakeHttp,
-    private val undoMs: Long = UNDO_MS,
+    /** For tests: the undo window, in place of the deck's setting. */
+    private val undoMs: Long? = null,
 ) {
     private val _screen = MutableStateFlow<Screen>(Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty()))
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -237,6 +238,8 @@ class AppModel(
     fun refresh() {
         for (doc in _reports.value.keys.ifEmpty { setOf(INBOX) }) refreshReport(doc)
         refreshDocuments()
+        // The undo window answers wait for is the deck's setting.
+        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
         if (_board.value.value != null || _board.value.loading) refreshBoard()
         if (_sessions.value.value != null || _sessions.value.loading) refreshSessions()
     }
@@ -444,7 +447,8 @@ class AppModel(
         val add = ReportAnswerAdd(report.id, report.version, control, kind, about, value, cards)
         _pending.value = _pending.value + (key to Pending(doc, add))
         pendingJobs[key] = scope.launch {
-            delay(undoMs)
+            // The deck's undo window, as the web app's useUndoWindow waits.
+            delay(undoMs ?: (_deckSettings.value.value.undoSeconds * 1_000L))
             send(key)
         }
     }
@@ -644,7 +648,7 @@ class AppModel(
     private fun changed(what: String) {
         if (what in REPORT_CHANGES) for (doc in _reports.value.keys) refreshReport(doc)
         if (what in setOf("documents", "all")) refreshDocuments()
-        if (what in setOf("settings", "all") && _deckSettings.value.value != null) {
+        if (what in setOf("settings", "all")) {
             load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
         }
         if (what in setOf("sessions", "all")) {
@@ -719,8 +723,8 @@ class AppModel(
 
         private val BASE64URL = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
-        /** How long an answer waits before it's sent, for Undo (the web app's five seconds). */
-        const val UNDO_MS = 5_000L
+        /** The undo window until the deck's settings have come: the web app's (web/src/components/Report.tsx). */
+        const val UNDO_SECONDS_BEFORE = 3
 
         /** A toast that stays until it's tapped. */
         const val STICKY = Long.MAX_VALUE
@@ -730,5 +734,5 @@ class AppModel(
     }
 }
 
-/** The undo window the deck's settings say, in seconds (5 until they've come). */
-val JsonObject.undoSeconds: Int get() = (this[AppModel.UNDO_SECONDS] as? JsonPrimitive)?.intOrNull ?: 5
+/** The undo window the deck's settings say, in seconds (3 until they've come, as the web app has it). */
+val JsonObject?.undoSeconds: Int get() = (this?.get(AppModel.UNDO_SECONDS) as? JsonPrimitive)?.intOrNull ?: AppModel.UNDO_SECONDS_BEFORE
