@@ -132,15 +132,17 @@ jobs:
       # review on VisualCI. The demo deck's times are relative to now, so a picture changes only with the app.
       - name: The simulator
         run: |
-          uuid=$(xcrun simctl create shots "iPhone 17 Pro")
-          os=$(xcrun simctl list devices -j | jq -r --arg u "$uuid" '.devices | to_entries[] | select(any(.value[]; .uuid == $u)) | .key' | sed -E 's/.*iOS-//; s/-/./g')
-          echo "SIM=$uuid" >> "$GITHUB_ENV"
+          udid=$(xcrun simctl create shots "iPhone 17 Pro")
+          os=$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key' | sed -E 's/.*iOS-//; s/-/./g')
+          # The simulator's iOS version names VisualCI's platform (ios-26.2): an empty one uploads every shot as new.
+          [ -n "$os" ] || { echo "No iOS version for simulator $udid" >&2; exit 1; }
+          echo "SIM=$udid" >> "$GITHUB_ENV"
           echo "PLATFORM=ios-$os/iphone-17-pro" >> "$GITHUB_ENV"
-          xcrun simctl boot "$uuid"
-          xcrun simctl bootstatus "$uuid" -b
-          xcrun simctl status_bar "$uuid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
             --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-          xcrun simctl install "$uuid" apps/mobile/iosApp/build/Build/Products/Debug-iphonesimulator/Quietdeck.app
+          xcrun simctl install "$udid" apps/mobile/iosApp/build/Build/Products/Debug-iphonesimulator/Quietdeck.app
       - name: Take the pictures
         run: |
           for theme in light dark; do
