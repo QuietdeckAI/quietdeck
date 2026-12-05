@@ -1,0 +1,25 @@
+# typos (https://github.com/crate-ci/typos): the git hook fixes what it finds in staged files (`typos -w`), and CI's
+# Lint workflow fails on anything left. A word here is a real word in its context, not a typo: say why.
+[files]
+extend-exclude = [
+  "**/fixtures/**",          # recorded tool answers, kept exactly as captured
+  "Cargo.lock",
+  "**/pnpm-lock.yaml",
+  "api/openapi.json",        # generated from the handlers
+  "clients/typescript/src/schema.ts",
+]
+
+[default]
+extend-ignore-re = [
+  "\\b[0-9a-f]{16}\\b",                # Gmail message and thread IDs
+  "[A-Za-z0-9_-]{60,}",               # keys and tokens in tests (base64url)
+]
+
+[default.extend-words]
+alikes = "alikes"            # "look-alikes"
+archiv = "archiv"            # a misspelled tool name a config test must refuse
+acounts = "acounts"          # a misspelled setting a config test must refuse
+abd = "abd"                  # a push topic a test compares with "abc"
+
+[default.extend-identifiers]
+PNGs = "PNGs"

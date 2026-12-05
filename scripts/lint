@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Every lint CI's Lint workflow runs, in one command: the same tools at the same versions (mise.toml). From
+# Fleetlayer's scripts/lint (Apache-2.0, same owner), trimmed to Quietdeck's checks.
+#
+#   scripts/lint          all of them
+#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets
+#
+# Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if command -v mise > /dev/null; then eval "$(mise env -s bash)"; mise install --quiet; fi
+
+run_actions() { actionlint; }
+run_zizmor() { zizmor --quiet .; }
+run_typos() { typos; }
+# The whole history: a secret removed in a later commit is still public.
+run_secrets() { betterleaks git --no-banner --redact .; }
+
+all=(actions zizmor typos secrets)
+[ $# -gt 0 ] || set -- "${all[@]}"
+failed=()
+for name in "$@"; do
+  case " ${all[*]} " in *" $name "*) ;; *) echo "lint: no check named $name (${all[*]})" >&2; exit 2 ;; esac
+  echo "── $name" >&2
+  "run_$name" || failed+=("$name")
+done
+if [ ${#failed[@]} -gt 0 ]; then
+  echo "lint: failed: ${failed[*]}" >&2
+  exit 1
+fi
+echo "lint: all passed" >&2

@@ -18,10 +18,12 @@ jobs:
   rust:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       # rust-toolchain.toml pins the version; rustup installs it on first use.
       - run: rustup show active-toolchain
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       # ts-rs rewrites web/src/types during the tests: they must match what's committed.
@@ -51,11 +53,13 @@ jobs:
       run:
         working-directory: clients/typescript
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: clients/typescript/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: web/.node-version
           cache: pnpm
@@ -69,13 +73,14 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # VisualCI finds each build's baseline from the history
-      - uses: pnpm/action-setup@v4
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: web/.node-version
           cache: pnpm
@@ -83,7 +88,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       # The browser tests run the real deck, with this build embedded.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release --locked -p quietdeck-server
       - run: pnpm exec playwright install --with-deps chromium
       # VisualCI: e2e/screens.spec.ts writes the main screens to web/screenshots, which go up for comparison
@@ -108,7 +113,7 @@ jobs:
           # The folder and threshold are named here as well as in visualci.yml: CLI 0.1.1 doesn't read its uploads.
           visualci upload --platform chromium-linux --threshold 0.1 web/screenshots
           visualci build finalize
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: playwright-traces
@@ -128,7 +133,9 @@ jobs:
       IMAGE: ghcr.io/quietdeckai/quietdeck/deck
       PUSH: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Image
         run: |
           short=${GITHUB_SHA:0:7}
@@ -175,10 +182,11 @@ jobs:
       - name: Continuous deployment is set up
         if: env.SET_UP != 'true'
         run: 'echo "::warning::INFRA_DEPLOY_KEY is not set, so the deck was not deployed"'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.SET_UP == 'true'
         with:
           fetch-depth: 0
+          persist-credentials: false
       # A write deploy key on the homeserver repo, used for this push only; it also signs the commit.
       - name: The homeserver repo
         if: env.SET_UP == 'true'
