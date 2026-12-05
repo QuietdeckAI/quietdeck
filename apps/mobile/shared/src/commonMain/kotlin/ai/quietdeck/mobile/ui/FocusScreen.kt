@@ -246,7 +246,7 @@ private fun ItemScreen(
             if (approvable.isNotEmpty() && !changed && e.status == FocusStatus.Needs) {
                 Pill("Approve", strong = true, floating = true, enabled = !busy, modifier = Modifier.width(120.dp), onClick = {
                     busy = true
-                    actions.approve(approvable, "$label: ${e.item.title}") { ok ->
+                    actions.approve(approvable, "$label: ${e.item.title.replace("`", "")}") { ok ->
                         busy = false
                         if (ok) {
                             approved(approvable)

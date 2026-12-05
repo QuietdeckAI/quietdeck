@@ -33,4 +33,11 @@ class FocusTests {
         val item = Focus.items("work", "- Forward the invoice to `dep updates` once it's paid. <Ask id=\"fwd\" options=\"Yes|No\">Forward it?</Ask>\n").single()
         assertEquals("Forward the invoice to `dep updates` once it's paid", item.title)
     }
+
+    @Test
+    fun aLongTitleCutInsideCodeClosesIt() {
+        val words = "Forward every one of the overnight invoices to `the dep updates session on the agents machine` when paid"
+        val item = Focus.items("work", "- $words <Ask id=\"fwd\" options=\"Yes|No\">Forward them?</Ask>\n").single()
+        assertEquals("Forward every one of the overnight invoices to `the dep updates`…", item.title)
+    }
 }
