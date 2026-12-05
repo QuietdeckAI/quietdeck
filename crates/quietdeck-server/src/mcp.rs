@@ -30,6 +30,18 @@ pub struct Mcp {
     tool_router: ToolRouter<Self>,
 }
 
+/// rules_match's card is card_add's input, parsed and checked as strictly, but its schema here is a plain object: the
+/// card's schema (its 16 kinds of action) is about 4,000 tokens, and every client would otherwise load it twice
+/// (sc-9867).
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RulesMatchArgs {
+    /// The card you would post, in exactly card_add's input shape.
+    #[schemars(with = "serde_json::Map<String, serde_json::Value>")]
+    pub card: CardInput,
+    /// The rule (grant) to check it against, from rules_list.
+    pub grant_id: i64,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CardResolveArgs {
     /// The card's ID.
@@ -435,12 +447,12 @@ impl Mcp {
         it: allow or deny, with the reason. card_add with auto_grant runs the same check for real.")]
     async fn rules_match(
         &self,
-        Parameters(req): Parameters<quietdeck_types::rules::MatchRequest>,
+        Parameters(RulesMatchArgs { card, grant_id }): Parameters<RulesMatchArgs>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
         let r = async {
             self.agent(&ctx).await?;
-            ops::rules_match(&self.state, req).await
+            ops::rules_match(&self.state, quietdeck_types::rules::MatchRequest { card, grant_id }).await
         }
         .await;
         tool_try!(r)
@@ -498,9 +510,9 @@ mod tests {
     /// idea of Talira's tool_budget test). Tokens are estimated at 4 characters each, on the JSON a client is sent.
     #[test]
     fn the_tool_list_stays_within_its_token_budget() {
-        // A ratchet: 10,842 on 5 Dec 2026, when it began. Lower it when a change shrinks the list; raise it only with a
-        // reason in the commit.
-        const BUDGET: usize = 11_000;
+        // A ratchet: 10,842 on 5 Dec 2026, when it began; 6,867 once rules_match stopped repeating the card's schema
+        // (sc-9867). Lower it when a change shrinks the list; raise it only with a reason in the commit.
+        const BUDGET: usize = 7_000;
         let tools = super::Mcp::tool_router().list_all();
         let json = serde_json::to_string(&tools).unwrap();
         let tokens = (json.len() + super::INSTRUCTIONS.len()) / 4;
@@ -514,6 +526,22 @@ mod tests {
              tools before raising it. Largest: {:?}",
             &biggest[..biggest.len().min(5)]
         );
+    }
+
+    /// rules_match's schema no longer carries the card's, but its card is still parsed as a CardInput.
+    #[test]
+    fn rules_match_takes_card_adds_card_with_a_small_schema() {
+        let tools = super::Mcp::tool_router().list_all();
+        let rules_match = tools.iter().find(|t| t.name == "rules_match").unwrap();
+        assert!(!serde_json::to_string(&rules_match.input_schema).unwrap().contains("$defs"));
+        let card = serde_json::json!({"account": "work", "thread_key": "t", "subject": "s", "summary": "s",
+            "section": "actions", "reason": "r", "sender": {"address": "a@example.com"},
+            "actions": [{"type": "archive", "account": "work", "thread_id": "t"}]});
+        let args: super::RulesMatchArgs =
+            serde_json::from_value(serde_json::json!({"card": card, "grant_id": 3})).unwrap();
+        assert_eq!((args.card.actions.len(), args.grant_id), (1, 3));
+        let bad = serde_json::json!({"card": {"account": "work"}, "grant_id": 3});
+        assert!(serde_json::from_value::<super::RulesMatchArgs>(bad).is_err());
     }
 
     #[test]
