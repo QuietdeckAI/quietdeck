@@ -52,15 +52,6 @@ sealed interface Screen {
     data class OnDeck(val address: String, val demo: Boolean) : Screen
 }
 
-/** An answer waiting out its undo window, on the report of document `doc`. */
-data class Pending(val doc: String, val answer: ReportAnswerAdd, val queued: Boolean = false)
-
-/** A note shown as a toast; each has its own ID, so the same words twice are two toasts. */
-data class Toast(val id: Long, val text: String, val undo: (() -> Unit)? = null, val ms: Long = 4_000)
-
-/** Something loaded from the deck: not yet, what it answered, or why it couldn't. Kept while a refresh runs. */
-data class Loaded<T>(val value: T? = null, val problem: String? = null, val loading: Boolean = false)
-
 /**
  * The app's state, the same on both platforms: whether it's signed in, the deck's client, and what the screens show.
  * Signing in opens the deck's `/phone` page in the sign-in sheet; the page hands back a one-time code, swapped here
@@ -161,23 +152,11 @@ class AppModel(
     private var http: HttpClient? = null
     private var listening: Job? = null
 
-    /**
-     * Kinds of change the event stream reported that haven't been refreshed yet, and the job refreshing them: a burst
-     * of events (60 agents posting their status) becomes one pass, at most every [EVENT_GAP_MS], not a refetch of every
-     * report per event, which kept the main thread busy re-rendering (Nathan, 6 Dec 2026: "the main thread just keeps
-     * freezing very regularly").
-     */
-    private val stale = mutableSetOf<String>()
-    private var flushing: Job? = null
+    /** The event stream's changes, refreshed in passes ([EventBatches]). */
+    private val events = EventBatches(scope) { refreshFor(it) }
 
-    /** What's being fetched now, by key, and whether another fetch was asked for meanwhile (one runs after it). */
+    /** What's being fetched now, by key ([Fetching]). */
     private val inFlight = mutableMapOf<String, Fetching>()
-
-    /** One fetch under way; `again`: asked for once more meanwhile. Its own object, so a fetch for a deck signed out of
-     * since can't clear the entry of the next deck's fetch with the same key. */
-    private class Fetching {
-        var again = false
-    }
 
     /** Opens on the deck the phone signed in to last, if it still has its token. */
     fun start() {
@@ -275,8 +254,7 @@ class AppModel(
     fun refresh() {
         for (doc in _reports.value.keys + INBOX + documentSlugs()) refreshReport(doc, shown = false)
         refreshDocuments(shown = false)
-        // The undo window answers wait for is the deck's setting.
-        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = false) { it.settings() }
+        deckSettings(shown = false) // the undo window answers wait for is the deck's setting
         refreshBoard(shown = false)
         refreshSessions(shown = false)
     }
@@ -310,7 +288,7 @@ class AppModel(
 
     /** Settings opening: the deck's settings and its phones, fetched each time, since another device may change them. */
     fun refreshSettings() {
-        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
+        deckSettings()
         load("phones", { _phones.value }, { _phones.value = it }, {}) { it.phones() }
     }
 
@@ -718,28 +696,16 @@ class AppModel(
         }
     }
 
+    private fun deckSettings(shown: Boolean = true) =
+        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = shown) { it.settings() }
+
     /** What each kind of change makes stale (web/src/lib/events.ts's STALE). */
-    internal fun changed(what: String) {
-        stale += what
-        if (flushing?.isActive == true) return
-        flushing = scope.launch {
-            delay(EVENT_SETTLE_MS)
-            while (stale.isNotEmpty()) {
-                val kinds = stale.toSet()
-                stale.clear()
-                refreshFor(kinds)
-                // Events meanwhile wait for the next pass.
-                delay(EVENT_GAP_MS)
-            }
-        }
-    }
+    internal fun changed(what: String) = events.add(what)
 
     private fun refreshFor(kinds: Set<String>) {
         if (kinds.any { it in REPORT_CHANGES }) for (doc in _reports.value.keys) refreshReport(doc, shown = false)
         if (kinds.any { it in setOf("documents", "all") }) refreshDocuments(shown = false)
-        if (kinds.any { it in setOf("settings", "all") }) {
-            load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = false) { it.settings() }
-        }
+        if (kinds.any { it in setOf("settings", "all") }) deckSettings(shown = false)
         if (kinds.any { it in setOf("sessions", "all") }) {
             refreshBoard(shown = false)
             refreshSessions(shown = false)
@@ -768,9 +734,7 @@ class AppModel(
     private fun close() {
         listening?.cancel()
         listening = null
-        flushing?.cancel()
-        flushing = null
-        stale.clear()
+        events.cancel()
         inFlight.clear()
         draining?.cancel()
         draining = null
@@ -826,9 +790,6 @@ class AppModel(
         const val STICKY = Long.MAX_VALUE
 
         /** What changes a report (web/src/lib/events.ts's STALE). */
-        /** A burst of events settles this long before its refresh, and passes are at least [EVENT_GAP_MS] apart. */
-        const val EVENT_SETTLE_MS = 300L
-        const val EVENT_GAP_MS = 2_000L
         val REPORT_CHANGES = setOf("cards", "timeline", "rules", "documents", "sessions", "all")
     }
 }

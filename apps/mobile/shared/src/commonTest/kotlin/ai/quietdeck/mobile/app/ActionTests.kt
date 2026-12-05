@@ -104,10 +104,10 @@ class ActionTests {
         val reports = model.reports.value
         asked = 0
         repeat(50) { model.changed("sessions") }
-        testScheduler.advanceTimeBy(AppModel.EVENT_SETTLE_MS + 100)
+        testScheduler.advanceTimeBy(EventBatches.SETTLE_MS + 100)
         testScheduler.runCurrent()
         assertEquals(reports.size + 2, asked, "each report, the board and the sessions, once")
-        testScheduler.advanceTimeBy(AppModel.EVENT_GAP_MS * 3)
+        testScheduler.advanceTimeBy(EventBatches.GAP_MS * 3)
         assertEquals(reports.size + 2, asked, "and no second pass")
         // The reports (what re-renders markdown) are untouched. The demo deck stamps board and session times from
         // the real clock on each request, so those answers really do differ here.
