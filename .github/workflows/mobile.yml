@@ -71,11 +71,14 @@ jobs:
           lookup-only: true
       # A failed first try runs once more after a pause, with --info, so the log says why (the lines naming what
       # couldn't be fetched). That's how the 429s above were found. Not --refresh-dependencies: it fetches everything
-      # again, which is what draws the 429s.
+      # again, which is what draws the 429s. A failing test isn't tried again: the retry is for fetching, and it hid
+      # three flaky tests in a week (sc-9617; scripts/flake-digest counts the retries that are left).
       - name: Shared tests (JVM, Android host)
         run: |
           kmp() { docker run --rm -v "$PWD/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh "$@"; }
-          kmp test || { echo "::warning::Gradle failed; trying once more with --info in 30 seconds"
+          set +e; kmp test 2>&1 | tee gradle-first.log; first=${PIPESTATUS[0]}; set -e
+          [ "$first" = 0 ] || ! grep -q "There were failing tests" gradle-first.log || exit "$first"
+          [ "$first" = 0 ] || { echo "::warning::Gradle failed; trying once more with --info in 30 seconds"
             sleep 30
             kmp test --info > gradle-retry.log 2>&1 || { grep -iE "could not|refused|status code|timed out|unknown host|ssl" gradle-retry.log | head -40; tail -40 gradle-retry.log; exit 1; }
             grep -iE "could not|refused|status code|timed out|unknown host" gradle-retry.log | head -20 || true; }
