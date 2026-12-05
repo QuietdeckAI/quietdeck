@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# File length, capped (sc-9617): a source file may hold at most $limit lines. The files already longer are listed in
+# .file-lengths at their length, and may only shrink: one that grows past its line fails, so a change to it splits
+# something out first. One that shrinks must lower its line to its new length in the same change (a ratchet, so it
+# can't grow back), and when it drops under the cap its line comes out.
+# Generated files aren't counted.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+limit=800
+ledger=.file-lengths
+status=0
+declare -A granted=()
+while read -r count file _; do
+  [[ -z ${count:-} || $count == \#* ]] && continue
+  granted[$file]=$count
+done < "$ledger"
+while IFS= read -r file; do
+  lines=$(wc -l < "$file")
+  cap=${granted[$file]:-$limit}
+  if [ "$lines" -gt "$cap" ]; then
+    if [ -n "${granted[$file]:-}" ]; then
+      echo "$file: $lines lines, more than its $cap in $ledger: split something out of it" >&2
+    else
+      echo "$file: $lines lines, over the $limit-line cap: split it" >&2
+    fi
+    status=1
+  elif [ -n "${granted[$file]:-}" ] && [ "$lines" -le "$limit" ]; then
+    echo "$file: $lines lines, under the cap now: take its line out of $ledger" >&2
+    status=1
+  elif [ -n "${granted[$file]:-}" ] && [ "$lines" -lt "$cap" ]; then
+    echo "$file: $lines lines, shorter than its $cap: lower its line in $ledger to $lines" >&2
+    status=1
+  fi
+  unset 'granted[$file]'
+done < <(git ls-files -- '*.rs' '*.ts' '*.tsx' '*.kt' '*.kts' '*.swift' '*.astro' '*.mjs' 'scripts/*' \
+  ':!web/src/types/**' ':!clients/typescript/src/schema.ts')
+for file in "${!granted[@]}"; do
+  echo "$file: in $ledger but no longer in the repo: take its line out" >&2
+  status=1
+done
+exit "$status"
