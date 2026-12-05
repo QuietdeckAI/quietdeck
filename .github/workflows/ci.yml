@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The Release workflow runs it on the tagged commit before building: a release waits for CI. Called from a tag, the
+  # image is built but not pushed and nothing deploys (both are for main's pushes); the secrets are optional.
+  workflow_call:
+    secrets:
+      VISUALCI_TOKEN:
+        required: false
+      INFRA_DEPLOY_KEY:
+        required: false
 
 permissions:
   contents: read

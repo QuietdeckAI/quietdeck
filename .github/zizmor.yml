@@ -5,3 +5,7 @@ rules:
     ignore:
       - mobile.yml   # Docker's and Gradle's caches for the phone app's builds and screenshots; nothing it builds is
                      # published (phone installs are built on the Mac)
+  self-repository:
+    ignore:
+      - release.yml  # It calls ci.yml and lint.yml as ./.github/workflows/…: the `$/` form zizmor prefers fails
+                     # actionlint 1.7 (mise.toml), and both resolve to this repository at the release's own commit

@@ -1,6 +1,8 @@
 # On a version tag (v0.1.0), build quietdeck-solo, quietdeck-node and the quietdeck CLI for Linux and macOS, attest where each came
 # from, and publish them with SHA-256 checksums as a GitHub release, for install.sh
 # (`curl -fsSL https://quietdeck.ai/install.sh | sh`).
+# Nothing is built until the tag matches Cargo.toml's version (scripts/check-release-version) and CI and Lint pass on
+# the tagged commit: to release, bump the workspace version in a commit, let main go green, then tag that commit.
 # Adapted from Fleetlayer's release.yml (Apache 2.0, see NOTICE): Quietdeck's binaries, and the web app built first,
 # since a release build embeds it.
 name: Release
@@ -16,7 +18,33 @@ on:
 permissions: {}
 
 jobs:
+  # Before anything is built: the tag names the version the binaries report (Cargo.toml's), and CI and Lint pass on
+  # the tagged commit. A dry run (workflow_dispatch) checks nothing about a tag, since it has none.
+  version:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.ref_type == 'tag'
+        run: scripts/check-release-version "$GITHUB_REF_NAME"
+
+  ci:
+    uses: ./.github/workflows/ci.yml
+    # What CI's own jobs ask for; its image job pushes only from main, so nothing is written from a tag.
+    permissions:
+      contents: read
+      packages: write
+
+  lint:
+    uses: ./.github/workflows/lint.yml
+    permissions:
+      contents: read
+
   build:
+    needs: [version, ci, lint]
     permissions:
       contents: read
       id-token: write
