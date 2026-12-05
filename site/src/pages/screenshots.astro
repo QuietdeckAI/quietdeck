@@ -1,0 +1,27 @@
+---
+// Every screen of the deck and the iPhone app, light and dark: VisualCI's public gallery of this repo's project,
+// rendered at build time by visualci-astro-gallery (src/gallery.ts has its options). Each image URL serves the approved
+// shot on main, so the pictures update without a site deploy, and a new screen appears with the next one.
+import Gallery from "visualci-astro-gallery";
+import "../styles/home.css";
+import "../styles/screenshots.css";
+import Page from "../layouts/Page.astro";
+import { gallery } from "../gallery";
+---
+
+<Page
+  title="Screenshots | Quietdeck"
+  description="Every screen of Quietdeck's deck and its iPhone app, light and dark: the inbox, your agents' work, their status and their sessions."
+  path="/screenshots/">
+  <section class="p-hero">
+    <h1>Screenshots</h1>
+    <p class="lede">
+      Every screen of the deck and the iPhone app, light and dark: the inbox, what your agents need from you, how far
+      along each one is, and every session on every machine.
+    </p>
+  </section>
+
+  <section class="gallery">
+    <Gallery {...gallery} />
+  </section>
+</Page>
