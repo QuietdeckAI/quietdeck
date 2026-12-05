@@ -90,7 +90,9 @@ fixed, and never commit screenshots. Run the shots locally with `pnpm build && p
 
 ## Watching CI
 
-Pushing main deploys the deck, and CI takes about 15 minutes. Don't watch it: after a push, run
+Pushing main deploys the deck, and CI takes about 15 minutes. After a deploy, `scripts/smoke <deck URL> [<commit>]`
+checks the deck from outside: it serves that commit (`/.well-known/quietdeck` names it), and its app, an asset, the
+API spec and the API's sign-in check answer. Don't watch it: after a push, run
 `fleetlayer subscribe ci --commit` in your checkout and stop. Each workflow's result for your commit arrives as a
 message, and the subscription ends by itself. Only if it says nothing arrived, check once with `gh run view <id>`.
 Never run `gh run watch`, `gh pr checks --watch` or a loop over `gh run list`: every agent on Nathan's account shares
