@@ -1,24 +1,21 @@
 package ai.quietdeck.mobile.app
 
 import ai.quietdeck.mobile.demo.DemoDeck
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Waits in real time: runTest's clock is virtual, and the model works on Dispatchers.Default. */
-private suspend fun <T> soon(ms: Long = 5_000, block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(ms) { block() } }
-
-/** What the phone keeps (what the deck showed, the outbox), against the demo deck as a signed-in deck that can go offline. */
+/**
+ * What the phone keeps (what the deck showed, the outbox), against the demo deck as a signed-in deck that can go offline.
+ * The model runs in runTest's backgroundScope, on its virtual clock: the outbox's retries (5 s, 10 s…) pass when the
+ * test has nothing else to do, and each test waits for what it expects with no deadline of its own; see ActionTests.
+ * The cache is written as a load lands, before anything waiting for that load runs, so a test waits for the load.
+ */
 class OfflineTests {
     private class OfflinePhone(override val files: Folder, var offline: Boolean = false, var revised: Boolean = false) : Phone {
         override val name = "Test phone"
@@ -31,14 +28,17 @@ class OfflineTests {
         override fun http() = DemoDeck.http(offline = { offline }, revised = { revised })
     }
 
-    private fun model(phone: Phone, undoMs: Long = 100) =
-        AppModel(phone, CoroutineScope(SupervisorJob() + Dispatchers.Default), DemoDeck::http, undoMs).also { it.start() }
+    private fun TestScope.model(phone: Phone, undoMs: Long = 100) =
+        AppModel(phone, backgroundScope, DemoDeck::http, undoMs).also { it.start() }
 
     @Test
     fun aTabOpensWithWhatTheDeckShowedLastTimeEvenOffline() = runTest {
         val files = MemoryFolder()
         val online = model(OfflinePhone(files))
-        soon { while (files.read("cache-documents.json") == null || files.read("cache-report-inbox.json") == null) delay(20) }
+        online.documents.first { it.value != null }
+        online.reports.first { it[AppModel.INBOX]?.value != null }
+        assertNotNull(files.read("cache-documents.json"))
+        assertNotNull(files.read("cache-report-inbox.json"))
         online.signOutQuietly()
 
         val offline = model(OfflinePhone(files, offline = true))
@@ -46,7 +46,7 @@ class OfflineTests {
         assertNotNull(offline.documents.value.value)
         assertNotNull(offline.reports.value[AppModel.INBOX]?.value?.report)
         // The deck doesn't answer: what was kept stays, with the problem beside it.
-        val failed = soon { offline.documents.first { it.problem != null } }
+        val failed = offline.documents.first { it.problem != null }
         assertNotNull(failed.value)
     }
 
@@ -56,16 +56,16 @@ class OfflineTests {
         val phone = OfflinePhone(files)
         val model = model(phone)
         model.want("work")
-        val report = soon { model.reports.first { it["work"]?.value?.report != null } }["work"]!!.value!!.report!!
+        val report = model.reports.first { it["work"]?.value?.report != null }["work"]!!.value!!.report!!
         phone.offline = true
         model.answer("work", report, "refund", "choice", "Which refund?", "Refund half", "c_1")
-        soon { model.outbox.first { it.size == 1 } }
+        model.outbox.first { it.size == 1 }
         assertTrue(model.pending.value["work/refund"]!!.queued, "the item says Will send")
         assertNotNull(files.read(OutboxFile.FILE), "kept on the phone, in case the app closes")
 
         phone.offline = false
-        soon(15_000) { model.outbox.first { it.isEmpty() } }
-        val sent = soon { model.reports.first { it["work"]?.value?.report?.answers?.isNotEmpty() == true } }["work"]!!.value!!.report!!.answers
+        model.outbox.first { it.isEmpty() }
+        val sent = model.reports.first { it["work"]?.value?.report?.answers?.isNotEmpty() == true }["work"]!!.value!!.report!!.answers
         assertEquals("Refund half", sent.single().value)
         assertTrue(model.pending.value.isEmpty())
         assertNull(files.read(OutboxFile.FILE))
@@ -77,10 +77,10 @@ class OfflineTests {
         val phone = OfflinePhone(files)
         val first = model(phone)
         first.want("work")
-        val report = soon { first.reports.first { it["work"]?.value?.report != null } }["work"]!!.value!!.report!!
+        val report = first.reports.first { it["work"]?.value?.report != null }["work"]!!.value!!.report!!
         phone.offline = true
         first.answer("work", report, "refund", "choice", "Which refund?", "Refund whole", "c_1")
-        soon { first.outbox.first { it.size == 1 } }
+        first.outbox.first { it.size == 1 }
         first.signOutQuietly()
 
         // Opened again, still offline: the answer is still waiting, on its item.
@@ -97,20 +97,20 @@ class OfflineTests {
     fun anApproveAllQueuedOfflineIsRefusedWhenTheReportChangedMeanwhile() = runTest {
         val phone = OfflinePhone(MemoryFolder())
         val model = model(phone)
-        val seen = soon { model.reports.first { it[AppModel.INBOX]?.value?.report != null } }[AppModel.INBOX]!!.value!!
+        val seen = model.reports.first { it[AppModel.INBOX]?.value?.report != null }[AppModel.INBOX]!!.value!!
         phone.offline = true
         model.approveAll(AppModel.INBOX, onScreen = emptyList())
-        val queued = soon { model.outbox.first { it.size == 1 } }.single()
+        val queued = model.outbox.first { it.size == 1 }.single()
         assertEquals(seen.report!!.version, queued.report!!.report_version, "the version on screen at the tap")
 
         // The agents rewrite the report before the phone is back online: what he saw is no longer what's there.
         phone.revised = true
         phone.offline = false
-        soon(15_000) { model.outbox.first { it.isEmpty() } }
-        val said = soon { model.notSent.first { it != null } }!!
+        model.outbox.first { it.isEmpty() }
+        val said = model.notSent.first { it != null }!!
         assertEquals("Not sent: Approve All. The report changed while it waited: read it again.", said.text)
         assertEquals(AppModel.STICKY, said.ms, "it stays until he taps it")
-        val now = soon { model.reports.first { it[AppModel.INBOX]?.value?.report?.version == seen.report.version + 1 } }[AppModel.INBOX]!!.value!!
+        val now = model.reports.first { it[AppModel.INBOX]?.value?.report?.version == seen.report.version + 1 }[AppModel.INBOX]!!.value!!
         assertNull(now.approving, "nothing was approved")
         assertTrue(now.finished_cards.isEmpty())
     }
@@ -119,17 +119,17 @@ class OfflineTests {
     fun aCardsOwnApproveQueuedOfflineLeavesACardThatChanged() = runTest {
         val phone = OfflinePhone(MemoryFolder())
         val model = model(phone)
-        soon { model.reports.first { it[AppModel.INBOX]?.value?.report != null } }
+        model.reports.first { it[AppModel.INBOX]?.value?.report != null }
         phone.offline = true
         model.approveCards(AppModel.INBOX, listOf(101L), "Approved: reply that it does")
-        soon { model.outbox.first { it.size == 1 } }
+        model.outbox.first { it.size == 1 }
 
         phone.revised = true
         phone.offline = false
-        soon(15_000) { model.outbox.first { it.isEmpty() } }
-        val said = soon { model.notSent.first { it != null } }!!
+        model.outbox.first { it.isEmpty() }
+        val said = model.notSent.first { it != null }!!
         assertEquals("Not approved: Approved: reply that it does. It changed while it waited: read it again.", said.text)
-        val now = soon { model.reports.first { it[AppModel.INBOX]?.value?.cardsById?.get(101L)?.version == 2L } }[AppModel.INBOX]!!.value!!
+        val now = model.reports.first { it[AppModel.INBOX]?.value?.cardsById?.get(101L)?.version == 2L }[AppModel.INBOX]!!.value!!
         assertNull(now.approving)
         assertTrue(101L !in now.finished_cards)
     }
@@ -139,7 +139,8 @@ class OfflineTests {
         val files = MemoryFolder()
         val model = model(OfflinePhone(files))
         // Kept just after it's shown.
-        soon { while (files.names().none { it.startsWith("cache-") }) delay(20) }
+        model.reports.first { it[AppModel.INBOX]?.value != null }
+        assertTrue(files.names().any { it.startsWith("cache-") })
         model.signOut()
         assertTrue(files.names().isEmpty(), "left: ${files.names()}")
     }

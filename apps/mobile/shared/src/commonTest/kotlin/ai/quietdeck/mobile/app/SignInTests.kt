@@ -12,22 +12,19 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Waits in real time: runTest's clock is virtual, and the model works on Dispatchers.Default. */
-private suspend fun <T> soon(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(5_000) { block() } }
-
+/**
+ * The model runs in runTest's backgroundScope, on its virtual clock, and each test waits for what it expects with no
+ * deadline of its own (runTest's covers a hang); see ActionTests.
+ */
 class SignInTests {
     private class TestPhone(
         val deck: (HttpRequestData) -> Pair<HttpStatusCode, String>,
@@ -61,7 +58,7 @@ class SignInTests {
         })
     }
 
-    private fun model(phone: Phone) = AppModel(phone, CoroutineScope(SupervisorJob() + Dispatchers.Default), DemoDeck::http)
+    private fun TestScope.model(phone: Phone) = AppModel(phone, backgroundScope, DemoDeck::http)
 
     @Test
     fun thePhonesSignInSwapsTheDecksCodeForAToken() = runTest {
@@ -81,7 +78,7 @@ class SignInTests {
         )
         val model = model(phone)
         model.signIn("deck.example.com")
-        val on = soon { model.screen.first { it is Screen.OnDeck } }
+        val on = model.screen.first { it is Screen.OnDeck }
         assertEquals(Screen.OnDeck("https://deck.example.com", demo = false), on)
         assertTrue(phone.opened.single().startsWith("https://deck.example.com/phone?state="))
         assertEquals("qdp_new", phone.secrets.read(AppModel.TOKEN))
@@ -100,7 +97,7 @@ class SignInTests {
         val phone = TestPhone(deck = { HttpStatusCode.OK to "{}" }, answer = { "ai.quietdeck.app:/signin?code=x&state=y" }, isDeck = false)
         val model = model(phone)
         model.signIn("fleetlayer.example.com")
-        val out = soon { model.screen.first { it is Screen.SignedOut && !it.busy && it.problem != null } } as Screen.SignedOut
+        val out = model.screen.first { it is Screen.SignedOut && !it.busy && it.problem != null } as Screen.SignedOut
         assertEquals("fleetlayer.example.com", out.address)
         assertTrue(out.problem!!.startsWith("fleetlayer.example.com isn't a Quietdeck deck"), out.problem)
         assertTrue(phone.opened.isEmpty(), "the sign-in sheet never opened")
@@ -111,7 +108,7 @@ class SignInTests {
         val phone = TestPhone(deck = { HttpStatusCode.OK to """{"token":"qdp_new"}""" }, answer = { "ai.quietdeck.app:/signin?code=x&state=someone-elses" })
         val model = model(phone)
         model.signIn("deck.example.com")
-        val out = soon { model.screen.first { it is Screen.SignedOut && !it.busy && it.problem != null } }
+        val out = model.screen.first { it is Screen.SignedOut && !it.busy && it.problem != null }
         assertIs<Screen.SignedOut>(out)
         assertNull(phone.secrets.read(AppModel.TOKEN))
     }
@@ -121,7 +118,7 @@ class SignInTests {
         val phone = TestPhone(deck = { HttpStatusCode.OK to "{}" }, answer = { null })
         val model = model(phone)
         model.signIn("deck.example.com")
-        val out = soon { model.screen.first { it is Screen.SignedOut && !it.busy } } as Screen.SignedOut
+        val out = model.screen.first { it is Screen.SignedOut && !it.busy } as Screen.SignedOut
         assertNull(out.problem)
         assertNull(phone.secrets.read(AppModel.TOKEN))
     }
@@ -130,7 +127,7 @@ class SignInTests {
     fun theDemoDeckShowsItsReport() = runTest {
         val model = model(TestPhone(deck = { HttpStatusCode.NotFound to "{}" }, answer = { null }))
         model.demo()
-        val inbox = soon { model.inbox.first { it.value != null } }.value!!
+        val inbox = model.inbox.first { it.value != null }.value!!
         assertTrue(inbox.report!!.markdown.startsWith("# Inbox"))
         assertEquals(5, inbox.cardsById.size)
     }
