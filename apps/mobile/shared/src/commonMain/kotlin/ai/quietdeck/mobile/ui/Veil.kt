@@ -1,14 +1,13 @@
 package ai.quietdeck.mobile.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -28,12 +27,13 @@ fun BusyVeil(busy: Boolean, working: Boolean, modifier: Modifier = Modifier) {
     val colours = Deck.colours
     val veil = colours.paper.copy(alpha = 0.5f)
     val band = colours.rule.copy(alpha = 0.32f)
-    val pass by rememberInfiniteTransition(label = "sheen").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2_600, easing = LinearEasing)),
-        label = "pass",
-    )
+    // Where the band is, 0 to 1 every 2.6 s: set each frame and read only while drawing, so a frame redraws this layer
+    // and recomposes nothing (an infinite transition recomposes its host on every frame).
+    val pass = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { pass.floatValue = ((it - start) % PASS_NANOS).toFloat() / PASS_NANOS }
+    }
     Box(
         modifier.drawBehind {
             if (dark.value > 0f) drawRect(veil, alpha = dark.value)
@@ -41,7 +41,7 @@ fun BusyVeil(busy: Boolean, working: Boolean, modifier: Modifier = Modifier) {
                 // A gradient three widths long, slanted as the web's 100deg, moved so its band crosses from just past
                 // the left edge to just past the right.
                 val w = size.width * 3
-                val x = -size.width * 2 * (1 - pass)
+                val x = -size.width * 2 * (1 - pass.floatValue)
                 val brush = Brush.linearGradient(
                     0f to veil, 0.4f to veil, 0.5f to band, 0.6f to veil, 1f to veil,
                     start = Offset(x, 0f),
@@ -52,3 +52,5 @@ fun BusyVeil(busy: Boolean, working: Boolean, modifier: Modifier = Modifier) {
         },
     )
 }
+
+private const val PASS_NANOS = 2_600_000_000L

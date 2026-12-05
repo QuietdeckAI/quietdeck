@@ -28,17 +28,22 @@ import org.jetbrains.compose.resources.Font
 
 /** The web app's fonts (app.css): Newsreader for headings, Geist for text, Geist Mono for times and IDs. */
 object Fonts {
-    val display: FontFamily @Composable get() = FontFamily(
+    // Each family is made once per set of loaded fonts: a fresh FontFamily on every read made a frame that styles text
+    // (a countdown, a fade) look its fonts up again (Instruments, 6 Dec 2026).
+    val display: FontFamily @Composable get() = family(
         Font(Res.font.newsreader, FontWeight.Normal),
         Font(Res.font.newsreader, FontWeight.Medium),
         Font(Res.font.newsreader, FontWeight.SemiBold),
     )
-    val sans: FontFamily @Composable get() = FontFamily(
+    val sans: FontFamily @Composable get() = family(
         Font(Res.font.geist, FontWeight.Normal),
         Font(Res.font.geist, FontWeight.Medium),
         Font(Res.font.geist, FontWeight.SemiBold),
     )
-    val mono: FontFamily @Composable get() = FontFamily(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
+    val mono: FontFamily @Composable get() = family(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
+
+    @Composable
+    private fun family(vararg fonts: androidx.compose.ui.text.font.Font): FontFamily = remember(*fonts) { FontFamily(*fonts) }
 }
 
 /** The deck's type, at phone sizes: the web app's text-base is 15px, its headings are Newsreader at 500. */
