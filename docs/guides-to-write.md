@@ -594,3 +594,17 @@ build works again (4 December, sc-9230).
   inside `$(…)`, so the line carries a reasoned `# hadolint ignore=DL3016`, rationed in `.lint-suppressions`. Tested:
   the full image built on the build host (Node 26.13.1, Rust 1.100.1) and its binary ran. Now: deploy/Dockerfile.
   Open: nothing.
+
+- **On iOS, Kotlin/Native's Regex is slow to build: never construct one in a loop, or parse on the main thread (6 Dec
+  2026).** The phone's report parser built four `Regex` objects for every character of a line, plus a `substring` of
+  the rest of the line each time, and ran on the main thread on every change the deck sent. Focus did all of that again
+  for every report. While an Approve All ran, the deck sent changes constantly and the UI froze between frames. On the
+  JVM it went unnoticed, since `java.util.regex` builds a short pattern in microseconds. Fix: compile every pattern
+  once. Scan inline text in one pass, copying runs of ordinary characters and trying a pattern (`Regex.matchAt`) only
+  at its own first character. Parse in the model on `Dispatchers.Default`, cached by the Markdown, so a card changing
+  state reads nothing again. Screens draw what the model parsed and never parse themselves. Also: each screen collects
+  only its own document (`map { it[doc] }.distinctUntilChanged { a, b -> a === b }`, never a deep compare on the main
+  thread), and state that changes often (a loading spinner) is collected where it's shown, not at the top of the
+  shell. Tested: the JVM and Android host suites (a long line read in one pass, a report read once per text, Approving
+  lasting until the undo window is on screen). Now: apps/mobile/shared/.../core/ReportText.kt and app/Parsed.kt.
+  Open: Instruments traces on the iOS simulator before and after the change (fleetlayer mobile).

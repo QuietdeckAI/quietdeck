@@ -128,4 +128,30 @@ class ActionTests {
         toast.undo!!.invoke()
         model.reports.first { it[AppModel.INBOX]?.value?.approving == null }
     }
+
+    @Test
+    fun approvingStaysUntilTheReportShowsTheUndoWindow() = runTest {
+        // "Approving…" went away when the deck answered, and the button stood blank until the report came back with
+        // the undo window (6 Dec 2026): it now lasts until the report shows it.
+        val model = model()
+        model.report(AppModel.INBOX)
+        model.approveAll(AppModel.INBOX, onScreen = emptyList())
+        model.approving.first { it }
+        model.approving.first { !it }
+        assertTrue(model.reports.value[AppModel.INBOX]!!.value!!.approving != null, "the undo window is on screen as Approving… ends")
+    }
+
+    @Test
+    fun aReportIsReadOnceForEachTextItHas() = runTest {
+        // Screens draw what the model read off the main thread; an inbox whose text didn't change isn't read again.
+        val model = model()
+        val inbox = model.report(AppModel.INBOX)
+        val read = model.parsed.first { it[AppModel.INBOX] != null }[AppModel.INBOX]!!
+        assertEquals(inbox.report!!.markdown, read.markdown)
+        assertTrue(read.focus.isNotEmpty())
+        model.approveAll(AppModel.INBOX, onScreen = emptyList())
+        model.reports.first { it[AppModel.INBOX]?.value?.approving != null }
+        testScheduler.runCurrent()
+        assertSame(read, model.parsed.value[AppModel.INBOX], "the same text, the same reading")
+    }
 }

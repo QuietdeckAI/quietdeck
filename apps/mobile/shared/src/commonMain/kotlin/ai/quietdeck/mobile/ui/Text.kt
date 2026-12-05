@@ -72,7 +72,13 @@ fun inline(text: String): AnnotatedString = spans(remember(text) { ReportText.in
 fun spans(spans: List<Span>): AnnotatedString {
     val colours = Deck.colours
     val sessions = if (spans.any { it is Span.Code }) LocalSessionNames.current.value else emptySet()
-    return buildAnnotatedString {
+    val mono = Fonts.mono
+    // Built once per text, theme and session list: a row redrawn for something else reuses it.
+    return remember(spans, colours, sessions, mono) { styled(spans, colours, sessions, mono) }
+}
+
+private fun styled(spans: List<Span>, colours: Palette, sessions: Set<String>, mono: FontFamily): AnnotatedString =
+    buildAnnotatedString {
         for (span in spans) {
             when (span) {
                 is Span.Plain -> append(span.text)
@@ -80,7 +86,7 @@ fun spans(spans: List<Span>): AnnotatedString {
                 is Span.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(span.text) }
                 is Span.Code -> {
                     val session = span.text in sessions
-                    val look = SpanStyle(fontFamily = Fonts.mono, background = colours.paper3, fontSize = 14.sp)
+                    val look = SpanStyle(fontFamily = mono, background = colours.paper3, fontSize = 14.sp)
                     withStyle(if (session) look.copy(color = colours.accentText) else look) { append("\u2009${span.text}\u2009") }
                 }
                 is Span.Link -> withLink(
@@ -92,4 +98,3 @@ fun spans(spans: List<Span>): AnnotatedString {
             }
         }
     }
-}

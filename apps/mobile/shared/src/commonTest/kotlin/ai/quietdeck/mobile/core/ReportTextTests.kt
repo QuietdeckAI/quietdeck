@@ -64,4 +64,19 @@ class ReportTextTests {
         assertEquals("Mia asks whether the price holds.", item.text.drop(1).joinToString("") { (it as Span.Plain).text }.trim())
         assertEquals(1, item.tags.size)
     }
+
+    @Test
+    fun marksAnywhereInALongLineReadAsBeforeInOnePass() {
+        // The scanner copies runs of ordinary text and tries a pattern only at its own first character.
+        val line = "plain ".repeat(500) + "**b** \\*not italic\\* `c` [l](https://x.io) _i_ end_of_line [no link] trailing\\"
+        val spans = ReportText.inline(line)
+        assertEquals(Span.Plain("plain ".repeat(500)), spans.first())
+        assertEquals(
+            listOf(
+                Span.Bold("b"), Span.Plain(" *not italic* "), Span.Code("c"), Span.Plain(" "), Span.Link("l", "https://x.io"),
+                Span.Plain(" "), Span.Italic("i"), Span.Plain(" end_of_line [no link] trailing\\"),
+            ),
+            spans.drop(1),
+        )
+    }
 }

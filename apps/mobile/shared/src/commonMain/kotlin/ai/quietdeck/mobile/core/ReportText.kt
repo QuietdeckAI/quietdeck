@@ -44,6 +44,17 @@ sealed interface Tag {
 object ReportText {
     private val tagPattern = Regex("""<(Default|Ask)\b([^>]*)>([\s\S]*?)</\1>""")
     private val attrPattern = Regex("""(\w+)(?:="([^"]*)")?""")
+    // Compiled once: Kotlin/Native's Regex is slow to build, and a report is read on every change the deck sends.
+    private val headingLine = Regex("^(#{1,6})\\s+(.*)$")
+    private val bulletLine = Regex("^[-*+]\\s+(.*)$")
+    private val numberLine = Regex("^(\\d+)[.)]\\s+(.*)$")
+    private val ruleLine = Regex("^(-{3,}|\\*{3,}|_{3,})$")
+    private val lineBreak = Regex("\\s*\\n\\s*")
+    private val cardSeparator = Regex("[\\s,]+")
+    private val boldAt = Regex("\\*\\*(.+?)\\*\\*")
+    private val codeAt = Regex("`([^`]+)`")
+    private val linkAt = Regex("\\[([^\\]]+)]\\(([^)\\s]+)\\)")
+    private val italicAt = Regex("([*_])(?!\\s)(.+?)(?<!\\s)\\1(?![*_\\w])")
 
     fun parse(markdown: String): List<Block> {
         val blocks = mutableListOf<Block>()
@@ -63,9 +74,9 @@ object ReportText {
         for (line in joinTags(markdown).lines()) {
             val trimmed = line.trimStart()
             val indent = line.length - trimmed.length
-            val heading = Regex("^(#{1,6})\\s+(.*)$").find(trimmed)
-            val bullet = Regex("^[-*+]\\s+(.*)$").find(trimmed)
-            val number = Regex("^(\\d+)[.)]\\s+(.*)$").find(trimmed)
+            val heading = headingLine.find(trimmed)
+            val bullet = bulletLine.find(trimmed)
+            val number = numberLine.find(trimmed)
             when {
                 trimmed.isEmpty() -> {
                     flushItem()
@@ -76,7 +87,7 @@ object ReportText {
                     flush()
                     blocks += Block.Heading(heading.groupValues[1].length, inline(heading.groupValues[2].trim()))
                 }
-                trimmed.matches(Regex("^(-{3,}|\\*{3,}|_{3,})$")) -> {
+                trimmed.matches(ruleLine) -> {
                     flushItem()
                     flush()
                     blocks += Block.Rule
@@ -104,7 +115,7 @@ object ReportText {
 
     /** A tag written across lines is read as one line, so the item it's in keeps it. */
     private fun joinTags(markdown: String): String =
-        tagPattern.replace(markdown) { it.value.replace(Regex("\\s*\\n\\s*"), " ") }
+        tagPattern.replace(markdown) { it.value.replace(lineBreak, " ") }
 
     /** Takes the report's tags out of an item's text. */
     fun tags(raw: String): Pair<String, List<Tag>> {
@@ -125,7 +136,7 @@ object ReportText {
             ""
         }
         // A line break inside an item is Markdown's soft break: a space, as the web app shows it.
-        return text.replace(Regex("\\s*\\n\\s*"), " ").trim() to tags
+        return text.replace(lineBreak, " ").trim() to tags
     }
 
     fun attributes(text: String): Map<String, String> =
@@ -133,9 +144,12 @@ object ReportText {
 
     /** `c_12 c_13` or `12,13`: the card IDs. */
     fun cardIds(cards: String?): List<Long> =
-        cards.orEmpty().split(Regex("[\\s,]+")).mapNotNull { it.removePrefix("c_").toLongOrNull() }
+        cards.orEmpty().split(cardSeparator).mapNotNull { it.removePrefix("c_").toLongOrNull() }
 
-    /** `**bold**`, `*italic*` / `_italic_`, `` `code` `` and `[text](url)`; anything else is plain. */
+    /**
+     * `**bold**`, `*italic*` / `_italic_`, `` `code` `` and `[text](url)`; anything else is plain. One pass: a run of
+     * ordinary characters is copied at once, and a pattern is tried only where its first character is.
+     */
     fun inline(text: String): List<Span> {
         val spans = mutableListOf<Span>()
         val plain = StringBuilder()
@@ -145,11 +159,18 @@ object ReportText {
         }
         var i = 0
         while (i < text.length) {
-            val rest = text.substring(i)
-            val bold = Regex("^\\*\\*(.+?)\\*\\*").find(rest)
-            val code = Regex("^`([^`]+)`").find(rest)
-            val link = Regex("^\\[([^\\]]+)]\\(([^)\\s]+)\\)").find(rest)
-            val italic = Regex("^([*_])(?!\\s)(.+?)(?<!\\s)\\1(?![*_\\w])").find(rest)
+            val c = text[i]
+            if (c !in MARKS) {
+                var end = i + 1
+                while (end < text.length && text[end] !in MARKS) end++
+                plain.append(text, i, end)
+                i = end
+                continue
+            }
+            val bold = if (c == '*') boldAt.matchAt(text, i) else null
+            val code = if (c == '`') codeAt.matchAt(text, i) else null
+            val link = if (c == '[') linkAt.matchAt(text, i) else null
+            val italic = if (c == '*' || c == '_') italicAt.matchAt(text, i) else null
             when {
                 bold != null -> { flush(); spans += Span.Bold(bold.groupValues[1]); i += bold.value.length }
                 code != null -> { flush(); spans += Span.Code(code.groupValues[1]); i += code.value.length }
@@ -157,11 +178,13 @@ object ReportText {
                 italic != null && (i == 0 || !text[i - 1].isLetterOrDigit()) -> {
                     flush(); spans += Span.Italic(italic.groupValues[2]); i += italic.value.length
                 }
-                rest.startsWith("\\") && rest.length > 1 -> { plain.append(rest[1]); i += 2 }
-                else -> { plain.append(text[i]); i++ }
+                c == '\\' && i + 1 < text.length -> { plain.append(text[i + 1]); i += 2 }
+                else -> { plain.append(c); i++ }
             }
         }
         flush()
         return spans
     }
+
+    private const val MARKS = "*_`[\\"
 }

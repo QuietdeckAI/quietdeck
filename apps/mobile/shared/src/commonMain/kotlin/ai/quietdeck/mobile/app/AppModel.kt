@@ -83,6 +83,9 @@ class AppModel(
     /** The Inbox's report: the first document's. */
     val inbox: StateFlow<Loaded<Inbox>> = _reports.map { it[INBOX] ?: Loaded() }.stateIn(scope, SharingStarted.Eagerly, Loaded())
 
+    /** Each report read into what the phone draws, off the main thread ([ParsedReports]): screens never parse. */
+    val parsed: StateFlow<Map<String, ParsedReport>> = ParsedReports(scope, work, _reports).all
+
     private val _documents = MutableStateFlow(Loaded<List<Document>>())
     val documents: StateFlow<Loaded<List<Document>>> = _documents.asStateFlow()
 
@@ -395,12 +398,13 @@ class AppModel(
             val same = withContext(work) { next.value == current.value && next.problem == current.problem }
             if (!same) set(next) else if (current.loading) set(current.copy(loading = false))
             if (mine.again) load(what, now, set, keep, then, shown = false, fetch)
+            inFlight[what]?.takeIf { mine.again && it !== mine }?.let { mine.linked = true; it.settled.invokeOnCompletion { mine.settled.complete(Unit) } }
             val value = next.value.takeIf { next.problem == null } ?: return@launch
             then(value)
             if (same) return@launch
             // The phone's copy, written off the main thread, unless the phone signed out or moved deck meanwhile.
             withContext(work) { writing.withLock { if (this@AppModel.client === client) keep(value) } }
-        }
+        }.invokeOnCompletion { if (!mine.linked) mine.settled.complete(Unit) }
     }
 
     /**
@@ -416,6 +420,7 @@ class AppModel(
         if (_outbox.value.any { it.doc == doc && it.report?.report_version == report.version }) return note("Will send when the deck answers.")
         _approving.value = true
         scope.launch {
+            var sent = false
             try {
                 // An answer in its undo window goes first, so Approve All leaves alone what it changes.
                 for (key in _pending.value.filterValues { it.doc == doc }.keys) {
@@ -427,7 +432,8 @@ class AppModel(
                 // Behind what's already waiting to send, in order.
                 if (_outbox.value.isNotEmpty()) return@launch queue(item)
                 try {
-                    approved(client.approveReport(approve).skipped)
+                    leftForYou(client.approveReport(approve).skipped)?.let(::note)
+                    sent = true
                 } catch (e: DeckProblem) {
                     if (!retryable(e)) throw e
                     return@launch queue(item)
@@ -438,9 +444,12 @@ class AppModel(
                 if (e.signedOut) return@launch signedOut()
                 note(e.message ?: "Approve All didn't go through.")
             } finally {
-                _approving.value = false
+                if (!sent) _approving.value = false
             }
             refreshReport(doc)
+            // "Approving…" stays until a report fetched since is on screen (its undo window), so nothing goes blank between.
+            if (sent) inFlight[doc]?.settled?.await()
+            _approving.value = false
         }
     }
 
@@ -539,16 +548,6 @@ class AppModel(
         refreshReport(waiting.doc)
     }
 
-    /** What Approve All left alone, said in a toast. */
-    private fun approved(skipped: List<Skipped>) {
-        if (skipped.isEmpty()) return
-        val n = skipped.size
-        note("$n left for you: ${skipped.first().reason}" + if (n > 1) ", and more" else "")
-    }
-
-    /** No answer from the deck (no connection, the deck restarting): what was sent goes in the outbox. */
-    private fun retryable(e: DeckProblem) = e.status == 0 || e.status in setOf(502, 503, 504)
-
     /** Into the outbox, saved, to send when the deck answers; a queued answer stays on its item as "Will send". */
     private fun queue(item: Outgoing) {
         // Saved and on its item before the outbox shows it, so whoever sees the outbox sees all of it.
@@ -577,7 +576,7 @@ class AppModel(
                 val problem = try {
                     when {
                         item.answer != null -> client.answer(item.answer)
-                        item.report != null -> approved(client.approveReport(item.report).skipped)
+                        item.report != null -> leftForYou(client.approveReport(item.report).skipped)?.let(::note)
                         item.cards != null -> client.approveCards(item.cards).skipped.let { s ->
                             if (s.isNotEmpty()) leftAlone[item.id] = s
                         }
@@ -788,9 +787,6 @@ class AppModel(
 
         /** A toast that stays until it's tapped. */
         const val STICKY = Long.MAX_VALUE
-
-        /** What changes a report (web/src/lib/events.ts's STALE). */
-        val REPORT_CHANGES = setOf("cards", "timeline", "rules", "documents", "sessions", "all")
     }
 }
 

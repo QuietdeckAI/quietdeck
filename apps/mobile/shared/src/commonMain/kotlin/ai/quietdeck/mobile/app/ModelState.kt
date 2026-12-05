@@ -1,6 +1,9 @@
 package ai.quietdeck.mobile.app
 
+import ai.quietdeck.mobile.core.DeckProblem
 import ai.quietdeck.mobile.core.ReportAnswerAdd
+import ai.quietdeck.mobile.core.Skipped
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -18,9 +21,12 @@ data class Loaded<T>(val value: T? = null, val problem: String? = null, val load
 /**
  * One fetch under way; `again`: asked for once more meanwhile, so it runs once more after (its answer is newer). Its
  * own object, so a fetch for a deck signed out of since can't clear the entry of the next deck's fetch with the same key.
+ * `settled` completes once what it fetched is on screen, or its rerun's (`linked`), or it ended without an answer.
  */
 internal class Fetching {
     var again = false
+    var linked = false
+    val settled = CompletableDeferred<Unit>()
 }
 
 /**
@@ -58,4 +64,17 @@ internal class EventBatches(private val scope: CoroutineScope, private val pass:
         const val SETTLE_MS = 300L
         const val GAP_MS = 2_000L
     }
+}
+
+/** No answer from the deck (no connection, the deck restarting): what was sent goes in the outbox. */
+internal fun retryable(e: DeckProblem) = e.status == 0 || e.status in setOf(502, 503, 504)
+
+/** What changes a report (web/src/lib/events.ts's STALE). */
+internal val REPORT_CHANGES = setOf("cards", "timeline", "rules", "documents", "sessions", "all")
+
+/** What Approve All left alone, as its toast says it; nothing when it left nothing. */
+internal fun leftForYou(skipped: List<Skipped>): String? {
+    if (skipped.isEmpty()) return null
+    val n = skipped.size
+    return "$n left for you: ${skipped.first().reason}" + if (n > 1) ", and more" else ""
 }
