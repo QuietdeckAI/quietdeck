@@ -8,7 +8,7 @@
 #   applied it, and sqlx refuses to start when an applied migration's checksum changed), and every new one is numbered
 #   after all of them (a lower one would run after higher ones already applied).
 #
-#   scripts/check-migrations [<base commit>]   an empty base only checks the numbering
+#   scripts/check-migrations [<base commit>]   an empty or all-zero base only checks the numbering; a missing one fails
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 dir=crates/quietdeck-server/migrations
@@ -34,10 +34,14 @@ for f in $now; do
 done
 count=$((expect - 1))
 
-if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+# No base (the daily run; a new branch's first push gives all zeros) checks only the numbering. A base that isn't
+# here fails: passing without it would switch off the checks that protect deployed decks.
+if [ -z "$base" ] || [[ $base =~ ^0+$ ]]; then
   echo "check-migrations: $count migrations, numbered in order (no base to compare with)."
   exit 0
 fi
+git cat-file -e "$base^{commit}" 2>/dev/null ||
+  fail "base $base isn't a commit in this clone, so renamed or edited migrations can't be checked: fetch it (CI's checkout needs fetch-depth 0)"
 before=$(git ls-tree --name-only "$base" "$dir/" | xargs -rn1 basename | grep -E "$pattern" | sort || true)
 for f in $before; do
   grep -qxF "$f" <<<"$now" || fail "$f is on $base already, so deployed decks may have applied it: never rename or remove it"
