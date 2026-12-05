@@ -152,11 +152,16 @@ jobs:
             xcrun simctl ui "$SIM" appearance "$theme"
             # The sign-in screen: the app as it first opens, before any deck.
             shots=("signin:" "inbox:-demo -tab Inbox" "work:-demo -tab Work" "status:-demo -tab Status" "focus:-demo -tab Focus" "sessions:-demo -tab Sessions" "settings:-demo -open settings")
+            # The app writes shot-ready in its own tmp folder once the screen has drawn and loaded (App.kt, -shotReady):
+            # a fixed wait after launch lost the race on a slow runner and uploaded a blank sign-in screen.
+            ready=$(xcrun simctl get_app_container "$SIM" ai.quietdeck.app data)/tmp
             for shot in "${shots[@]}"; do
               name=${shot%%:*}
+              rm -f "$ready/shot-ready"
               # shellcheck disable=SC2086 # the shot's launch arguments split into words on purpose
-              xcrun simctl launch --terminate-running-process "$SIM" ai.quietdeck.app ${shot#*:} -demoTheme "$theme"
-              sleep 6
+              xcrun simctl launch --terminate-running-process "$SIM" ai.quietdeck.app ${shot#*:} -demoTheme "$theme" -shotReady "$ready"
+              for _ in $(seq 120); do [ -e "$ready/shot-ready" ] && break; sleep 0.5; done
+              [ -e "$ready/shot-ready" ] || { echo "::error::$name ($theme) hadn't drawn after 60 seconds"; exit 1; }
               mkdir -p "screenshots/ios/$name"
               xcrun simctl io "$SIM" screenshot "screenshots/ios/$name/402-$theme.png"
             done
