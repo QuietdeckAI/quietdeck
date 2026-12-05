@@ -60,13 +60,18 @@ only way onto a phone.
   corner. The pull-to-refresh indicator shows only for the person's own pull (`Refreshable`). Loads in the background
   show a small spinner beside the ••• menu instead, for at least half a second, then fade out (`AppModel.busy`).
   Tapping the top of the screen, or the tab you're on, scrolls to the top (`ScrollsToTop`).
+- **Settings** (`ui/SettingsScreen.kt`), from the ••• menu, slides in over the tabs (`ui/Navigation.kt`, Fleetlayer's
+  navigation stack: Back, the iOS edge swipe or Android's back). The theme is kept on the phone. The undo window is
+  the deck's own setting: the phone sends back every setting as it came, changing only that one. The phones signed in
+  to the deck are listed, and any of them can be signed out from there.
 - **The made-up deck:** "Look around a demo deck" on the sign-in screen, or `-demo` at launch, opens on
   `demo/DemoDeck.kt`, answered inside the app through Ktor's mock engine: an Inbox and Work, a board and sessions, and
   Approve All, Undo and answers that change it while the app runs; it keeps nothing on the phone.
 - **The icon** is the deck's (`web/public/icon.svg`), drawn as PNGs by `scripts/make-icons.py`. On iOS 26,
   `iosApp/AppIcon.icon` (Icon Composer) keeps it matte, without the glass sheen; copy the 1024 PNG into it when the
   icon changes.
-- Launch arguments: `-demo` (the made-up deck), `-demoTheme light` or `dark` (otherwise it follows the phone). On iOS
+- Launch arguments: `-demo` (the made-up deck), `-demoTheme light` or `dark` (otherwise Settings' choice, or the
+  phone's), `-tab Status` (opens on that tab) and `-open settings` (opens on Settings). On iOS
   pass them to `xcrun simctl launch`; on Android as the activity's `args` extra
   (`adb shell am start -n ai.quietdeck.app/ai.quietdeck.mobile.android.MainActivity --es args "-demo -demoTheme light"`).
 - While docspring-dev is down, `QUIETDECK_DEV_HOST=… QUIETDECK_DEV_SLOT=… scripts/on-dev kmp …` builds on an overflow

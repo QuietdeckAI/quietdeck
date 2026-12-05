@@ -129,13 +129,24 @@ sealed interface Tab {
  */
 val LocalScrollToTop = compositionLocalOf { 0 }
 
-/** The whole app's frame: signing in, or the deck's tabs. */
+/**
+ * The whole app's frame: signing in, or the deck's tabs, with Settings pushed over them from the menu. `open =
+ * "settings"` opens on Settings (the screenshots).
+ */
 @Composable
-fun Root(model: AppModel, start: String = "Inbox") {
+fun Root(model: AppModel, start: String = "Inbox", open: String? = null) {
     val screen by model.screen.collectAsState()
     when (val s = screen) {
         is Screen.SignedOut -> SignInScreen(s, model::signIn, model::demo)
-        is Screen.OnDeck -> Shell(model, s, start)
+        is Screen.OnDeck -> {
+            val navigator = rememberNavigator<Page>()
+            LaunchedEffect(Unit) { if (open == "settings") navigator.push(Page.Settings) }
+            NavigationStack(navigator, root = { Shell(model, s, start, openSettings = { navigator.push(Page.Settings) }) }) { page ->
+                when (page) {
+                    Page.Settings -> SettingsScreen(model, s, back = navigator::pop)
+                }
+            }
+        }
     }
 }
 
@@ -147,7 +158,7 @@ private val BAR_HEIGHT = 62.dp
  * content is padded clear of it.
  */
 @Composable
-fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
+fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSettings: () -> Unit = {}) {
     val colours = Deck.colours
     val haptics = LocalHapticFeedback.current
     var picked by rememberSaveable { mutableStateOf(start) }
@@ -199,7 +210,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox") {
         ) {
             Waiting(outbox.size)
             Activity(busy)
-            DeckMenu(deck, model::signOut)
+            DeckMenu(deck, openSettings, model::signOut)
         }
         // What scrolls under the bar fades into the background around it, so the bar stands clear of it.
         Box(
@@ -264,9 +275,9 @@ private fun Waiting(count: Int) {
     }
 }
 
-/** The deck's address and Sign out, behind a button in the corner (the web app's header menu). */
+/** The deck's address, Settings and Sign out, behind a button in the corner (the web app's header menu). */
 @Composable
-private fun DeckMenu(deck: Screen.OnDeck, signOut: () -> Unit) {
+private fun DeckMenu(deck: Screen.OnDeck, settings: () -> Unit, signOut: () -> Unit) {
     val colours = Deck.colours
     var open by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -283,6 +294,10 @@ private fun DeckMenu(deck: Screen.OnDeck, signOut: () -> Unit) {
                     onClick = {},
                     enabled = false,
                 )
+                DropdownMenuItem(text = { Text("Settings") }, onClick = {
+                    open = false
+                    settings()
+                })
                 DropdownMenuItem(text = { Text(if (deck.demo) "Leave the demo" else "Sign out") }, onClick = {
                     open = false
                     signOut()

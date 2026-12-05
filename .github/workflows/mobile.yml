@@ -142,7 +142,7 @@ jobs:
           for theme in light dark; do
             xcrun simctl ui "$SIM" appearance "$theme"
             # The sign-in screen: the app as it first opens, before any deck.
-            shots=("signin:" "inbox:-demo -tab Inbox" "work:-demo -tab Work" "status:-demo -tab Status" "focus:-demo -tab Focus" "sessions:-demo -tab Sessions")
+            shots=("signin:" "inbox:-demo -tab Inbox" "work:-demo -tab Work" "status:-demo -tab Status" "focus:-demo -tab Focus" "sessions:-demo -tab Sessions" "settings:-demo -open settings")
             for shot in "${shots[@]}"; do
               name=${shot%%:*}
               # shellcheck disable=SC2086
