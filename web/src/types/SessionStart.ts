@@ -11,7 +11,8 @@ export type SessionStart = {
  */
 on: string, tab: string, 
 /**
- * The session's name. The tab name when absent.
+ * The session's name. The tab name when absent. A machine running Fleetlayer refuses one other than the tab's
+ * (Fleetlayer has one name per session, its tab).
  */
 name: string | null, agent: AgentKind, 
 /**

@@ -111,7 +111,8 @@ pub struct SessionStart {
     pub on: String,
     #[garde(length(min = 1, max = 100), custom(printable))]
     pub tab: String,
-    /// The session's name. The tab name when absent.
+    /// The session's name. The tab name when absent. A machine running Fleetlayer refuses one other than the tab's
+    /// (Fleetlayer has one name per session, its tab).
     #[serde(default)]
     #[garde(inner(length(min = 1, max = 100), custom(printable)))]
     pub name: Option<String>,

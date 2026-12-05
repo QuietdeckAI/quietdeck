@@ -3839,7 +3839,8 @@ export interface components {
              */
             model?: string | null;
             /**
-             * @description The session's name. The tab name when absent.
+             * @description The session's name. The tab name when absent. A machine running Fleetlayer refuses one other than the tab's
+             *     (Fleetlayer has one name per session, its tab).
              * @default null
              */
             name?: string | null;

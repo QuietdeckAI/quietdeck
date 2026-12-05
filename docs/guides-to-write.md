@@ -480,3 +480,12 @@ build works again (4 December, sc-9230).
   words through another node's socket: the control plane would mark them. Herdr stays the fallback where Fleetlayer
   doesn't run. Where it lives: `crates/quietdeck-node/src/orchestrator/fleetlayer.rs` and its tests (sc-9346,
   5 December).
+
+- **A session's name is its tab, where Fleetlayer runs (sc-9586, 5 Dec 2026).** Fleetlayer has one name per session,
+  its tab: addresses (`tab@node`), messages, policy rules and resumes all go by it, and its coordinator won't add a
+  second name. The deck's start used to hand a start named apart from its tab to herdr, which failed on machines with
+  no herdr (tmux boxes) and elsewhere made a session Fleetlayer knew by another name. The node now refuses that start
+  where Fleetlayer's node answers ("start it with the tab named …"); herdr still honours the name on machines without
+  Fleetlayer. Lives in `crates/quietdeck-node/src/control.rs` (`named_apart_from_its_tab`). Tested by
+  `a_start_named_apart_from_its_tab_is_refused_where_fleetlayer_answers`, against a fake Fleetlayer socket and a
+  missing one. Open: nothing; no Quietdeck client sets a separate name.
