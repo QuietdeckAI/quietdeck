@@ -2,7 +2,9 @@
 # Build from the repository root: docker build -f deploy/Dockerfile -t quietdeck .
 # The web app is built first, then embedded in the binary (crates/quietdeck-server/src/web.rs).
 
-FROM node:24.22.2-bookworm-slim AS web
+# Base images are pinned by digest as well as tag, so a re-pushed tag can't change what we build on; Dependabot moves
+# the digests (.github/dependabot.yml). Rust and Node versions move with rust-toolchain.toml and web/.node-version.
+FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS web
 WORKDIR /web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
@@ -10,7 +12,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 COPY web/ ./
 RUN pnpm build
 
-FROM rust:1.99.1-bookworm AS build
+FROM rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS build
 # The release's commit and build time (Unix seconds), for Settings: scripts/build-images passes both.
 ARG QUIETDECK_COMMIT=
 ARG QUIETDECK_BUILT_AT=
@@ -23,7 +25,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p quietdeck-server \
     && cp target/release/quietdeck-server /quietdeck-server
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 COPY --from=build /quietdeck-server /usr/local/bin/quietdeck-server
 USER 65532:65532
 ENV QUIETDECK_DATA_DIR=/data

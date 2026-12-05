@@ -38,8 +38,13 @@ the files and add the changes to the commit. A file rustfmt can't parse stops th
 The same hook fixes spelling (typos), scans the staged changes for secrets (Betterleaks) and lints changed workflows
 (actionlint); the pre-push hook and CI's Lint workflow run `scripts/lint`: actionlint, zizmor, typos, and Betterleaks
 over the whole history, and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
-ignore that no longer matches fails, and each says when to look again) and pnpm and npm audit. Dependabot proposes
-updates weekly, grouped per ecosystem, once a release is 7 days old (`.github/dependabot.yml`). Their versions are pinned in `mise.toml` (`mise install` once). An exception goes in its
+ignore that no longer matches fails, and each says when to look again), pnpm and npm audit, and hadolint on the
+Dockerfiles (`.hadolint.yaml`). CI's image job scans the built deck with Trivy (fixable high and critical
+vulnerabilities, forbidden licences; exceptions in `.trivyignore.yaml`, each with a reason and an `expired_at` at most
+six months out). Base images are pinned by digest as well as tag. Dependabot proposes
+updates weekly, grouped per ecosystem, once a release is 7 days old (`.github/dependabot.yml`); Rust, Node and TypeScript's major versions move by hand,
+everywhere at once. Pin anything by hand only at a version 7 days old, or Dependabot's cooldown can't resolve it. The
+tools' versions are pinned in `mise.toml` (`mise install` once). An exception goes in its
 tool's file with the reason: `_typos.toml`, `.github/zizmor.yml`, and for Betterleaks `.betterleaks.toml` (a value that
 recurs, allowed by value) or `.betterleaksignore` (a one-off finding in history, by fingerprint). Every action is pinned to a
 commit SHA (`pinact run` rewrites a new `uses:`), and every checkout sets `persist-credentials: false`.

@@ -26,6 +26,11 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
+    # TypeScript's major versions are a toolchain move (7 is the native compiler), made by hand in web/, clients/ and
+    # site/ together; minor and patch updates come here as usual.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       npm: { patterns: ["*"] }
   - package-ecosystem: gradle
@@ -39,5 +44,12 @@ updates:
     directories: ["/deploy", "/apps/mobile/docker"]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    # Rust and Node move by hand with rust-toolchain.toml and web/.node-version (and site.yml), every place at once;
+    # here only their digests move, at the same tag.
+    ignore:
+      - dependency-name: rust
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     groups:
       images: { patterns: ["*"] }

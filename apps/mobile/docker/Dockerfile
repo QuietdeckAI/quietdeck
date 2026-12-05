@@ -2,7 +2,8 @@
 # the Android SDK. Gradle comes from the project's wrapper. Every version comes from ../kmp-versions.env as a build
 # argument (scripts/on-dev and CI pass them); none has a default here.
 ARG JDK
-FROM eclipse-temurin:${JDK}-jdk-noble
+ARG JDK_DIGEST
+FROM eclipse-temurin:${JDK}-jdk-noble@${JDK_DIGEST}
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl unzip libgl1 libfontconfig1 \
@@ -13,6 +14,8 @@ ARG ANDROID_CMDLINE_TOOLS
 ARG ANDROID_PLATFORM
 ARG ANDROID_BUILD_TOOLS
 ENV ANDROID_HOME=/opt/android-sdk
+# `yes` ends on SIGPIPE when sdkmanager stops reading, so pipefail would fail the build: DL4006 doesn't apply.
+# hadolint ignore=DL4006
 RUN test -n "$ANDROID_CMDLINE_TOOLS" && test -n "$ANDROID_PLATFORM" && test -n "$ANDROID_BUILD_TOOLS" \
     && curl -fSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/tools.zip \
        https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS}_latest.zip \

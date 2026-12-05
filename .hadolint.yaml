@@ -1,0 +1,5 @@
+# hadolint (scripts/lint docker, sc-9617). Each rule left out says why.
+ignored:
+  # Pinning apt packages to exact versions breaks the build whenever the distribution moves them; the base image is
+  # pinned by digest instead, and Trivy scans what ends up in the deck's image.
+  - DL3008
