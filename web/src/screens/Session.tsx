@@ -23,7 +23,15 @@ const time = (iso: string | null) => (iso ? when(iso) : "");
 
 type Tool = Extract<TranscriptItem, { kind: "tool" }>;
 
-function ToolLine({ item, result, onSubagent }: { item: Tool; result?: { result: string; error: boolean }; onSubagent: (id: string) => void }) {
+function ToolLine({
+  item,
+  result,
+  onSubagent,
+}: {
+  item: Tool;
+  result?: { result: string; error: boolean };
+  onSubagent: (id: string) => void;
+}) {
   const out = item.result ?? result?.result;
   const error = item.error || (result?.error ?? false);
   return (
@@ -110,7 +118,9 @@ function Item({
         <details className="group border-y border-rule py-1.5 text-center text-xs text-neutral">
           <summary className="cursor-pointer list-none hover:text-muted">The conversation was compacted here</summary>
           {item.summary && (
-            <p className="mt-2 text-left text-sm whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{item.summary}</p>
+            <p className="mt-2 text-left text-sm whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+              {item.summary}
+            </p>
           )}
         </details>
       );
@@ -125,7 +135,8 @@ function Item({
 function CatchupBox({ session }: { session: SessionRow }) {
   const catchup = useQuery({
     queryKey: ["catchup", session.node, session.session_id],
-    queryFn: () => api<Catchup>(`/api/sessions/catchup${query({ session: sessionKey(session.node, session.session_id) })}`),
+    queryFn: () =>
+      api<Catchup>(`/api/sessions/catchup${query({ session: sessionKey(session.node, session.session_id) })}`),
     enabled: session.node_online && session.agent === "claude",
     retry: false,
     refetchInterval: (q) => (q.state.data?.stale ? 10_000 : false),
@@ -149,7 +160,15 @@ function CatchupBox({ session }: { session: SessionRow }) {
   );
 }
 
-function SubagentList({ subagents, current, onPick }: { subagents: Subagent[]; current: string | null; onPick: (id: string | null) => void }) {
+function SubagentList({
+  subagents,
+  current,
+  onPick,
+}: {
+  subagents: Subagent[];
+  current: string | null;
+  onPick: (id: string | null) => void;
+}) {
   return (
     <ul className="flex flex-col gap-0.5 text-sm">
       <li>
@@ -157,7 +176,10 @@ function SubagentList({ subagents, current, onPick }: { subagents: Subagent[]; c
           type="button"
           onClick={() => onPick(null)}
           aria-current={current === null ? "true" : undefined}
-          className={cn("w-full rounded-md px-2 py-1 text-left text-muted hover:bg-paper-3 hover:text-ink", current === null && "bg-paper-3 text-ink")}
+          className={cn(
+            "w-full rounded-md px-2 py-1 text-left text-muted hover:bg-paper-3 hover:text-ink",
+            current === null && "bg-paper-3 text-ink",
+          )}
         >
           The session
         </button>

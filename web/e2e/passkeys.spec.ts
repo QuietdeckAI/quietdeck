@@ -2,8 +2,7 @@ import { execFileSync } from "node:child_process";
 import { type CDPSession, expect, type Page, test } from "@playwright/test";
 
 const deckBin =
-  process.env.QUIETDECK_SERVER_BIN ??
-  new URL("../../target/release/quietdeck-server", import.meta.url).pathname;
+  process.env.QUIETDECK_SERVER_BIN ?? new URL("../../target/release/quietdeck-server", import.meta.url).pathname;
 
 function setupCode(): string {
   return execFileSync(deckBin, ["setup-code"], {
@@ -32,10 +31,7 @@ async function authenticator(page: Page): Promise<CDPSession> {
 // One deck for the whole file: the first test registers the first passkey, so the tests run in order.
 test.describe.configure({ mode: "serial" });
 
-test.skip(
-  ({ browserName }) => browserName !== "chromium",
-  "the virtual authenticator is Chrome's",
-);
+test.skip(({ browserName }) => browserName !== "chromium", "the virtual authenticator is Chrome's");
 
 let page: Page;
 let firstCode = "";
@@ -69,9 +65,7 @@ test("nothing is reachable before sign-in", async ({ request }) => {
 
 test("a wrong setup code is refused", async () => {
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Create passkey" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create passkey" })).toBeVisible();
   await page.getByLabel("Setup code").fill("AAAA-BBBB-CCCC-DDDD");
   await page.getByRole("button", { name: "Create passkey" }).click();
   await expect(page.getByRole("alert")).toContainText("setup code is unknown");
@@ -84,10 +78,7 @@ test("the first passkey takes a setup code, and signs in", async () => {
   await page.getByLabel("This device").fill("Test laptop");
   await page.getByRole("button", { name: "Create passkey" }).click();
   await expect(page.getByText("No report yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Inbox" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(page.getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
 });
 
 test("a setup code works once", async ({ request }) => {
@@ -107,9 +98,7 @@ test("Settings lists the passkey, renames it and makes enrolment codes", async (
   await page.goto("/settings");
   await expect(page.getByText("Test laptop")).toBeVisible();
   await expect(page.getByText("this device", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Remove Test laptop" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Remove Test laptop" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Rename Test laptop" }).click();
   await page.getByRole("textbox", { name: "Passkey name" }).fill("Work laptop");
@@ -117,9 +106,7 @@ test("Settings lists the passkey, renames it and makes enrolment codes", async (
   await expect(page.getByText("Work laptop")).toBeVisible();
 
   await page.getByRole("button", { name: "Enrol a machine" }).click();
-  await expect(
-    page.getByText(/quietdeck node enroll \S+ --deck http:\/\/localhost:\d+/),
-  ).toBeVisible();
+  await expect(page.getByText(/quietdeck node enroll \S+ --deck http:\/\/localhost:\d+/)).toBeVisible();
 
   await page.getByRole("combobox").selectOption("5");
   await page.reload();
@@ -129,9 +116,7 @@ test("Settings lists the passkey, renames it and makes enrolment codes", async (
 test("sign out, then back in with the passkey", async () => {
   await page.goto("/settings");
   await page.getByRole("button", { name: "Sign out on this device" }).click();
-  await expect(
-    page.getByRole("button", { name: "Sign in with a passkey" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
   expect((await page.request.get("/api/inbox")).status()).toBe(401);
 
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
@@ -155,22 +140,14 @@ test("the Rules screen makes, archives and restores a rule", async () => {
   await expect(page.getByText("No rules yet")).toBeVisible();
   await page.getByRole("button", { name: "New rule" }).click();
   await page.getByRole("button", { name: "Create rule" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "choose at least one action",
-  );
+  await expect(page.getByRole("alert")).toContainText("choose at least one action");
   await page.getByLabel("Archive").check();
   await page.getByRole("button", { name: "Create rule" }).click();
   await expect(page.getByRole("alert")).toContainText("needs its instruction");
-  await page
-    .getByLabel("What counts as a match")
-    .fill("Receipts from the hosting provider");
-  await page
-    .getByLabel("Only from these sender domains")
-    .fill("Billing.Example.com");
+  await page.getByLabel("What counts as a match").fill("Receipts from the hosting provider");
+  await page.getByLabel("Only from these sender domains").fill("Billing.Example.com");
   await page.getByRole("button", { name: "Create rule" }).click();
-  const row = page
-    .getByRole("listitem")
-    .filter({ hasText: "Receipts from the hosting provider" });
+  const row = page.getByRole("listitem").filter({ hasText: "Receipts from the hosting provider" });
   await expect(row).toContainText("(from billing.example.com)");
   await expect(row).toContainText("The agent judges · archive");
 

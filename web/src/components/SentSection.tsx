@@ -32,7 +32,9 @@ export function SentSection({ cards }: { cards: Card[] }) {
                 <span className="text-neutral"> · </span>
                 {c.subject}
               </span>
-              <time className="shrink-0 font-mono text-xs text-neutral">{when(c.last_message_at ?? c.prepared_at)}</time>
+              <time className="shrink-0 font-mono text-xs text-neutral">
+                {when(c.last_message_at ?? c.prepared_at)}
+              </time>
             </li>
           ))}
         </ul>

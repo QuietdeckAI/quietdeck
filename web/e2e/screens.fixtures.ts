@@ -38,8 +38,26 @@ export const info: DeckInfo = {
 };
 
 export const documents: Document[] = [
-  { id: 1, slug: "inbox", name: "Inbox", tab: "Inbox", kind: "inbox", writer_node: null, writer_tab: null, position: 0 },
-  { id: 2, slug: "work", name: "Work", tab: "Work", kind: "work", writer_node: "agents", writer_tab: "overseer", position: 1 },
+  {
+    id: 1,
+    slug: "inbox",
+    name: "Inbox",
+    tab: "Inbox",
+    kind: "inbox",
+    writer_node: null,
+    writer_tab: null,
+    position: 0,
+  },
+  {
+    id: 2,
+    slug: "work",
+    name: "Work",
+    tab: "Work",
+    kind: "work",
+    writer_node: "agents",
+    writer_tab: "overseer",
+    position: 1,
+  },
 ];
 
 export const badges: MailBadges = { inbox: 0, drafts: 0, sent: 0 };
@@ -140,9 +158,7 @@ export const workCard = card(412, {
   sender: null,
   subject: "search finished",
   summary: "search finished and wrapped up",
-  actions: [
-    { type: "session", op: "close", to: { node: "agents", tab: "search", session_id: null }, text: null },
-  ],
+  actions: [{ type: "session", op: "close", to: { node: "agents", tab: "search", session_id: null }, text: null }],
 });
 
 const workMarkdown = `# Decisions

@@ -25,7 +25,8 @@ export function useHomeEndInTextBoxes() {
       e.preventDefault();
       if (e.shiftKey) {
         // Extend from the end of the selection that doesn't move.
-        const anchor = input.selectionDirection === "backward" ? (input.selectionEnd ?? 0) : (input.selectionStart ?? 0);
+        const anchor =
+          input.selectionDirection === "backward" ? (input.selectionEnd ?? 0) : (input.selectionStart ?? 0);
         input.setSelectionRange(Math.min(anchor, to), Math.max(anchor, to), to < anchor ? "backward" : "forward");
       } else {
         input.setSelectionRange(to, to);

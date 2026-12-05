@@ -100,9 +100,20 @@ function Bar({ progress, tone }: { progress: number; tone: "on" | "shipped" | "s
 
 function Chip({ href, children, title }: { href: string | null; children: React.ReactNode; title?: string }) {
   const cls = "rounded-sm border border-rule-strong px-1.5 py-px font-mono text-xs";
-  if (!href) return <span className={cn(cls, "text-muted")} title={title}>{children}</span>;
+  if (!href)
+    return (
+      <span className={cn(cls, "text-muted")} title={title}>
+        {children}
+      </span>
+    );
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener" className={cn(cls, "text-accent hover:border-accent")} title={title}>
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className={cn(cls, "text-accent hover:border-accent")}
+      title={title}
+    >
       {children}
     </a>
   );
@@ -136,7 +147,9 @@ function Row({ r, now, workPath }: { r: BoardRow; now: number; workPath: string 
           className="group flex items-baseline gap-2"
         >
           <Dot group={r.group} />
-          <span className="shrink-0 font-medium text-ink group-hover:underline">{r.tab ?? r.session_id.slice(0, 8)}</span>
+          <span className="shrink-0 font-medium text-ink group-hover:underline">
+            {r.tab ?? r.session_id.slice(0, 8)}
+          </span>
           <span className="min-w-0 truncate font-mono text-xs text-neutral">{r.node}</span>
         </a>
         <p className="pl-4 text-xs text-neutral">{when}</p>
@@ -158,7 +171,9 @@ function Row({ r, now, workPath }: { r: BoardRow; now: number; workPath: string 
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-neutral">
           {r.title && r.progress != null && !r.ongoing && (
-            <span className="text-muted">{stale ? `Stale: last update ${since(r.updated_at!, now)} ago` : stage(r.progress)}</span>
+            <span className="text-muted">
+              {stale ? `Stale: last update ${since(r.updated_at!, now)} ago` : stage(r.progress)}
+            </span>
           )}
           {!r.title && r.checkin_at && <span>Asked {since(r.checkin_at, now)} ago</span>}
           {r.story && <Chip href={r.story_url}>{r.story}</Chip>}

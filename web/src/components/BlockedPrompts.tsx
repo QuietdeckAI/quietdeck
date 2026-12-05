@@ -28,7 +28,10 @@ export function BlockedPrompts() {
     <section aria-label="Blocked on a prompt" className="mb-8">
       <h1 className="font-display text-[1.75rem] leading-tight text-ink">Blocked on a prompt</h1>
       <div className="mt-3 flex flex-col gap-3">
-        {blocked.map((s) => s.prompt && <PromptForm key={`${s.node}/${s.session_id}/${s.prompt.id}`} session={s} prompt={s.prompt} />)}
+        {blocked.map(
+          (s) =>
+            s.prompt && <PromptForm key={`${s.node}/${s.session_id}/${s.prompt.id}`} session={s} prompt={s.prompt} />,
+        )}
       </div>
     </section>
   );
@@ -82,17 +85,23 @@ function PromptForm({ session, prompt }: { session: SessionRow; prompt: BlockedP
         <CircleAlert aria-hidden className="mt-[3px] size-4 shrink-0 text-busy" />
         <p className="min-w-0 flex-1 text-ink">
           <span className="font-mono text-sm">{session.tab ?? session.session_id}</span>{" "}
-          <span className="text-sm text-neutral">on {session.node} is waiting on a {prompt.kind === "question" ? "question" : prompt.kind}</span>
+          <span className="text-sm text-neutral">
+            on {session.node} is waiting on a {prompt.kind === "question" ? "question" : prompt.kind}
+          </span>
         </p>
         <span className="-my-1">
           <SessionMenu session={address} about={questions[0]?.question ?? "Blocked prompt"} />
         </span>
       </div>
       {prompt.kind === "permission" && prompt.tool_input && (
-        <pre className="mt-2 mr-1.5 max-h-40 overflow-auto rounded bg-paper p-2 text-xs whitespace-pre-wrap text-muted">{prompt.tool_input}</pre>
+        <pre className="mt-2 mr-1.5 max-h-40 overflow-auto rounded bg-paper p-2 text-xs whitespace-pre-wrap text-muted">
+          {prompt.tool_input}
+        </pre>
       )}
       {prompt.kind === "plan" && prompt.plan && (
-        <pre className="mt-2 mr-1.5 max-h-60 overflow-auto rounded bg-paper p-2 text-xs whitespace-pre-wrap text-muted">{prompt.plan}</pre>
+        <pre className="mt-2 mr-1.5 max-h-60 overflow-auto rounded bg-paper p-2 text-xs whitespace-pre-wrap text-muted">
+          {prompt.plan}
+        </pre>
       )}
       {questions.map((q, i) => (
         <fieldset key={i} className="mt-2.5 mr-1.5">
@@ -114,7 +123,11 @@ function PromptForm({ session, prompt }: { session: SessionRow; prompt: BlockedP
                   onClick={() =>
                     set(i, {
                       text: "",
-                      picks: q.multiSelect ? (on ? choices[i].picks.filter((n) => n !== o.n) : [...choices[i].picks, o.n]) : [o.n],
+                      picks: q.multiSelect
+                        ? on
+                          ? choices[i].picks.filter((n) => n !== o.n)
+                          : [...choices[i].picks, o.n]
+                        : [o.n],
                     })
                   }
                 >
@@ -125,11 +138,13 @@ function PromptForm({ session, prompt }: { session: SessionRow; prompt: BlockedP
           </div>
           {q.options.some((o) => o.description) && (
             <ul className="mt-1 text-xs text-neutral">
-              {q.options.filter((o) => o.description).map((o) => (
-                <li key={o.n}>
-                  <span className="text-muted">{o.label}:</span> {o.description}
-                </li>
-              ))}
+              {q.options
+                .filter((o) => o.description)
+                .map((o) => (
+                  <li key={o.n}>
+                    <span className="text-muted">{o.label}:</span> {o.description}
+                  </li>
+                ))}
             </ul>
           )}
           {q.other && (

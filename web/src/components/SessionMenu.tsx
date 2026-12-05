@@ -21,7 +21,7 @@ import type { SessionRow } from "@/types/SessionRow";
 function nineAm(daysAhead: number | "monday"): Date {
   const d = new Date();
   if (daysAhead === "monday") {
-    const add = ((8 - d.getDay()) % 7) || 7;
+    const add = (8 - d.getDay()) % 7 || 7;
     d.setDate(d.getDate() + add);
   } else d.setDate(d.getDate() + daysAhead);
   d.setHours(9, 0, 0, 0);
@@ -106,10 +106,15 @@ export function SessionMenu({ session: address, about }: { session: string; abou
             {ignored && " · ignored"}
           </p>
           {summary && (
-            <p className="mt-2 line-clamp-10 border-t border-rule pt-2 text-xs whitespace-pre-line text-muted">{summary}</p>
+            <p className="mt-2 line-clamp-10 border-t border-rule pt-2 text-xs whitespace-pre-line text-muted">
+              {summary}
+            </p>
           )}
         </div>
-        <DropdownMenuItem disabled={!session} onSelect={() => session && navigate(sessionPath(session.node, session.session_id))}>
+        <DropdownMenuItem
+          disabled={!session}
+          onSelect={() => session && navigate(sessionPath(session.node, session.session_id))}
+        >
           <ScrollText /> Open transcript
         </DropdownMenuItem>
         <DropdownMenuSeparator />

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Formats Rust files in place with the pinned toolchain's rustfmt and rustfmt.toml: lefthook's pre-commit runs it on
+# the staged .rs files (CI has no format gate; Nathan, 5 Dec 2026). With a local rustfmt (rustup honours
+# rust-toolchain.toml) it runs here. Without one (the agents VM, which has no Rust toolchain) the files go to
+# docspring-dev in a tar, are formatted there in a scratch folder with the same toolchain file and config, and come
+# back the same way, so nothing is built and no checkout is touched.
+#
+#   scripts/fmt-rust <file.rs>...
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+[ "$#" -gt 0 ] || exit 0
+if command -v rustfmt >/dev/null 2>&1; then
+  exec rustfmt --edition 2024 "$@"
+fi
+host=docspring-dev.hs
+tar -c rust-toolchain.toml rustfmt.toml "$@" |
+  ssh -o BatchMode=yes "$host" 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; cd "$d"; tar -x
+    export PATH=$HOME/.cargo/bin:$PATH; files=$(find . -name "*.rs" -type f)
+    rustfmt --edition 2024 $files >&2; tar -c $files' 2> >(grep -v setlocale >&2) |
+  tar -x -m

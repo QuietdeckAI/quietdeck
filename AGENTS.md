@@ -26,6 +26,15 @@ Release images build on docspring-dev too: `scripts/build-images --wait <commit>
 A Mac has no release binary: its node is built on the Mac itself with `scripts/install-node-from-source <commit>`
 (release build only, in `~/.cache/quietdeck-node-build`, a temporary worktree), the one other Rust build allowed there.
 
+## Formatting
+
+A pre-commit hook formats what you commit; CI doesn't check formatting (Nathan, 5 December 2026). Run
+`lefthook install` once per clone. `lefthook.yml` runs `scripts/fmt-rust` on staged Rust files (the pinned toolchain's
+rustfmt, here or, on a machine with no Rust toolchain, on docspring-dev through a tar over ssh: nothing is built) and
+`scripts/fmt-web` on staged files under `web/` and `clients/` (oxfmt, pinned in `web/package.json`, configured in
+`.oxfmtrc.json`, which leaves the generated `web/src/types` and `clients/typescript/src/schema.ts` alone). Both rewrite
+the files and add the changes to the commit. A file rustfmt can't parse stops the commit with its error.
+
 ## Adding an API route
 
 The deck's API is published as an OpenAPI spec (`api/openapi.json`, served at `/api/v1/openapi.json`), generated

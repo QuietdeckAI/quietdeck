@@ -1,7 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Markdown as Render } from "markdown-to-jsx/react";
 import { Check, CircleHelp, Loader2, MessageSquare, MessageSquareText, Square, Undo2 } from "lucide-react";
-import { Children, createContext, Fragment, isValidElement, type ReactNode, use, useEffect, useRef, useState } from "react";
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+  use,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { DraftRefusal, refusedClose } from "@/components/DraftRefusal";
 import { useInfo } from "@/components/AccountTabs";
 import { EmailMenu } from "@/components/EmailMenu";
@@ -10,7 +20,13 @@ import { useSessionMarks } from "@/lib/documents";
 import type { Document } from "@/types/Document";
 import type { SessionMark } from "@/types/SessionMark";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Settings } from "@/types/Settings";
 import { Textarea } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -193,7 +209,11 @@ function SentStatus({ answer }: { answer: ReportAnswer }) {
   const working = useWorkingOn(answer);
   const tab = report.posted_by.tab;
   if (!answer.picked_up)
-    return <span className="mt-1.5 block text-sm text-neutral">Not sent to {tab} yet: it gets this when it's next online.</span>;
+    return (
+      <span className="mt-1.5 block text-sm text-neutral">
+        Not sent to {tab} yet: it gets this when it's next online.
+      </span>
+    );
   return (
     <span className="mt-1.5 block text-sm text-neutral">
       {working ? (
@@ -326,7 +346,13 @@ function useReport(): Ctx {
 
 function text(children: ReactNode): string {
   return Children.toArray(children)
-    .map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : isValidElement(c) ? text((c.props as { children?: ReactNode }).children) : ""))
+    .map((c) =>
+      typeof c === "string" || typeof c === "number"
+        ? String(c)
+        : isValidElement(c)
+          ? text((c.props as { children?: ReactNode }).children)
+          : "",
+    )
     .join("");
 }
 
@@ -358,11 +384,10 @@ function cardIds(cards: string | undefined): number[] {
  */
 function threadOf(report: Report, key: string, cards: string | undefined): ReportAnswer[] {
   const mine = new Set(cardIds(cards));
-  return report.answers.filter(
-    (a) =>
-      (a.kind === "choice"
-        ? cardIds(a.cards).some((id) => mine.has(id))
-        : a.control === key || (a.control.startsWith("cards:") && cardIds(a.control.slice(6)).some((id) => mine.has(id)))),
+  return report.answers.filter((a) =>
+    a.kind === "choice"
+      ? cardIds(a.cards).some((id) => mine.has(id))
+      : a.control === key || (a.control.startsWith("cards:") && cardIds(a.control.slice(6)).some((id) => mine.has(id))),
   );
 }
 
@@ -506,7 +531,10 @@ function ApproveOne({
   const [pending, setPending] = useState<Approving | null>(null);
   useEffect(() => {
     if (!pending) return;
-    const t = window.setTimeout(() => setPending(null), Math.max(0, new Date(pending.release_at).getTime() - Date.now()));
+    const t = window.setTimeout(
+      () => setPending(null),
+      Math.max(0, new Date(pending.release_at).getTime() - Date.now()),
+    );
     return () => window.clearTimeout(t);
   }, [pending]);
   if (pending && undoBatch)
@@ -579,7 +607,12 @@ function ApprovedMark({ cards }: { cards: string | undefined }) {
   });
   if (done)
     return (
-      <span className={cn(base, "check-in bg-[oklch(52%_0.1_150)] text-white")} title="Done" role="img" aria-label="Done">
+      <span
+        className={cn(base, "check-in bg-[oklch(52%_0.1_150)] text-white")}
+        title="Done"
+        role="img"
+        aria-label="Done"
+      >
         <Check className="size-2.5" strokeWidth={4} aria-hidden />
       </span>
     );
@@ -598,7 +631,15 @@ function ApprovedMark({ cards }: { cards: string | undefined }) {
 }
 
 /** The chat box's shortcuts (Settings → Chat shortcuts): each sends its text as an ordinary message. */
-function ChatShortcuts({ about, disabled, onPick }: { about: string; disabled: boolean; onPick: (text: string) => void }) {
+function ChatShortcuts({
+  about,
+  disabled,
+  onPick,
+}: {
+  about: string;
+  disabled: boolean;
+  onPick: (text: string) => void;
+}) {
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<Settings>("/api/settings") });
   const shortcuts = settings.data?.chat_shortcuts ?? [];
   if (shortcuts.length === 0) return null;
@@ -716,7 +757,11 @@ function Default({
         <ApprovedMark cards={cards} />
         <span className="min-w-0 flex-1 py-0.5 text-ink">{children}</span>
         {chatButton}
-        {session ? <SessionMenu session={session} about={about} /> : <EmailMenu about={about} cards={namedCards(cards, byId)} />}
+        {session ? (
+          <SessionMenu session={session} about={about} />
+        ) : (
+          <EmailMenu about={about} cards={namedCards(cards, byId)} />
+        )}
         {approveOne && (
           <ApproveOne
             about={about}
@@ -771,7 +816,9 @@ function Default({
         (sending !== null || newest) && (
           <span className="mt-0.5 block truncate text-sm text-muted">
             {sending !== null ? (
-              <>You: {sending} <span className="text-neutral">· Sending to {tab}…</span></>
+              <>
+                You: {sending} <span className="text-neutral">· Sending to {tab}…</span>
+              </>
             ) : (
               <>
                 {newest?.kind === "reply" ? tab : "You"}: {newest?.value.replace(/`/g, "")}
@@ -833,7 +880,10 @@ function SnapshotDefault({ id, cards, children }: { id?: string; cards?: string;
 function SnapshotAsk({ id, children }: { id?: string; children?: ReactNode }) {
   const { report } = useReport();
   const key = id ?? text(children).trim();
-  const answered = latest(report.answers.filter((a) => a.kind === "choice"), key);
+  const answered = latest(
+    report.answers.filter((a) => a.kind === "choice"),
+    key,
+  );
   const thread = report.answers.filter((a) => a.control === key && (a.kind === "choice" || a.kind === "reply"));
   if (thread.length > 1 || thread.some((a) => a.kind === "reply")) {
     return (
@@ -876,11 +926,19 @@ function Ask({
   session?: string;
   children?: ReactNode;
 }) {
-  const choices = (options ?? "").split("|").map((o) => o.trim()).filter(Boolean);
+  const choices = (options ?? "")
+    .split("|")
+    .map((o) => o.trim())
+    .filter(Boolean);
   const about = text(children).trim();
   // Called before any return, as every hook must be; a question panel (no options) has its own thread instead.
   const chat = useAskChat(id ?? about, about);
-  if (choices.length === 0) return <QuestionPanel id={id} session={session}>{children}</QuestionPanel>;
+  if (choices.length === 0)
+    return (
+      <QuestionPanel id={id} session={session}>
+        {children}
+      </QuestionPanel>
+    );
   const ask = (
     <ChoiceAsk id={id} choices={choices} other={other} cards={cards} chat={chat} chatInHeader={Boolean(session)}>
       {children}
@@ -923,7 +981,10 @@ function ChoiceAsk({
   const { report, kept } = useReport();
   const control = id ?? text(children).trim();
   const about = text(children).trim();
-  const answered = latest(report.answers.filter((a) => a.kind === "choice"), control);
+  const answered = latest(
+    report.answers.filter((a) => a.kind === "choice"),
+    control,
+  );
   const keptKey = `ask:${control}`;
   const otherOpen = kept.open.has(keptKey);
   const setOtherOpen = (on: boolean) => kept.setOpen(keptKey, on);
@@ -1102,7 +1163,13 @@ function useAskChat(control: string, about: string): { button: ReactNode; body: 
         {undoWindow.pending ? (
           <UndoButton onClick={undo} label={`Undo the message about: ${about}`} />
         ) : (
-          <Button size="sm" loading={send.isPending} disabled={!draft.trim()} onClick={submit} className="h-10 shrink-0">
+          <Button
+            size="sm"
+            loading={send.isPending}
+            disabled={!draft.trim()}
+            onClick={submit}
+            className="h-10 shrink-0"
+          >
             Send
           </Button>
         )}
@@ -1169,7 +1236,11 @@ function QuestionPanel({ id, session, children }: { id?: string; session?: strin
         <CircleHelp aria-hidden className="mt-[3px] size-4 shrink-0 text-accent" />
         <span className="min-w-0 flex-1 text-ink">{children}</span>
         {lastMine && <span className="mt-0.5 shrink-0 text-xs text-neutral">Answered</span>}
-        {session && <span className="-my-1"><SessionMenu session={session} about={about} /></span>}
+        {session && (
+          <span className="-my-1">
+            <SessionMenu session={session} about={about} />
+          </span>
+        )}
       </span>
       <ThreadMessages thread={thread} ownKey={key} ownLabel={about} pending={sending} />
       {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} />}
@@ -1189,7 +1260,13 @@ function QuestionPanel({ id, session, children }: { id?: string; session?: strin
         {undoWindow.pending ? (
           <UndoButton onClick={undo} label={`Undo the answer to: ${about}`} />
         ) : (
-          <Button size="sm" loading={send.isPending} disabled={!draft.trim()} onClick={submit} className="h-10 shrink-0">
+          <Button
+            size="sm"
+            loading={send.isPending}
+            disabled={!draft.trim()}
+            onClick={submit}
+            className="h-10 shrink-0"
+          >
             Send
           </Button>
         )}
@@ -1382,7 +1459,12 @@ export const ARCHIVE_GONE_AFTER_MS = 1320;
  * Whether every one of these cards has been carried out after an approval: the deck says so (`finished`), or this
  * browser approved it and it's done or gone from the list. ApprovedMark's green check shows exactly then.
  */
-export function cardsDone(ids: number[], byId: Map<number, Card>, approved?: Set<number>, finished?: Set<number>): boolean {
+export function cardsDone(
+  ids: number[],
+  byId: Map<number, Card>,
+  approved?: Set<number>,
+  finished?: Set<number>,
+): boolean {
   if (ids.length === 0) return false;
   return ids.every((id) => {
     if (finished?.has(id)) return true;
@@ -1452,7 +1534,11 @@ export function splitParked(markdown: string, parked: Set<string>): { main: stri
     if (/^(?:[-*]|\d{1,3}\.)\s/.test(line)) {
       // The item and its continuation: indented lines, and blank lines followed by more indented ones.
       let j = i + 1;
-      while (j < lines.length && (/^\s+\S/.test(lines[j]) || (lines[j].trim() === "" && /^\s+\S/.test(lines[j + 1] ?? "")))) j++;
+      while (
+        j < lines.length &&
+        (/^\s+\S/.test(lines[j]) || (lines[j].trim() === "" && /^\s+\S/.test(lines[j + 1] ?? "")))
+      )
+        j++;
       const item = lines.slice(i, j).join("\n");
       const who = [...item.matchAll(/\bsession="([^"]+)"/g)].map((m) => m[1]).find((a) => parked.has(a));
       if (who) {
@@ -1470,7 +1556,12 @@ export function splitParked(markdown: string, parked: Set<string>): { main: stri
   return { main: kept.join("\n"), parked: out };
 }
 
-const parkedDay = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric" });
+const parkedDay = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+});
 
 /** The collapsed Parked part at the bottom of a Work document: each parked session, its entries, and Unpark. */
 function ParkedPart({ marks, entries }: { marks: SessionMark[]; entries: Map<string, string[]> }) {
@@ -1501,13 +1592,20 @@ function ParkedPart({ marks, entries }: { marks: SessionMark[]; entries: Map<str
                       {m.note ? ` · ${m.note}` : ""}
                     </p>
                   </div>
-                  <Button size="sm" variant="secondary" className="h-7" onClick={() => remove.mutate({ node: m.node, tab: m.tab, mark: "parked" })}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-7"
+                    onClick={() => remove.mutate({ node: m.node, tab: m.tab, mark: "parked" })}
+                  >
                     Unpark
                   </Button>
                 </div>
                 {(entries.get(address) ?? []).length > 0 && (
                   <div className="md report mt-2 text-sm opacity-80">
-                    <Render options={SNAPSHOT_OPTIONS}>{onlyReportTags((entries.get(address) ?? []).join("\n"))}</Render>
+                    <Render options={SNAPSHOT_OPTIONS}>
+                      {onlyReportTags((entries.get(address) ?? []).join("\n"))}
+                    </Render>
                   </div>
                 )}
               </li>
@@ -1596,10 +1694,27 @@ export function ReportBody({
   const markdown = only ?? shown;
   return (
     <ReportCtx
-      value={{ report, cards, sessions: running.data ?? [], drafts, setDraft, kept, approved, approveOne, undoBatch, changed, finished, doc }}
+      value={{
+        report,
+        cards,
+        sessions: running.data ?? [],
+        drafts,
+        setDraft,
+        kept,
+        approved,
+        approveOne,
+        undoBatch,
+        changed,
+        finished,
+        doc,
+      }}
     >
       <Render
-        className={cn("md report", (rolled === "rolling" || rolled === "gone") && "rolled", rolled === "gone" && "gone")}
+        className={cn(
+          "md report",
+          (rolled === "rolling" || rolled === "gone") && "rolled",
+          rolled === "gone" && "gone",
+        )}
         options={OPTIONS}
       >
         {onlyReportTags(withoutEmptyTop(markdown))}
@@ -1665,7 +1780,10 @@ export function ReportChatBox({
   const sendingNote = useRef<number | null>(null);
   const send = useMutation({
     mutationFn: (t: string) =>
-      api<Delivered>(`/api/report/chat${doc ? `?doc=${encodeURIComponent(doc)}` : ""}`, { method: "POST", body: { text: t } }),
+      api<Delivered>(`/api/report/chat${doc ? `?doc=${encodeURIComponent(doc)}` : ""}`, {
+        method: "POST",
+        body: { text: t },
+      }),
     // Delivered: the "Sending" toast just goes (no "Sent" toast).
     onSuccess: () => {
       if (sendingNote.current !== null) dismissNote(sendingNote.current);

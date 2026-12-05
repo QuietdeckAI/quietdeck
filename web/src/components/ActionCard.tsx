@@ -37,9 +37,7 @@ import type { ThreadWatch } from "@/types/ThreadWatch";
 export type Draft = { text: string; include: boolean };
 
 /** What the card's state means to him, when it isn't simply waiting for a decision. */
-function stateLine(
-  card: Card,
-): { text: string; short: string; tone: "quiet" | "danger" } | null {
+function stateLine(card: Card): { text: string; short: string; tone: "quiet" | "danger" } | null {
   switch (card.state) {
     case "revising":
       return {
@@ -174,17 +172,14 @@ export function ActionCard({
   const later = useMutation({ mutationFn: () => decide(card, "later") });
   const down = useMutation({ mutationFn: () => decide(card, "move_down") });
   const retry = useMutation({
-    mutationFn: () =>
-      api<Approving>(`/api/cards/${card.id}/retry`, { method: "POST" }),
+    mutationFn: () => api<Approving>(`/api/cards/${card.id}/retry`, { method: "POST" }),
   });
   const gmail = emailLink(card, useInfo().data?.accounts ?? []);
   const watches = useQuery({
     queryKey: ["watches"],
     queryFn: () => api<ThreadWatch[]>("/api/watches"),
   });
-  const watching = watches.data?.find(
-    (w) => w.account === card.account && w.thread_key === card.thread_key,
-  );
+  const watching = watches.data?.find((w) => w.account === card.account && w.thread_key === card.thread_key);
   const watch = useMutation({
     mutationFn: () =>
       watching
@@ -201,20 +196,14 @@ export function ActionCard({
   });
   const status = stateLine(card);
   const decidable = card.state === "open" || card.state === "handed_off";
-  const error =
-    later.error ?? down.error ?? retry.error ?? move.error ?? watch.error;
+  const error = later.error ?? down.error ?? retry.error ?? move.error ?? watch.error;
   const sender = card.sender?.name ?? card.sender?.address ?? card.account;
   const proposed = actionsShort(card);
   const left = suggestion && !draft.include;
   const noteShown = noting || draft.text.length > 0;
 
   return (
-    <li
-      className={cn(
-        "arrive border-b border-rule last:border-b-0",
-        open && "bg-paper-2",
-      )}
-    >
+    <li className={cn("arrive border-b border-rule last:border-b-0", open && "bg-paper-2")}>
       <div className="flex items-start gap-1 py-0.5">
         {suggestion && decidable ? (
           <input
@@ -238,12 +227,7 @@ export function ActionCard({
               open && "rotate-90",
             )}
           />
-          <span
-            className={cn(
-              "flex min-w-0 flex-1 flex-col lg:flex-row lg:gap-1.5",
-              left && "opacity-60",
-            )}
-          >
+          <span className={cn("flex min-w-0 flex-1 flex-col lg:flex-row lg:gap-1.5", left && "opacity-60")}>
             <span className={cn("min-w-0", !open && "truncate")}>
               {showAccount && <span className="text-neutral">{card.account} · </span>}
               {sender !== card.account && (
@@ -256,9 +240,7 @@ export function ActionCard({
             </span>
             {(proposed || status) && (
               <span className={cn("min-w-0 lg:max-w-[45%] lg:shrink-0", !open && "truncate")}>
-                {proposed && (
-                  <span className="text-accent">→ {draft.text.trim() ? "your note" : proposed}</span>
-                )}
+                {proposed && <span className="text-accent">→ {draft.text.trim() ? "your note" : proposed}</span>}
                 {status && (
                   <span className={status.tone === "danger" ? "text-danger" : "text-neutral"}>
                     {proposed ? " · " : ""}
@@ -373,9 +355,7 @@ export function ActionCard({
                   <li key={i}>
                     <span className="text-ink">{line.verb}</span>
                     {record && record.status !== "pending" && record.status !== "released" && (
-                      <span
-                        className={cn("ml-2 text-xs", record.status === "failed" ? "text-danger" : "text-neutral")}
-                      >
+                      <span className={cn("ml-2 text-xs", record.status === "failed" ? "text-danger" : "text-neutral")}>
                         {record.status}
                       </span>
                     )}
@@ -393,9 +373,7 @@ export function ActionCard({
               {card.rule_ref && <> · {card.rule_ref}</>} · {card.subject} · {sessionName(card.posted_by)}
             </p>
           )}
-          {status && (
-            <p className={status.tone === "danger" ? "text-danger" : "text-muted"}>{status.text}</p>
-          )}
+          {status && <p className={status.tone === "danger" ? "text-danger" : "text-muted"}>{status.text}</p>}
           {offer && decidable && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted">
               <span className="min-w-0 flex-1">

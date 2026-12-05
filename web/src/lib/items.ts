@@ -117,7 +117,15 @@ export function reportItems(markdown: string): ReportItem[] {
     while (used.has(key)) key += "+";
     used.add(key);
     const title = item.title || c.abouts[0] || "Untitled";
-    items.push({ ...item, title, key, cards: c.cards, asks: c.asks, defaults: c.defaults, preview: (plain(item.body) || c.abouts.join(" · ")).slice(0, 160) });
+    items.push({
+      ...item,
+      title,
+      key,
+      cards: c.cards,
+      asks: c.asks,
+      defaults: c.defaults,
+      preview: (plain(item.body) || c.abouts.join(" · ")).slice(0, 160),
+    });
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -135,12 +143,19 @@ export function reportItems(markdown: string): ReportItem[] {
     if (LIST_ITEM.test(line)) {
       // The item and its indented lines (blank lines inside it included).
       let j = i + 1;
-      while (j < lines.length && (/^\s+\S/.test(lines[j]) || (lines[j].trim() === "" && /^\s+\S/.test(lines[j + 1] ?? "")))) j++;
+      while (
+        j < lines.length &&
+        (/^\s+\S/.test(lines[j]) || (lines[j].trim() === "" && /^\s+\S/.test(lines[j + 1] ?? "")))
+      )
+        j++;
       const text = lines.slice(i, j).join("\n");
       if (HAS_CONTROL.test(text)) {
         const marker = LIST_ITEM.exec(line)?.[0] ?? "";
         // Without the list marker, and dedented, so it renders as paragraphs.
-        const own = [line.slice(marker.length), ...lines.slice(i + 1, j).map((l) => l.replace(new RegExp(`^\\s{0,${Math.max(marker.length, 2)}}`), ""))].join("\n");
+        const own = [
+          line.slice(marker.length),
+          ...lines.slice(i + 1, j).map((l) => l.replace(new RegExp(`^\\s{0,${Math.max(marker.length, 2)}}`), "")),
+        ].join("\n");
         const trimmed = own.trim();
         const split = lead(trimmed);
         let title = split?.title ?? "";
@@ -175,7 +190,14 @@ export function reportItems(markdown: string): ReportItem[] {
       // One group heading in it ("Newsletters and receipts"): that's the title, and leaves the body.
       const headings = body.match(/^### .*$/gm) ?? [];
       const title = headings.length === 1 ? headings[0].slice(4).trim() : h1 || h2;
-      push({ section: [h1].filter(Boolean), title, body: headings.length === 1 ? body.replace(headings[0], "").trim() : body }, line);
+      push(
+        {
+          section: [h1].filter(Boolean),
+          title,
+          body: headings.length === 1 ? body.replace(headings[0], "").trim() : body,
+        },
+        line,
+      );
       groupStart = i + 1;
     }
   }

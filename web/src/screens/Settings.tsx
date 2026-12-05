@@ -103,7 +103,14 @@ function ChatShortcutSettings() {
   const shown = text ?? s.chat_shortcuts.join("\n");
   const commit = () => {
     if (text === null) return;
-    const list = [...new Set(text.split("\n").map((l) => l.trim()).filter(Boolean))].slice(0, 30);
+    const list = [
+      ...new Set(
+        text
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, 30);
     setText(null);
     save.mutate({ ...s, chat_shortcuts: list });
   };
@@ -167,8 +174,8 @@ function DeckSettings() {
             <span>
               <span className="block">Show the pending count on the tab icon</span>
               <span className="block text-sm text-neutral">
-                How many cards are in your Inbox, on the deck’s tab icon and in its title, and on the installed
-                app’s icon.
+                How many cards are in your Inbox, on the deck’s tab icon and in its title, and on the installed app’s
+                icon.
               </span>
             </span>
             <Switch
@@ -279,7 +286,10 @@ function Passkeys() {
         body: { setup_code: null, device_name: guessDeviceName() },
       });
       const credential = await createPasskey(c.options);
-      return api<AuthState>("/api/auth/register/finish", { method: "POST", body: { ceremony: c.ceremony, credential } });
+      return api<AuthState>("/api/auth/register/finish", {
+        method: "POST",
+        body: { ceremony: c.ceremony, credential },
+      });
     },
     onSuccess: refresh,
   });
@@ -348,8 +358,7 @@ function PasskeyRow({ passkey, onlyOne, onChange }: { passkey: PasskeyInfo; only
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(passkey.device_name);
   const rename = useMutation({
-    mutationFn: () =>
-      api(`/api/passkeys/${passkey.id}`, { method: "PATCH", body: { device_name: name.trim() } }),
+    mutationFn: () => api(`/api/passkeys/${passkey.id}`, { method: "PATCH", body: { device_name: name.trim() } }),
     onSuccess: () => {
       setEditing(false);
       onChange();
@@ -369,7 +378,14 @@ function PasskeyRow({ passkey, onlyOne, onChange }: { passkey: PasskeyInfo; only
             rename.mutate();
           }}
         >
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus required aria-label="Passkey name" />
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={60}
+            autoFocus
+            required
+            aria-label="Passkey name"
+          />
           <Button type="submit" size="md" loading={rename.isPending} aria-label="Save the name">
             <Check aria-hidden />
           </Button>
@@ -388,7 +404,12 @@ function PasskeyRow({ passkey, onlyOne, onChange }: { passkey: PasskeyInfo; only
       )}
       {!editing && (
         <div className="flex gap-1">
-          <Button variant="quiet" size="icon" aria-label={`Rename ${passkey.device_name}`} onClick={() => setEditing(true)}>
+          <Button
+            variant="quiet"
+            size="icon"
+            aria-label={`Rename ${passkey.device_name}`}
+            onClick={() => setEditing(true)}
+          >
             <Pencil />
           </Button>
           <Button
@@ -454,7 +475,12 @@ function Nodes() {
                   </p>
                 )}
               </div>
-              <Button variant="danger" size="sm" loading={revoke.isPending && revoke.variables === n.name} onClick={() => revoke.mutate(n.name)}>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={revoke.isPending && revoke.variables === n.name}
+                onClick={() => revoke.mutate(n.name)}
+              >
                 Revoke
               </Button>
             </li>
@@ -466,9 +492,7 @@ function Nodes() {
       </Button>
       {code && (
         <div className="mt-3 rounded-lg border border-rule bg-paper-2 p-4">
-          <p className="text-sm text-neutral">
-            On the machine, within 15 minutes (the code works once):
-          </p>
+          <p className="text-sm text-neutral">On the machine, within 15 minutes (the code works once):</p>
           <div className="mt-2 flex items-center gap-2">
             <code className="min-w-0 flex-1 overflow-x-auto rounded-md bg-paper px-3 py-2 font-mono text-sm whitespace-nowrap text-ink">
               {command}
@@ -515,7 +539,11 @@ function Documents() {
       </p>
       <ul className="flex flex-col divide-y divide-rule rounded-lg border border-rule bg-paper-2">
         {docs.data.map((d) => (
-          <DocumentRow key={d.id} doc={d} onRemove={Number(d.id) === 1 ? undefined : () => remove.mutate(Number(d.id))} />
+          <DocumentRow
+            key={d.id}
+            doc={d}
+            onRemove={Number(d.id) === 1 ? undefined : () => remove.mutate(Number(d.id))}
+          />
         ))}
       </ul>
       {adding ? (
@@ -565,11 +593,21 @@ function DocumentRow({ doc, onRemove }: { doc: Document; onRemove?: () => void }
         <div className="grid gap-2 sm:grid-cols-3">
           <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" placeholder="Name" />
           <Input value={tab} onChange={(e) => setTab(e.target.value)} aria-label="Tab" placeholder="Tab" />
-          <Input value={writer} onChange={(e) => setWriter(e.target.value)} aria-label="Written by" placeholder="tab@machine" />
+          <Input
+            value={writer}
+            onChange={(e) => setWriter(e.target.value)}
+            aria-label="Written by"
+            placeholder="tab@machine"
+          />
         </div>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
         <div className="flex gap-2">
-          <Button size="sm" loading={save.isPending} disabled={!name.trim() || !tab.trim() || (writer.trim() !== "" && !parseWriter(writer))} onClick={() => save.mutate()}>
+          <Button
+            size="sm"
+            loading={save.isPending}
+            disabled={!name.trim() || !tab.trim() || (writer.trim() !== "" && !parseWriter(writer))}
+            onClick={() => save.mutate()}
+          >
             Save
           </Button>
           <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
@@ -585,7 +623,8 @@ function DocumentRow({ doc, onRemove }: { doc: Document; onRemove?: () => void }
           {doc.name} <span className="text-neutral">under {doc.tab}</span>
         </p>
         <p className="text-sm text-neutral">
-          {doc.kind === "work" ? "Work" : "Inbox"} · {writerOf(doc) ? `written by ${writerOf(doc)}` : "any agent writes it"}
+          {doc.kind === "work" ? "Work" : "Inbox"} ·{" "}
+          {writerOf(doc) ? `written by ${writerOf(doc)}` : "any agent writes it"}
         </p>
       </div>
       <Button size="sm" variant="secondary" aria-label={`Edit ${doc.name}`} onClick={() => setEditing(true)}>
@@ -608,7 +647,11 @@ function AddDocument({ onDone }: { onDone: () => void }) {
   const [kind, setKind] = useState<DocumentKind>("work");
   const add = useMutation({
     mutationFn: () => {
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "doc";
+      const slug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "doc";
       return api("/api/documents", { method: "POST", body: { slug, name, tab, kind, ...(parseWriter(writer) ?? {}) } });
     },
     onSuccess: () => {
@@ -621,18 +664,32 @@ function AddDocument({ onDone }: { onDone: () => void }) {
       <div className="grid gap-2 sm:grid-cols-3">
         <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" placeholder="Name" />
         <Input value={tab} onChange={(e) => setTab(e.target.value)} aria-label="Tab" placeholder="Tab" />
-        <Input value={writer} onChange={(e) => setWriter(e.target.value)} aria-label="Written by" placeholder="tab@machine" />
+        <Input
+          value={writer}
+          onChange={(e) => setWriter(e.target.value)}
+          aria-label="Written by"
+          placeholder="tab@machine"
+        />
       </div>
       <label className="flex items-center gap-2 text-sm text-muted">
         Kind
-        <select value={kind} onChange={(e) => setKind(e.target.value as DocumentKind)} className={cn(fieldClass, "h-9 w-auto")}>
+        <select
+          value={kind}
+          onChange={(e) => setKind(e.target.value as DocumentKind)}
+          className={cn(fieldClass, "h-9 w-auto")}
+        >
           <option value="work">Work (about sessions)</option>
           <option value="inbox">Inbox (about mail)</option>
         </select>
       </label>
       {add.error && <p className="text-sm text-danger">{add.error.message}</p>}
       <div className="flex gap-2">
-        <Button size="sm" loading={add.isPending} disabled={!name.trim() || !tab.trim() || !parseWriter(writer)} onClick={() => add.mutate()}>
+        <Button
+          size="sm"
+          loading={add.isPending}
+          disabled={!name.trim() || !tab.trim() || !parseWriter(writer)}
+          onClick={() => add.mutate()}
+        >
           Add
         </Button>
         <Button size="sm" variant="secondary" onClick={onDone}>
@@ -664,7 +721,11 @@ function IgnoredSessions() {
               <span className="min-w-0 flex-1 truncate font-mono text-sm">
                 {m.tab}@{m.node}
               </span>
-              <Button size="sm" variant="secondary" onClick={() => remove.mutate({ node: m.node, tab: m.tab, mark: "ignored" })}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => remove.mutate({ node: m.node, tab: m.tab, mark: "ignored" })}
+              >
                 Stop ignoring
               </Button>
             </li>
@@ -672,7 +733,12 @@ function IgnoredSessions() {
         </ul>
       )}
       <div className="flex gap-2">
-        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="tab@machine" aria-label="Session to ignore" />
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="tab@machine"
+          aria-label="Session to ignore"
+        />
         <Button
           size="sm"
           className="h-10"

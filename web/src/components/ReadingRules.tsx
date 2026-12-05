@@ -42,8 +42,7 @@ export function ReadingRulesSection() {
       </div>
       <p className="mt-1 max-w-[65ch] text-sm text-neutral">
         While you’re on the Inbox, new mail and messages wait until you stop, so nothing changes under you. Your own
-        requests and updates to threads already on screen still come through. These rules let other items through
-        too.
+        requests and updates to threads already on screen still come through. These rules let other items through too.
       </p>
       {rules.isError && <p className="mt-3 text-sm text-danger">{rules.error.message}</p>}
       {creating && (
@@ -68,7 +67,8 @@ function ReadingRuleRow({ rule }: { rule: ReadingRule }) {
   const [editing, setEditing] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["reading-rules"] });
   const enabled = useMutation({
-    mutationFn: (on: boolean) => api(`/api/reading-rules/${rule.id}/enabled`, { method: "POST", body: { enabled: on } }),
+    mutationFn: (on: boolean) =>
+      api(`/api/reading-rules/${rule.id}/enabled`, { method: "POST", body: { enabled: on } }),
     onSuccess: refresh,
   });
   const remove = useMutation({

@@ -86,8 +86,8 @@ export function SignInScreen({ setupNeeded, signin = false }: { setupNeeded: boo
           <p className="text-muted">
             Quietdeck has no passwords. You sign in with a passkey, and adding one without being signed in takes a
             one-time code that proves you run this server. Run{" "}
-            <code className="font-mono text-sm text-ink">quietdeck-server setup-code</code> where Quietdeck runs (in
-            its container), and type the code here. It works once, for 15 minutes.
+            <code className="font-mono text-sm text-ink">quietdeck-server setup-code</code> where Quietdeck runs (in its
+            container), and type the code here. It works once, for 15 minutes.
           </p>
           <label className="flex flex-col gap-1.5 text-sm text-muted">
             Setup code

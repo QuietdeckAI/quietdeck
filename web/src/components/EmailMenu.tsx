@@ -93,7 +93,9 @@ export function EmailMenu({ about, cards }: { about: string; cards: Card[] }) {
   const detail = one ?? shown;
   // Not modal: a modal menu locks the page's scrolling, which hides the sticky chat bar while it's open.
   return (
-    <DropdownMenu modal={false} onOpenChange={(open) => {
+    <DropdownMenu
+      modal={false}
+      onOpenChange={(open) => {
         if (!open) {
           setShown(null);
           setSide(undefined);
@@ -125,11 +127,13 @@ export function EmailMenu({ about, cards }: { about: string; cards: Card[] }) {
         {detail && (
           <>
             {!one && (
-              <DropdownMenuItem onSelect={(e) => {
+              <DropdownMenuItem
+                onSelect={(e) => {
                   e.preventDefault();
                   keepSide();
                   setShown(null);
-                }}>
+                }}
+              >
                 <ChevronLeft /> All emails
               </DropdownMenuItem>
             )}

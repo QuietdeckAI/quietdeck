@@ -10,15 +10,7 @@ import type { Card } from "@/types/Card";
  * One line in the archive list: who and what. Approve All archives it unless he opens it and writes what to do
  * instead. Opened, it shows the time, the facts and that note box; nothing else on the line until then.
  */
-export function ArchiveLine({
-  card,
-  draft,
-  onDraft,
-}: {
-  card: Card;
-  draft: Draft;
-  onDraft: (d: Draft) => void;
-}) {
+export function ArchiveLine({ card, draft, onDraft }: { card: Card; draft: Draft; onDraft: (d: Draft) => void }) {
   const [open, setOpen] = useState(false);
   const elsewhere = card.state === "handled_elsewhere";
   const sender = card.sender?.name ?? card.sender?.address ?? card.account;

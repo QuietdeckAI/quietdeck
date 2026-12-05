@@ -12,5 +12,10 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
-  return <textarea className={cn(fieldClass, "field-sizing-content min-h-10 resize-none py-2 leading-normal", className)} {...props} />;
+  return (
+    <textarea
+      className={cn(fieldClass, "field-sizing-content min-h-10 resize-none py-2 leading-normal", className)}
+      {...props}
+    />
+  );
 }

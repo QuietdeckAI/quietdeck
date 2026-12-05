@@ -142,7 +142,11 @@ function SearchResults({ q, all }: { q: string; all: SessionRow[] }) {
           const path = sessionPath(h.node, h.session_id);
           return (
             <li key={sessionKey(h.node, h.session_id)} className="border-b border-rule py-4">
-              <button type="button" onClick={() => navigate(path)} className="font-display text-lg text-ink hover:underline">
+              <button
+                type="button"
+                onClick={() => navigate(path)}
+                className="font-display text-lg text-ink hover:underline"
+              >
                 {h.tab ?? h.session_id}
               </button>
               <p className="text-sm text-neutral">
@@ -152,7 +156,9 @@ function SearchResults({ q, all }: { q: string; all: SessionRow[] }) {
           );
         })}
       </ul>
-      {who.isPending && <p className="py-3 text-sm text-neutral">Searching transcripts on the machines that are online…</p>}
+      {who.isPending && (
+        <p className="py-3 text-sm text-neutral">Searching transcripts on the machines that are online…</p>
+      )}
       {nothing && <p className="py-6 text-muted">No session mentions “{q}”.</p>}
       {(who.data?.offline_nodes ?? []).map((n) => (
         <p key={n} className="pt-3 text-sm text-neutral">
@@ -192,7 +198,10 @@ export function SessionsScreen() {
       >
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Search sessions</span>
-          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-neutral" />
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-neutral"
+          />
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
