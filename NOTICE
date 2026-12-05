@@ -10,7 +10,7 @@ licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/
   binaries, repository and messages, and to build the web app before the release build.
 - site/, from Fleetlayer's site: see site/NOTICE for what changed.
 - The lint setup (mise.toml, scripts/lint, scripts/hook-tool, .github/workflows/lint.yml, .github/zizmor.yml,
-  _typos.toml, .betterleaksignore), from Fleetlayer's of the same names: trimmed to the checks Quietdeck runs, with
+  .github/dependabot.yml, deny.toml, _typos.toml, .betterleaksignore), from Fleetlayer's of the same names: trimmed to the checks Quietdeck runs, with
   Quietdeck's own exceptions.
 
 The phone app (apps/mobile) is modelled on Fleetlayer's (apps/mobile there), Copyright 2026 Nathan Broadbent, Apache

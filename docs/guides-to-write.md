@@ -513,3 +513,13 @@ build works again (4 December, sc-9230).
   `mise.toml`; adapted from Fleetlayer's. Tested: a misformatted line fixed at commit, an unparsable file stopping the
   commit, `scripts/lint` passing after the fixes (actions pinned by pinact, persist-credentials off, release
   permissions per job, false positives listed with reasons). Open: the remaining checklist items in sc-9617.
+
+- **Dependency audits that fail on stale ignores (sc-9617, 5 Dec 2026).** cargo-deny (`deny.toml`, from Fleetlayer's)
+  found four real advisories on its first run: three fixed by `cargo update -p` (libsqlite3-sys's bundled SQLite,
+  curve25519-dalek's AVX-512 backend, a yanked pin-project-lite) and two with no fix yet in the RustCrypto 0.13 line
+  that browser push pins (rsa's Marvin attack, never used since VAPID signs with ES256; crypto-bigint 0.5 timing),
+  ignored with reasons and a date, and `unused-ignored-advisory = "deny"` so the ignores fail once Dependabot's update
+  removes them. The site's form-data CRLF advisory came through starlight-openapi; an npm override to 4.0.6 fixed it
+  without the breaking downgrade `npm audit fix --force` proposed. cargo-deny has no binary on docspring-dev: its
+  release tarball run from a scratch folder there did the first check. Tested: `cargo deny check` clean after the
+  changes, `scripts/lint` passing. Open: the rest of sc-9617's list.
