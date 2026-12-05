@@ -4,6 +4,7 @@ import ai.quietdeck.mobile.core.DeckClient
 import ai.quietdeck.mobile.core.DeckProblem
 import ai.quietdeck.mobile.core.patiently
 import ai.quietdeck.mobile.core.sha256
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.encoding.Base64
@@ -154,6 +155,8 @@ class AppModel(
     /** What the deck last showed, on the phone: a tab opens with it while a fresh copy comes. */
     private var cache: Cache? = null
 
+    /** Read off the main thread too, by a cache write checking it still belongs to this deck. */
+    @Volatile
     private var client: DeckClient? = null
     private var http: HttpClient? = null
     private var listening: Job? = null
@@ -379,8 +382,8 @@ class AppModel(
                 set(next)
                 val value = next.value.takeIf { next.problem == null } ?: return@launch
                 then(value)
-                // The phone's copy, written off the main thread.
-                withContext(work) { writing.withLock { keep(value) } }
+                // The phone's copy, written off the main thread, unless the phone signed out or moved deck meanwhile.
+                withContext(work) { writing.withLock { if (this@AppModel.client === client) keep(value) } }
             }
         }
     }
@@ -705,6 +708,9 @@ class AppModel(
     private fun forget() {
         Cache.clear(phone.files)
         phone.files.remove(OutboxFile.FILE)
+        // A copy being written off the main thread as the phone signed out can land after that: clear again once it has
+        // (writes take the same lock, and check the client, which close() has already let go of).
+        scope.launch(work) { writing.withLock { Cache.clear(phone.files) } }
     }
 
     private fun close() {
