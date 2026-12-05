@@ -1,0 +1,11 @@
+{
+  "$schema": "./web/node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["web/src/types/**", "clients/typescript/src/schema.ts"],
+  // Plausible's own snippet, pasted as given, calls through `&&` and `,`.
+  "overrides": [
+    {
+      "files": ["site/src/layouts/Page.astro"],
+      "rules": { "no-unused-expressions": "off" }
+    }
+  ]
+}

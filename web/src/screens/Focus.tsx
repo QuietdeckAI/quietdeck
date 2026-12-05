@@ -468,9 +468,11 @@ function ItemView({
   const next = entries[at + 1]?.path;
 
   useKeys((e) => {
-    if (e.key === "j" || e.key === "ArrowDown") next && navigate(next);
-    else if (e.key === "k" || e.key === "ArrowUp") prev && navigate(prev);
-    else if (e.key === "Escape") navigate("/focus");
+    if (e.key === "j" || e.key === "ArrowDown") {
+      if (next) navigate(next);
+    } else if (e.key === "k" || e.key === "ArrowUp") {
+      if (prev) navigate(prev);
+    } else if (e.key === "Escape") navigate("/focus");
     else if (e.key === "Enter" || e.key === "e") void approve();
     else if (e.key === "z") void undo();
     else if (ask && /^[1-9]$/.test(e.key) && ask.options[Number(e.key) - 1])

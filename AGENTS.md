@@ -37,7 +37,8 @@ the files and add the changes to the commit. A file rustfmt can't parse stops th
 
 The same hook fixes spelling (typos), scans the staged changes for secrets (Betterleaks) and lints changed workflows
 (actionlint); the pre-push hook and CI's Lint workflow run `scripts/lint`: actionlint, zizmor, typos, and Betterleaks
-over the whole history, and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
+over the whole history, oxlint on the TypeScript of `web/`, `clients/` and `site/` (`.oxlintrc.json`; warnings
+fail, pinned in `web/package.json`), and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
 ignore that no longer matches fails, and each says when to look again), pnpm and npm audit, and hadolint on the
 Dockerfiles (`.hadolint.yaml`). CI's image job scans the built deck with Trivy (fixable high and critical
 vulnerabilities, forbidden licences; exceptions in `.trivyignore.yaml`, each with a reason and an `expired_at` at most
