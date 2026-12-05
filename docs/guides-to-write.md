@@ -574,3 +574,23 @@ build works again (4 December, sc-9230).
   under its function's `///` doc comment, so Rust's now need `reason = "…"` in the attribute, which clippy's
   `allow_attributes_without_reason` also enforces. Tested: a bare `@ts-ignore`, an unledgered one with a reason, and
   a reasonless `#[allow]` each fail; the tree passes. Open: nothing.
+
+- **TypeScript 7 breaks code generators that use the compiler API (sc-9691, 6 Dec 2026).** TypeScript 7's native
+  compiler ships no JavaScript compiler API, so openapi-typescript 7.13.0 (the latest, peer `typescript ^5.x`)
+  crashes at load on `ts.factory.createKeywordTypeNode` once the package's `typescript` is 7. A pnpm override
+  (`"openapi-typescript>typescript": "5.9.3"`) doesn't help, since overrides don't reach peer dependencies: pnpm
+  still resolved the peer to the root's 7.0.2. What works: keep `typescript` at 5 for the generator, add TypeScript 7
+  under an alias (`"typescript-7": "npm:typescript@7.0.2"`), and type-check with
+  `node node_modules/typescript-7/bin/tsc --noEmit`. Dependabot already ignores TypeScript majors, so the 5 stays.
+  Tested: the generated schema.ts was unchanged and type-checks under 7, and a planted type error fails. Now:
+  clients/typescript/package.json, and AGENTS.md's formatting section. Open: drop the alias once openapi-typescript
+  supports TypeScript 7.
+
+- **Node 25 and later images ship no corepack (sc-9691, 6 Dec 2026).** Moving the deck's Dockerfile from
+  `node:24` to `node:26` failed CI's image job at `RUN corepack enable` with exit 127; the web job still passed,
+  because it installs pnpm with pnpm/action-setup, so only the image build found it. Fix: install pnpm at the version
+  `package.json`'s `packageManager` names, its one source:
+  `RUN npm install -g "$(node -p 'require("./package.json").packageManager')"`. hadolint's DL3016 can't see a version
+  inside `$(…)`, so the line carries a reasoned `# hadolint ignore=DL3016`, rationed in `.lint-suppressions`. Tested:
+  the full image built on the build host (Node 26.13.1, Rust 1.100.1) and its binary ran. Now: deploy/Dockerfile.
+  Open: nothing.

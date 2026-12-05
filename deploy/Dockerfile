@@ -4,15 +4,18 @@
 
 # Base images are pinned by digest as well as tag, so a re-pushed tag can't change what we build on; Dependabot moves
 # the digests (.github/dependabot.yml). Rust and Node versions move with rust-toolchain.toml and web/.node-version.
-FROM node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS web
+FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS web
 WORKDIR /web
-RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
+# pnpm at the version package.json's packageManager names (its one source). Not corepack: Node 25 and later images
+# don't ship it, and `corepack enable` exits 127 there. DL3016 can't see the version inside $(…): it's pinned there.
+# hadolint ignore=DL3016
+RUN npm install -g --no-fund --no-audit "$(node -p 'require("./package.json").packageManager')"
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS build
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS build
 # The release's commit and build time (Unix seconds), for Settings: scripts/build-images passes both.
 ARG QUIETDECK_COMMIT=
 ARG QUIETDECK_BUILT_AT=

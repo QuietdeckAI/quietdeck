@@ -47,7 +47,7 @@ release's checksums and puts `quietdeck-solo` and `quietdeck` in `~/.local/bin`.
 
 ### From source
 
-With a Rust toolchain ([rustup](https://rustup.rs)) and Node.js 24 with pnpm, build the web app first, so the Inbox is
+With a Rust toolchain ([rustup](https://rustup.rs)) and Node.js 26 with pnpm, build the web app first, so the Inbox is
 built into the program, then install `quietdeck-solo`:
 
 ```sh
