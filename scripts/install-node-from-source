@@ -9,6 +9,17 @@
 # points ~/.local/bin/quietdeck-node and ~/.local/bin/quietdeck at it, and reinstalls the service (launchd on macOS,
 # systemd on Linux), which replaces the running copy. Your node.yaml is untouched. Older ~/.local/lib/quietdeck-*
 # folders stay, so going back is the same command with the old commit.
+#
+# On macOS it signs both binaries with one identity that stays the same from build to build, with fixed identifiers
+# (ai.quietdeck.node, ai.quietdeck.cli). macOS keeps a program's Local Network permission by its designated requirement
+# (identifier and certificate), so a signed update keeps the grant. The linker's ad hoc signature is the code's hash,
+# which made every build a new program that macOS blocked from the LAN until someone approved it again (sc-9916).
+# The identity is $QUIETDECK_CODESIGN_IDENTITY when set (a Developer ID or Apple Development certificate in your
+# keychains, by name or SHA-1). Otherwise it's a self-signed code-signing certificate this script makes once, in a
+# keychain of its own (~/Library/Keychains/quietdeck-codesign.keychain-db, its random password in
+# ~/.config/quietdeck/codesign-keychain-password, 0600). That keychain isn't in your search list, so signing never asks
+# for a keychain password. The first signed build still needs one approval (System Settings > Privacy & Security >
+# Local Network); later builds keep it.
 set -euo pipefail
 
 commit=${1:?usage: scripts/install-node-from-source <commit>}
@@ -27,6 +38,52 @@ echo "Building quietdeck-node and quietdeck at $short (target $target)"
 dest=$HOME/.local/lib/quietdeck-$short
 mkdir -p "$dest" "$HOME/.local/bin"
 cp "$target/release/quietdeck-node" "$target/release/quietdeck" "$dest/"
+
+# The self-signed identity's keychain, made the first time: prints the keychain's path
+codesign_keychain() {
+  local keychain=$HOME/Library/Keychains/quietdeck-codesign.keychain-db
+  local pwfile=$HOME/.config/quietdeck/codesign-keychain-password
+  if [ ! -f "$keychain" ]; then
+    echo "Making a self-signed code-signing identity for Quietdeck in $keychain (once)" >&2
+    mkdir -p "$(dirname "$pwfile")"
+    (umask 077 && openssl rand -hex 24 >"$pwfile")
+    local tmp
+    tmp=$(mktemp -d)
+    openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -keyout "$tmp/key.pem" -out "$tmp/cert.pem" \
+      -subj "/CN=Quietdeck local code signing ($(hostname -s))" \
+      -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" \
+      -addext "basicConstraints=critical,CA:false" 2>/dev/null
+    # macOS's importer reads only the older PKCS#12 algorithms; the file is gone within the second
+    openssl pkcs12 -export -legacy -inkey "$tmp/key.pem" -in "$tmp/cert.pem" -out "$tmp/id.p12" \
+      -passout "file:$pwfile" 2>/dev/null ||
+      openssl pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+        -inkey "$tmp/key.pem" -in "$tmp/cert.pem" -out "$tmp/id.p12" -passout "file:$pwfile"
+    security create-keychain -p "$(cat "$pwfile")" "$keychain"
+    security set-keychain-settings "$keychain" # no lock on a timeout
+    security unlock-keychain -p "$(cat "$pwfile")" "$keychain"
+    security import "$tmp/id.p12" -k "$keychain" -P "$(cat "$pwfile")" -T /usr/bin/codesign >/dev/null
+    # codesign may use the key with no prompt
+    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$(cat "$pwfile")" "$keychain" >/dev/null
+    rm -rf "$tmp"
+  fi
+  security unlock-keychain -p "$(cat "$pwfile")" "$keychain"
+  echo "$keychain"
+}
+
+if [ "$(uname -s)" = Darwin ]; then
+  if [ -n "${QUIETDECK_CODESIGN_IDENTITY:-}" ]; then
+    sign=(codesign --force --sign "$QUIETDECK_CODESIGN_IDENTITY")
+  else
+    keychain=$(codesign_keychain)
+    identity=$(security find-identity -p codesigning "$keychain" | awk '/Quietdeck local code signing/ {print $2; exit}')
+    [ -n "$identity" ] || { echo "No Quietdeck signing identity in $keychain" >&2; exit 1; }
+    sign=(codesign --force --keychain "$keychain" --sign "$identity")
+  fi
+  "${sign[@]}" --identifier ai.quietdeck.node "$dest/quietdeck-node"
+  "${sign[@]}" --identifier ai.quietdeck.cli "$dest/quietdeck"
+  codesign --verify --strict "$dest/quietdeck-node" "$dest/quietdeck"
+  echo "Signed: $(codesign -dr - "$dest/quietdeck-node" 2>/dev/null | sed -n 's/^designated => //p')"
+fi
 ln -sfn "$dest/quietdeck-node" "$HOME/.local/bin/quietdeck-node"
 ln -sfn "$dest/quietdeck" "$HOME/.local/bin/quietdeck"
 echo "Installed in $dest; restarting the service"

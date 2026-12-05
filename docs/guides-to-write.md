@@ -232,10 +232,17 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   five sessions watching CI used up the account's 5,000 calls an hour, and every session's gh calls failed (HTTP 403)
   for about 35 minutes. Pass `--interval 60`, and check `gh api rate_limit` when gh starts refusing. Now: this entry,
   and the quietdeck tab's memory (27 November).
-- **"No route to host" right after installing a new binary on macOS.** A launchd service started from a new path logs
-  `No route to host (os error 65)` for its first few seconds, then connects. That's macOS settling its local network
-  permission for that binary, not a network fault. The node retries, so nothing needs doing. Seen on the Mac's
-  Quietdeck and Fleetlayer nodes (27 November). Now: this entry.
+- **"No route to host" right after installing a new binary on macOS.** A program macOS hasn't seen gets `No route to
+  host (os error 65)` for every LAN address until someone allows it under System Settings > Privacy & Security > Local
+  Network. macOS keeps that permission by the program's designated requirement, and the linker's ad hoc signature is
+  the code's hash, so every build from source was a new program: on 5 December the Mac's node, built at ebcf5b6, stayed
+  off the deck until Nathan approved it (the 27 November entry here called it a few harmless seconds, which held only
+  while macOS allowed it without asking). A running process also keeps the denial after the switch is turned on, until
+  it restarts (`launchctl kickstart -k gui/$(id -u)/com.quietdeck.node`). The fix: `scripts/install-node-from-source`
+  signs both binaries with one identity and fixed identifiers (sc-9916), a self-signed certificate in a keychain of its
+  own, so codesign never prompts, or `$QUIETDECK_CODESIGN_IDENTITY`. Footguns: `security import` needs the older
+  PKCS#12 algorithms (`openssl pkcs12 -legacy`), and codesign prompts for the key without `set-key-partition-list`.
+  Fleetlayer's node does the same with its Developer ID. Now: this entry.
 - **Syncing notes, skills and instructions between machines.** Now: `docs/drafts/sync-how-to.md`.
 - **Account usage and rotation.** Now: `docs/drafts/account-usage-and-rotation.md`.
 - **Building your own frontend on the published API.** The deck's API is published as an OpenAPI 3.1 spec,
