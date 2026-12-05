@@ -4,7 +4,7 @@
 #
 #   scripts/lint          all of them
 #   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length, dupes, unused, shell,
-#                         migrations
+#                         migrations, links
 #
 # Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
 # cargo-deny needs cargo; where there's none (the agents VM) it's skipped with a note, and CI runs it.
@@ -48,6 +48,14 @@ run_js() {
 run_suppressions() { scripts/check-suppressions; }
 # No source file over 800 lines; those longer when the cap came in may only shrink (.file-lengths).
 run_length() { scripts/check-file-length; }
+
+# Every link in the repo's Markdown (lychee.toml), but drafts: the links within the repo offline, and with
+# LINKS_ONLINE=1 (the daily Lint run) the web links too.
+run_links() {
+  local online=(--offline)
+  [ -z "${LINKS_ONLINE:-}" ] || online=()
+  git ls-files -z '*.md' ':!docs/drafts/' | xargs -0 lychee --no-progress "${online[@]}"
+}
 
 # The deck's migrations: numbered in order, and the ones already on $MIGRATIONS_BASE (CI's base commit; default
 # origin/main) neither renamed nor changed.
@@ -113,7 +121,7 @@ run_shell() {
   shellcheck "${scripts[@]}"
 }
 
-all=(actions zizmor typos secrets deny audit docker js suppressions length dupes unused shell migrations)
+all=(actions zizmor typos secrets deny audit docker js suppressions length dupes unused shell migrations links)
 [ $# -gt 0 ] || set -- "${all[@]}"
 failed=()
 for name in "$@"; do

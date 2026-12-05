@@ -1,0 +1,16 @@
+# lychee (scripts/lint's `links`): every link in the repo's Markdown. Each push checks the links within the repo
+# (files and #anchors) offline; the daily Lint run checks the web links too (LINKS_ONLINE=1), so a dead page turns main
+# red without making every push depend on other sites. An exclusion says why.
+include_fragments = "full"
+max_concurrency = 8
+timeout = 20
+max_retries = 2
+exclude = [
+  # The team's search site: behind DocSpring's sign-in, so it answers a redirect to it.
+  '^https://rag\.docspring\.io/',
+  # Hosts on the home LAN or a tailnet, and examples: CI can't reach them.
+  '\.home\.ndbroadbent\.com',
+  '\.ts\.net',
+  '^https?://(localhost|127\.0\.0\.1)',
+  '(^|\.)example\.(com|org|net)',
+]
