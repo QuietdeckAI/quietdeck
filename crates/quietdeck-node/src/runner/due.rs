@@ -11,8 +11,16 @@ use super::config::DueWatchConfig;
 
 /// The stories in a list tool's answer: an array at the top, or under `body`, `data` or `stories` (one level of
 /// each, so Executor's `{status, body: [...]}` and Shortcut's search `{data: [...]}` both read). None when there's no
-/// list in it (an error): that must never reach the deck as an empty list, which would clear it.
+/// list in it (an error), and None for one page of several (a non-null `next` beside the list, Shortcut's search
+/// pages 25 at a time): neither must reach the deck as a whole list, which would drop what it leaves out.
 fn stories(listed: &Value) -> Option<&[Value]> {
+    fn paged(v: &Value, depth: u8) -> bool {
+        let next = v.get("next").is_some_and(|n| !n.is_null() && n.as_str() != Some(""));
+        next || (depth > 0 && ["body", "data"].iter().any(|k| v.get(*k).is_some_and(|x| paged(x, depth - 1))))
+    }
+    if paged(listed, 2) {
+        return None;
+    }
     fn find(v: &Value, depth: u8) -> Option<&Vec<Value>> {
         if let Some(a) = v.as_array() {
             return Some(a);
@@ -83,7 +91,7 @@ mod tests {
     use super::*;
 
     fn watch(labels: &[&str]) -> DueWatchConfig {
-        serde_json::from_value(json!({"labels": labels, "list": {"path": "tools.shortcut.stories.searchStories"}}))
+        serde_json::from_value(json!({"labels": labels, "list": {"path": "tools.shortcut.stories.queryStories"}}))
             .unwrap()
     }
 
@@ -117,6 +125,10 @@ mod tests {
         assert_eq!(pick(&json!({"data": [one]}), &watch(&[]), today, &utc).unwrap()[0].id, "sc-1");
         assert_eq!(pick(&json!({"error": "nope"}), &watch(&[]), today, &utc), None, "an error isn't an empty list");
         assert_eq!(pick(&json!({"body": []}), &watch(&[]), today, &utc), Some(vec![]), "nothing due is a list");
+        let page = json!({"body": {"data": [{"id": 1, "name": "Pay", "deadline": "2026-12-06"}], "next": "/api/v3/search/stories?next=a9"}});
+        assert_eq!(pick(&page, &watch(&[]), today, &utc), None, "one page of several isn't the whole list");
+        let last = json!({"data": [{"id": 1, "name": "Pay", "deadline": "2026-12-06"}], "next": null});
+        assert_eq!(pick(&last, &watch(&[]), today, &utc).unwrap().len(), 1, "the only page is");
         assert_eq!(context(&watch(&[]), today), json!({"today": "2026-12-05", "until": "2026-12-19"}));
     }
 }

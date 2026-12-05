@@ -258,7 +258,9 @@ pub struct DueWatchConfig {
     pub labels: Vec<String>,
     /// Lists the board's stories, with `${today}` and `${until}` (`YYYY-MM-DD`) for a tool that can narrow by date:
     /// a list of `{id, name, deadline, labels, completed, archived}` (Shortcut's story shape), at the top or under
-    /// `body`, `data` or `stories`. The runner drops what's done, archived or not due.
+    /// `body`, `data` or `stories`. The runner drops what's done, archived or not due. Use a tool that answers every
+    /// match at once (Shortcut's `queryStories`, not the 25-a-page `searchStories`): an answer with a `next` page is
+    /// refused, never sent as the whole list.
     pub list: ToolSpec,
 }
 
