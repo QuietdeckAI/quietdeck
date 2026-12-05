@@ -15,3 +15,12 @@ lychee = "0.24.2"
 "github:taiki-e/cargo-llvm-cov" = "0.9.2"
 "aqua:hadolint/hadolint" = "2.15.1"
 "aqua:aquasecurity/trivy" = "0.76.2"
+
+# `mise run ci`: what CI runs, in one command (scripts/ci); `mise run lint`: the Lint workflow's checks.
+[tasks.ci]
+description = "What CI runs: lint, rust, client, web, site and mobile (scripts/ci <job> for some)"
+run = "scripts/ci"
+
+[tasks.lint]
+description = "The Lint workflow's checks (scripts/lint <check> for some)"
+run = "scripts/lint"

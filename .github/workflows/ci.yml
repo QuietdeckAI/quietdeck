@@ -24,32 +24,13 @@ jobs:
       # rust-toolchain.toml pins the version; rustup installs it on first use.
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # The tests, run once, under cargo-llvm-cov (mise.toml): they fail, or line coverage falls under the floor
-      # (sc-9617; 75.83% when it came in). Raise the floor as coverage rises; never lower it to let a change in.
+      # cargo-llvm-cov (mise.toml) for the tests' coverage floor.
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           install_args: github:taiki-e/cargo-llvm-cov
       - run: rustup component add llvm-tools
-      - run: cargo llvm-cov --workspace --locked --summary-only --fail-under-lines 75
-      # ts-rs rewrites web/src/types during the tests: they must match what's committed.
-      - name: TypeScript types are up to date
-        run: |
-          git add -N web/src/types
-          git diff --exit-code -- web/src/types || {
-            echo "::error::web/src/types is out of date: run cargo test and commit the changes"
-            exit 1
-          }
-      # The server's tests rewrite api/openapi.json from the handlers' types (src/openapi.rs): the published spec
-      # must match the code.
-      - name: The OpenAPI spec is up to date
-        run: |
-          git diff --exit-code -- api/openapi.json || {
-            echo "::error::api/openapi.json is out of date: run cargo test and commit the changes"
-            exit 1
-          }
-      - name: The OpenAPI spec is valid
-        run: npx -y @redocly/cli@2.77.0 lint api/openapi.json --config api/redocly.yaml
+      # Clippy, the tests under the coverage floor, the generated types and spec as committed, the spec valid.
+      - run: scripts/ci rust
 
   # The TypeScript client (clients/typescript) is generated from api/openapi.json: it must match the spec and
   # type-check.
@@ -70,8 +51,8 @@ jobs:
           node-version-file: web/.node-version
           cache: pnpm
           cache-dependency-path: clients/typescript/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - run: scripts/ci client
+        working-directory: .
 
   web:
     runs-on: ubuntu-24.04
@@ -91,12 +72,8 @@ jobs:
           node-version-file: web/.node-version
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      # The browser tests run the real deck, with this build embedded.
+      # The browser tests run the real deck, with the web app's build embedded.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build --release --locked -p quietdeck-server
-      - run: pnpm exec playwright install --with-deps chromium
       # VisualCI: e2e/screens.spec.ts writes the main screens to web/screenshots, which go up for comparison
       # (visualci.yml). A change never fails this job: the pull request's VisualCI check waits for a review.
       - name: VisualCI build
@@ -108,7 +85,9 @@ jobs:
           curl -fsSL https://visualci.com/install.sh | VISUALCI_INSTALL_DIR="$RUNNER_TEMP" sh
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           echo "VISUALCI_BUILD_ID=$("$RUNNER_TEMP/visualci" build create)" >> "$GITHUB_ENV"
-      - run: pnpm exec playwright test
+      # The web app's build, then the browser tests against a release build of the deck.
+      - run: scripts/ci web
+        working-directory: .
       - name: VisualCI upload
         if: always() && env.VISUALCI_BUILD_ID != ''
         working-directory: .

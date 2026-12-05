@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# What CI runs, in one command (sc-9617): `mise run ci` or `scripts/ci`, and `scripts/ci <job>…` for some of it. CI's
+# own jobs call this script, one job each (ci.yml, site.yml), so the two can't drift apart; only what needs CI's
+# secrets or runners stays in the workflows (VisualCI uploads, the image, the deploy, the iOS simulator).
+#
+#   scripts/ci            every job below, in order, carrying on past a failure and naming the failed ones at the end
+#   scripts/ci <job>…     only those: lint, rust, client, web, site, mobile
+#
+#   lint     scripts/lint (the Lint workflow)
+#   rust     clippy, the tests under cargo-llvm-cov with the coverage floor, then the generated TypeScript types and
+#            OpenAPI spec match what's committed, and the spec is valid. Where there's no cargo (the agents VM, a Mac:
+#            AGENTS.md), clippy and the tests run on docspring-dev through scripts/on-dev, without the coverage floor.
+#   client   the TypeScript client matches the spec and type-checks
+#   web      the web app builds; with cargo here, the browser tests run against a release build of the deck
+#   site     quietdeck.ai builds, and its links and SEO check pass (the Site workflow)
+#   mobile   the phone app's shared tests (the Mobile workflow's JVM and Android part), on docspring-dev
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+COVERAGE_FLOOR=75 # raise it as coverage rises; never lower it to let a change in (75.83% when it came in)
+here_cargo() { command -v cargo > /dev/null; }
+
+job_lint() { scripts/lint; }
+
+job_rust() {
+  if here_cargo; then
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo llvm-cov --workspace --locked --summary-only --fail-under-lines "$COVERAGE_FLOOR"
+  else
+    echo "ci: no cargo here: clippy and the tests run on docspring-dev (scripts/on-dev), without the coverage floor" >&2
+    scripts/on-dev clippy
+    scripts/on-dev test # copies back web/src/types and api/openapi.json, as a local cargo test would
+  fi
+  # ts-rs rewrites web/src/types during the tests, and the server's tests api/openapi.json: both must be committed.
+  git add -N web/src/types
+  git diff --exit-code -- web/src/types api/openapi.json > /dev/null || {
+    git diff --stat -- web/src/types api/openapi.json >&2
+    echo "ci: web/src/types or api/openapi.json is out of date: run the tests and commit the changes" >&2
+    return 1
+  }
+  npx -y @redocly/cli@2.77.0 lint api/openapi.json --config api/redocly.yaml
+}
+
+job_client() { (cd clients/typescript && pnpm install --frozen-lockfile && pnpm check); }
+
+job_web() {
+  (cd web && pnpm install --frozen-lockfile && pnpm build)
+  if ! here_cargo; then
+    echo "ci: no cargo here, so the browser tests are left to CI (they run against a release build of the deck)" >&2
+    return 0
+  fi
+  cargo build --release --locked -p quietdeck-server
+  (cd web && pnpm exec playwright install ${CI:+--with-deps} chromium && pnpm exec playwright test)
+}
+
+job_site() { (cd site && npm ci && npm run build && npm run check && npm run check:seo); }
+
+# The Mobile workflow runs these itself, in its own container with a retry for Gradle's fetches; here they run on
+# docspring-dev.
+job_mobile() { scripts/on-dev kmp test; }
+
+all=(lint rust client web site mobile)
+[ $# -gt 0 ] || set -- "${all[@]}"
+failed=()
+for job in "$@"; do
+  case " ${all[*]} " in *" $job "*) ;; *) echo "ci: no job named $job (${all[*]})" >&2; exit 2 ;; esac
+  echo "━━ $job" >&2
+  "job_$job" || failed+=("$job")
+done
+if [ ${#failed[@]} -gt 0 ]; then
+  echo "ci: failed: ${failed[*]}" >&2
+  exit 1
+fi
+echo "ci: all passed" >&2

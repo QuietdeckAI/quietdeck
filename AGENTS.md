@@ -14,6 +14,10 @@ before). Keep `NOTICE` up to date when you adapt code from another project.
 
 ## Builds and tests run on docspring-dev
 
+`mise run ci` (`scripts/ci`) runs what CI runs, in one command: lint, rust, client, web, site and mobile, or
+`scripts/ci <job>` for some. CI's jobs call the same script. Without cargo here, its Rust parts go through
+`scripts/on-dev` (without the coverage floor) and the browser tests are left to CI.
+
 Rust builds, tests and clippy run on docspring-dev, the home server, never on a Mac: the workspace's `target/` grew
 past 50 GB on Nathan's Mac and filled its disk. Use `scripts/on-dev test`, `scripts/on-dev clippy`,
 `scripts/on-dev check` and `scripts/on-dev build` (cargo arguments go after the command). `test` copies back the
