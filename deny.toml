@@ -46,7 +46,7 @@ unused-allowed-license = "allow"
 
 [bans]
 multiple-versions = "allow"
-# The crates depend on each other by path and none is published to crates.io, so path dependencies need no version.
+# The crates depend on each other by path and none is published to crates.io (publish = false, checked by scripts/check-package-contents), so path dependencies need no version.
 wildcards = "allow"
 
 [sources]

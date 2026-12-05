@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# What goes out in a package, checked before it does (sc-9617):
+# - the TypeScript client (clients/typescript): `npm pack --dry-run` lists exactly package.json, LICENSE, README.md
+#   and the client's tracked files under src/. A stray file (a test, a config, a local build) fails, and so does one
+#   that's tracked but left out of `files`.
+# - the crates: none goes to crates.io, and none could (quietdeck-server embeds web/dist, the node and solo include
+#   deploy/'s service files), so `cargo package --list` has nothing to check. Instead each crate says publish = false,
+#   through [workspace.package], so a `cargo publish` by mistake is refused.
+# - a release archive (release.yml's Package step, given its .tar.gz): one folder holding exactly the three binaries,
+#   each executable, and LICENSE, NOTICE and README.md.
+#
+#   scripts/check-package-contents              the client and the crates (scripts/lint packages)
+#   scripts/check-package-contents <tar.gz>     a release archive
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+fail() {
+  echo "check-package-contents: $*" >&2
+  exit 1
+}
+
+# Lines in the first list and not the second.
+missing() { comm -23 <(sort -u <<<"$1") <(sort -u <<<"$2"); }
+
+archive() {
+  local tarball=$1 listing names top extra absent
+  [ -f "$tarball" ] || fail "$tarball isn't a file"
+  listing=$(tar -tvzf "$tarball")
+  names=$(tar -tzf "$tarball" | sed 's|/$||')
+  top=$(cut -d/ -f1 <<<"$names" | sort -u)
+  [ "$(wc -l <<<"$top")" -eq 1 ] || fail "$tarball should hold one folder, not: $(paste -sd " " <<<"$top")"
+  local want
+  want=$(printf '%s\n' "$top" "$top"/{quietdeck-solo,quietdeck-node,quietdeck,LICENSE,NOTICE,README.md})
+  extra=$(missing "$names" "$want")
+  absent=$(missing "$want" "$names")
+  [ -z "$extra" ] || fail "$tarball holds what it shouldn't: $(paste -sd " " <<<"$extra")"
+  [ -z "$absent" ] || fail "$tarball is missing $(paste -sd " " <<<"$absent")"
+  for b in quietdeck-solo quietdeck-node quietdeck; do
+    grep -qE "^-..x.* $top/$b\$" <<<"$listing" || fail "$top/$b in $tarball isn't executable"
+  done
+  echo "check-package-contents: $tarball holds the three binaries, LICENSE, NOTICE and README.md."
+}
+
+client() {
+  local dir=clients/typescript packed want extra absent
+  packed=$(cd "$dir" && npm pack --dry-run --json --ignore-scripts 2>/dev/null | jq -r '.[0].files[].path')
+  [ -n "$packed" ] || fail "npm pack --dry-run in $dir listed nothing"
+  want=$(printf '%s\n' package.json LICENSE README.md; git -C "$dir" ls-files -- src)
+  extra=$(missing "$packed" "$want")
+  absent=$(missing "$want" "$packed")
+  [ -z "$extra" ] || fail "the client's package would include $(paste -sd " " <<<"$extra"): leave it out of files in $dir/package.json, or track it"
+  [ -z "$absent" ] || fail "the client's package would leave out $(paste -sd " " <<<"$absent"): add it to files in $dir/package.json"
+  echo "check-package-contents: the client packs $(wc -l <<<"$packed") files, as tracked."
+}
+
+crates() {
+  grep -qxF 'publish = false' <(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml) ||
+    fail "Cargo.toml's [workspace.package] should say publish = false: no crate goes to crates.io"
+  local f
+  for f in crates/*/Cargo.toml; do
+    grep -qxF 'publish.workspace = true' "$f" || fail "$f should say publish.workspace = true (publish = false, from the workspace)"
+  done
+  echo "check-package-contents: every crate says publish = false."
+}
+
+if [ $# -gt 0 ]; then
+  archive "$1"
+else
+  client
+  crates
+fi

@@ -8,6 +8,7 @@ edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/QuietdeckAI/quietdeck"
 rust-version = "1.99"
+publish = false
 
 [workspace.dependencies]
 quietdeck-types = { path = "crates/quietdeck-types" }
