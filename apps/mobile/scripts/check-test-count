@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# That a Gradle test task ran every test it should (sc-9617). Gradle passes a task that ran none: a target that stopped
+# compiling commonTest, a source set renamed, a filter left in. So this counts the tests in the task's JUnit results
+# and compares them with the @Test functions in the source sets it compiles (less any marked @Ignore), and fails on
+# fewer. A test that returns early on its own (ScreensTest without QUIETDECK_SCREENS) still counts as run.
+# From apps/mobile, after the task (kmp.sh test, and the Mobile workflow's iOS step):
+#
+#   scripts/check-test-count <task> <source set>...    e.g. jvmTest commonTest jvmTest
+set -euo pipefail
+task=$1
+shift
+results=shared/build/test-results/$task
+
+want=0
+for set in "$@"; do
+  dir=shared/src/$set
+  [ -d "$dir" ] || { echo "check-test-count: no source set $dir" >&2; exit 1; }
+  tests=$(grep -rhoE '^[[:space:]]*@Test\b' "$dir" | wc -l || true) # grep finds none: exit 1
+  ignored=$(grep -rhoE '^[[:space:]]*@Ignore\b' "$dir" | wc -l || true)
+  want=$((want + tests - ignored))
+done
+
+# Each suite's file starts <testsuite name="…" tests="N" skipped="M" …>.
+ran=0
+for f in "$results"/*.xml; do
+  [ -f "$f" ] || continue
+  head=$(grep -m1 -oE '<testsuite [^>]*>' "$f")
+  tests=$(sed -nE 's/.* tests="([0-9]+)".*/\1/p' <<<"$head")
+  skipped=$(sed -nE 's/.* skipped="([0-9]+)".*/\1/p' <<<"$head")
+  ran=$((ran + ${tests:-0} - ${skipped:-0}))
+done
+
+if [ "$ran" -lt "$want" ]; then
+  echo "check-test-count: $task ran $ran tests, but $* hold $want: some weren't compiled or were filtered out ($results)" >&2
+  exit 1
+fi
+echo "check-test-count: $task ran $ran tests ($* hold $want)."

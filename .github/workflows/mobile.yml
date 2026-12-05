@@ -18,6 +18,7 @@ on:
       - "apps/mobile/docker/**"
       - "apps/mobile/kmp-versions.env"
       - "apps/mobile/scripts/kmp.sh"
+      - "apps/mobile/scripts/check-test-count"
       - "scripts/on-dev"
       - ".github/workflows/mobile.yml"
   pull_request:
@@ -87,7 +88,7 @@ jobs:
       # The container writes Gradle's files as root, some readable by root only, and the cache step then can't read
       # them to save the cache ("Cannot open: Permission denied"): they become the runner's own first.
       - name: Gradle's files back to the runner
-        if: always()
+        if: ${{ !cancelled() }}
         run: sudo chown -R "$(id -u):$(id -g)" apps/mobile/.gradle-home || true
 
   ios:
@@ -114,7 +115,9 @@ jobs:
           key: kmp-ios-${{ hashFiles('apps/mobile/gradle/libs.versions.toml', 'apps/mobile/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/*.gradle.kts', 'apps/mobile/shared/build.gradle.kts', 'apps/mobile/androidApp/build.gradle.kts') }}
       - name: Shared tests (iOS simulator)
         working-directory: apps/mobile
-        run: ./gradlew --console=plain :shared:iosSimulatorArm64Test
+        run: |
+          ./gradlew --console=plain :shared:iosSimulatorArm64Test
+          scripts/check-test-count iosSimulatorArm64Test commonTest
       # A failed test's stack trace is only in Gradle's report.
       - name: The iOS test report
         if: failure()
@@ -180,7 +183,7 @@ jobs:
           visualci upload --platform "$PLATFORM" --prefix ios/ screenshots/ios
           visualci build finalize
       - name: Keep them with the run
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: iphone-screenshots
