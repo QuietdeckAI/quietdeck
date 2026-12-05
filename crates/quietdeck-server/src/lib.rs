@@ -271,6 +271,9 @@ fn well_known_body() -> serde_json::Value {
         "version": env!("CARGO_PKG_VERSION"),
         "api": openapi::API_VERSION,
         "phone_signin": "/phone",
+        // The commit the image was built from, public like the rest (the source is): scripts/smoke checks that a
+        // deploy really serves it. Null in a build without QUIETDECK_COMMIT.
+        "commit": state::COMMIT,
     })
 }
 
@@ -282,5 +285,6 @@ mod well_known_tests {
         assert_eq!(body["service"], "quietdeck");
         assert_eq!(body["api"], super::openapi::API_VERSION);
         assert_eq!(body["phone_signin"], "/phone");
+        assert_eq!(body["commit"], serde_json::json!(super::state::COMMIT));
     }
 }

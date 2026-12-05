@@ -1,0 +1,49 @@
+#!/bin/sh
+# The deck after a deploy, from outside it (sc-9617): it serves the commit just deployed, and its app, an asset of
+# the app, the API spec and the API's sign-in check all answer. POSIX sh and curl only, so it runs as is in Argo CD's
+# PostSync job (the curl image) as well as on any machine that reaches the deck.
+#
+#   scripts/smoke <deck URL> [<commit>]   commit: the 7-character one the image was built from; waits up to
+#                                         $SMOKE_WAIT seconds (default 300) for the deck to serve it
+set -eu
+base=${1:?usage: scripts/smoke <deck URL> [<commit>]}
+base=${base%/}
+want=${2:-}
+wait=${SMOKE_WAIT:-300}
+fail() {
+  echo "smoke: $*" >&2
+  exit 1
+}
+get() { curl -fsS -m 10 "$base$1"; }
+
+# 1. The deck, and the commit it serves: a rolling deploy answers from the old pod for a while.
+waited=0
+while :; do
+  about=$(get /.well-known/quietdeck 2>/dev/null || true)
+  case $about in *'"service":"quietdeck"'*) ;; *) about= ;; esac
+  if [ -n "$about" ] && { [ -z "$want" ] || case $about in *"\"commit\":\"$want\""*) true ;; *) false ;; esac; }; then
+    break
+  fi
+  [ "$waited" -lt "$wait" ] || fail "after ${wait}s the deck says ${about:-nothing} (wanted commit ${want:-any})"
+  sleep 5
+  waited=$((waited + 5))
+done
+echo "smoke: the deck answers${want:+, at $want}"
+
+# 2. Health.
+[ "$(get /healthz)" = ok ] || fail "/healthz isn't ok"
+
+# 3. The web app, and the first script it loads.
+page=$(get /) || fail "/ didn't answer"
+asset=$(printf '%s\n' "$page" | sed -n 's|.*src="\(/assets/[^"]*\.js\)".*|\1|p' | head -n 1)
+[ -n "$asset" ] || fail "/ names no /assets/*.js script"
+get "$asset" > /dev/null || fail "$asset didn't load"
+
+# 4. The API's spec.
+case $(get /api/v1/openapi.json) in *'"openapi"'*) ;; *) fail "/api/v1/openapi.json isn't an OpenAPI document" ;; esac
+
+# 5. The API itself, which wants a sign-in: 401, not a 404 or a 5xx.
+code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "$base/api/v1/inbox")
+[ "$code" = 401 ] || fail "/api/v1/inbox without a sign-in answered $code, not 401"
+
+echo "smoke: all passed"
