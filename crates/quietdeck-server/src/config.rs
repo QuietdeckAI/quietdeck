@@ -142,6 +142,17 @@ pub struct DeckConfig {
     pub session_starts_per_day: SessionStartCap,
     /// The Status board.
     pub status: StatusConfig,
+    /// The push relays phones may register with, for pings on the phone app (sc-9545). Left out: Fleetlayer's
+    /// ([`crate::phone_push::DEFAULT_RELAY`]); empty: no phone push. A phone can't make the deck call another address.
+    pub push_relays: Option<Vec<String>>,
+}
+
+impl DeckConfig {
+    /// The relays phones may use, without trailing slashes.
+    pub fn push_relays(&self) -> Vec<String> {
+        let list = self.push_relays.clone().unwrap_or_else(|| vec![crate::phone_push::DEFAULT_RELAY.to_string()]);
+        list.into_iter().map(|r| r.trim_end_matches('/').to_string()).collect()
+    }
 }
 
 /// deck.yaml `status:`, the Status board's settings.
