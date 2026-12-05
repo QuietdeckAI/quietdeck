@@ -25,7 +25,7 @@ curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
 expected=$(grep "  $name.tar.gz\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)
 if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum "$tmp/$name.tar.gz" | cut -d' ' -f1)
 else actual=$(shasum -a 256 "$tmp/$name.tar.gz" | cut -d' ' -f1); fi
-[ -n "$expected" ] && [ "$actual" = "$expected" ] || { echo "quietdeck: checksum mismatch for $name.tar.gz" >&2; exit 1; }
+if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then echo "quietdeck: checksum mismatch for $name.tar.gz" >&2; exit 1; fi
 tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
 lib="$HOME/.local/lib/quietdeck"
 mkdir -p "$lib" "$HOME/.local/bin"

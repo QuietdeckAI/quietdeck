@@ -3,7 +3,7 @@
 # Fleetlayer's scripts/lint (Apache-2.0, same owner), trimmed to Quietdeck's checks.
 #
 #   scripts/lint          all of them
-#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length, dupes, unused
+#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length, dupes, unused, shell
 #
 # Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
 # cargo-deny needs cargo; where there's none (the agents VM) it's skipped with a note, and CI runs it.
@@ -92,8 +92,23 @@ run_unused() {
   fi
   return "$status"
 }
+# Every shell script (by extension or shebang) with ShellCheck (.shellcheckrc), but Gradle's own wrapper. actionlint
+# runs it on the workflows' run: steps too.
+run_shell() {
+  local f scripts=()
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    case $f in
+      apps/mobile/gradlew) ;;
+      *.sh) scripts+=("$f") ;;
+      *.*) ;;
+      *) head -n 1 "$f" | grep -qE '^#!.*\b(bash|dash|sh)\b' && scripts+=("$f") ;;
+    esac
+  done < <(git ls-files)
+  shellcheck "${scripts[@]}"
+}
 
-all=(actions zizmor typos secrets deny audit docker js suppressions length dupes unused)
+all=(actions zizmor typos secrets deny audit docker js suppressions length dupes unused shell)
 [ $# -gt 0 ] || set -- "${all[@]}"
 failed=()
 for name in "$@"; do
