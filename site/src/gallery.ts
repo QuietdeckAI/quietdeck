@@ -14,14 +14,14 @@ export const MANIFEST = "https://app.visualci.com/g/docspring/quietdeck.json";
 // Titles, captions and order for the screens we know; anything new comes after them, under its own name.
 const KNOWN: Record<string, [string, string]> = {
   "web/inbox": ["Inbox", "Every email sorted into decisions for you and things to archive, each with what the agent proposes."],
-  "web/work": ["Work", "What your agents are waiting on you for: questions, approvals and reviews, newest first."],
+  "web/work": ["Work", "What your agents need from you, most urgent first: questions, approvals, reviews and anything due soon."],
   "web/status": ["Status", "What each agent is doing and how close it is to shipped."],
   "web/sessions": ["Sessions", "Every agent session on every machine, and what it last said."],
   "ios/inbox": ["Inbox", "Decide on your email from your phone: approve, change or archive."],
-  "ios/work": ["Work", "What your agents need from you, wherever you are."],
+  "ios/work": ["Work", "What your agents need from you, in the order it matters."],
   "ios/status": ["Status", "Each agent's progress at a glance."],
   "ios/sessions": ["Sessions", "Every session, and a tap to read or answer it."],
-  "ios/focus": ["Focus", "Everything that needs you, from the inbox and from your agents, in one list: what needs you, what's in progress and what's done."],
+  "ios/focus": ["Focus", "Everything waiting on you, one item at a time: answer it, approve it, then swipe to the next."],
   "ios/signin": ["Signing in", "Sign in to your own deck with a passkey or Fleetlayer's sign-in, or look around a demo deck."],
 };
 // The groups in the order the page shows them; a group VisualCI adds later comes after these.
