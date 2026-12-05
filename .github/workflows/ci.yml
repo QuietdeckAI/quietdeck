@@ -25,7 +25,13 @@ jobs:
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      # The tests, run once, under cargo-llvm-cov (mise.toml): they fail, or line coverage falls under the floor
+      # (sc-9617; 75.83% when it came in). Raise the floor as coverage rises; never lower it to let a change in.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: github:taiki-e/cargo-llvm-cov
+      - run: rustup component add llvm-tools
+      - run: cargo llvm-cov --workspace --locked --summary-only --fail-under-lines 75
       # ts-rs rewrites web/src/types during the tests: they must match what's committed.
       - name: TypeScript types are up to date
         run: |

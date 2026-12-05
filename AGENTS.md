@@ -43,7 +43,8 @@ rationed per file in `.lint-suppressions` (`scripts/check-suppressions`; Rust's 
 800 lines (`scripts/check-file-length`; the longer ones in `.file-lengths` may only shrink, and
 lower their line there when they do), no new duplicated block of 10 lines or more
 (jscpd, `.jscpd.json`; today's are fingerprinted in `.jscpd-baseline.json`, and one removed leaves it too), no unused file, export or dependency (Knip in `web/`, `clients/typescript` and `site/`, each
-with its `knip.jsonc`; cargo-shear on the crates, where there's cargo), ShellCheck on every shell script (`.shellcheckrc`), and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
+with its `knip.jsonc`; cargo-shear on the crates, where there's cargo), ShellCheck on every shell script (`.shellcheckrc`), CI's tests run under cargo-llvm-cov and fail below a
+line-coverage floor (75%, in `ci.yml`; raise it as coverage rises, never lower it), and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
 ignore that no longer matches fails, and each says when to look again), pnpm and npm audit, and hadolint on the
 Dockerfiles (`.hadolint.yaml`). CI's image job scans the built deck with Trivy (fixable high and critical
 vulnerabilities, forbidden licences; exceptions in `.trivyignore.yaml`, each with a reason and an `expired_at` at most
