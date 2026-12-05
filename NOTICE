@@ -12,6 +12,9 @@ licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/
 - The lint setup (mise.toml, scripts/lint, scripts/hook-tool, .github/workflows/lint.yml, .github/zizmor.yml,
   .github/dependabot.yml, deny.toml, _typos.toml, .betterleaksignore), from Fleetlayer's of the same names: trimmed to the checks Quietdeck runs, with
   Quietdeck's own exceptions.
+- crates/quietdeck-cli/src/skill_check.rs, from Fleetlayer's crates/fleetlayer-cli/src/skill_check.rs and
+  skill_commands.rs: for the quietdeck command and every Markdown file in the repo, and counting a command only where
+  one starts.
 
 The phone app (apps/mobile) is modelled on Fleetlayer's (apps/mobile there), Copyright 2026 Nathan Broadbent, Apache
 License 2.0. Adapted from it, each changed for Quietdeck's names, IDs and screens: the Gradle build
