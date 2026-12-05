@@ -15,6 +15,8 @@ licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/
 - crates/quietdeck-cli/src/skill_check.rs, from Fleetlayer's crates/fleetlayer-cli/src/skill_check.rs and
   skill_commands.rs: for the quietdeck command and every Markdown file in the repo, and counting a command only where
   one starts.
+- crates/quietdeck-server/src/phone_push.rs, from Fleetlayer's crates/fleetlayer-control/src/push.rs: for the deck's
+  phones and pings in place of a control plane's devices and notifications.
 
 site/scripts/check-seo.mjs is adapted from cigen's docs/scripts/check-seo.mjs (https://github.com/DocSpring/cigen),
 Copyright (c) 2025 DocSpring, Inc., licensed under the MIT License: changed for quietdeck.ai's address, npm and its one

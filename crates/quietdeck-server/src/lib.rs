@@ -26,6 +26,7 @@ pub mod openapi;
 pub mod ops;
 pub mod overseer;
 pub mod passkeys;
+pub mod phone_push;
 pub mod pings;
 pub mod presence;
 pub mod push;

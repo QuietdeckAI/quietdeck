@@ -7,9 +7,8 @@
 //! - A sign-in makes a browser session: a random token in an HttpOnly, SameSite=Strict cookie, stored hashed, good
 //!   while it's used at least once every 30 days.
 //! - The phone app signs in through a signed-in browser (sc-9230): the deck's `/phone` page asks for a one-time code
-//!   (`/auth/phone/code`) and hands it to the app, which swaps it for a token of its own (`/auth/phone/token`), sent
-//!   as `Authorization: Bearer qdp_…`. It's a session like a browser's, with the same 30 days, and keeps that
-//!   browser's passkey or Fleetlayer sign-in: removing the passkey signs the phone out too.
+//!   (`/auth/phone/code`) for the app to swap for a token of its own (`/auth/phone/token`), sent as `Authorization:
+//!   Bearer qdp_…`: a session like a browser's, 30 days, keeping that browser's passkey or Fleetlayer sign-in.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -38,12 +37,12 @@ use webauthn_rs::prelude::{
 use crate::auth::{Owner, normalise_code, random_bytes, sha256_hex};
 use crate::db::{Db, now_ms, ts, ts_opt};
 use crate::error::{AppError, AppResult, bad};
-use crate::openapi::Id;
 use crate::state::AppState;
+use crate::{openapi::Id, phone_push};
 
 pub const COOKIE_NAME: &str = "qd_auth";
 /// A browser session ends after this long unused.
-const IDLE_MS: i64 = 30 * 24 * 3600 * 1000;
+pub(crate) const IDLE_MS: i64 = 30 * 24 * 3600 * 1000;
 /// `last_seen_at` is written at most this often.
 const TOUCH_MS: i64 = 3600 * 1000;
 const CEREMONY_TTL: Duration = Duration::from_secs(300);
@@ -119,6 +118,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/auth/phone/token", post(phone_token))
         .api_route("/phones", get(phones))
         .api_route("/phones/{id}", delete(remove_phone))
+        .api_route("/phones/push", get(phone_push::offer).put(phone_push::set_push).delete(phone_push::drop_push))
 }
 
 /// The cookie's value, when the request has one.
