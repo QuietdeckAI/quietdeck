@@ -15,7 +15,6 @@ use hmac::{Hmac, KeyInit, Mac};
 use quietdeck_types::SessionRef;
 use quietdeck_types::api::Caller;
 use quietdeck_types::node::TokenClaims;
-use rand::RngCore;
 use sha2::{Digest, Sha256};
 
 use crate::db::{Db, now_ms};
@@ -32,9 +31,7 @@ pub fn sha256_hex(s: &str) -> String {
 }
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
-    let mut b = [0u8; N];
-    rand::rng().fill_bytes(&mut b);
-    b
+    rand::random()
 }
 
 pub fn new_node_token() -> String {

@@ -9,6 +9,10 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
+    # p256 moves with web-push-native, which is built on elliptic-curve 0.13: p256 0.14's types don't fit it.
+    ignore:
+      - dependency-name: p256
+        versions: [">=0.14"]
     groups:
       cargo: { patterns: ["*"] }
   - package-ecosystem: github-actions

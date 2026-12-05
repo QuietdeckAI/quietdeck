@@ -19,7 +19,7 @@ indexmap = "2"
 webauthn-rs = "0.6.2"
 # Signing the owner in through Fleetlayer's sign-in service (OpenID Connect with PKCE). Fleetlayer's own client, the
 # one pages and its Claude sign-in hub use; Apache-2.0, like Quietdeck.
-fleetlayer-oidc = { git = "https://github.com/fleetlayer/fleetlayer", tag = "v0.3.13" }
+fleetlayer-oidc = { git = "https://github.com/fleetlayer/fleetlayer", tag = "v0.3.15" }
 quietdeck-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -40,12 +40,14 @@ yaml_serde = "0.10.7"
 sha2 = "0.11"
 hmac = "0.13"
 subtle = "2.6"
-base64 = "0.22"
-rand = "0.9"
+base64 = "0.23"
+rand = "0.10"
 hex = "0.4"
 futures = "0.3"
 async-trait = "0.1"
 anyhow = "1"
+# p256 stays on 0.13 while web-push-native 0.5 is built on elliptic-curve 0.13: 0.14 doesn't fit its types
+# (dependabot.yml ignores it until then).
 p256 = "0.13.2"
 web-push-native = "0.5.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "query"] }
