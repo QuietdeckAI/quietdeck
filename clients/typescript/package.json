@@ -15,7 +15,7 @@
   },
   "scripts": {
     "generate": "openapi-typescript ../../api/openapi.json --output src/schema.ts --default-non-nullable false",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node node_modules/typescript-7/bin/tsc --noEmit",
     "check": "pnpm generate && git diff --exit-code -- src/schema.ts && pnpm version-matches && pnpm typecheck",
     "version-matches": "node -e \"const v=JSON.parse(require('fs').readFileSync('../../api/openapi.json','utf8')).info.version;if(!require('fs').readFileSync('src/index.ts','utf8').includes('API_VERSION = \\\"'+v+'\\\"')){console.error('src/index.ts API_VERSION isn\\'t the spec\\'s '+v);process.exit(1)}\""
   },
@@ -24,7 +24,8 @@
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "typescript-7": "npm:typescript@7.0.2"
   },
   "packageManager": "pnpm@10.18.3"
 }

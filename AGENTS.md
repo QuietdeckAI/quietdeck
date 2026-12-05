@@ -54,7 +54,7 @@ Dockerfiles (`.hadolint.yaml`). CI's image job scans the built deck with Trivy (
 vulnerabilities, forbidden licences; exceptions in `.trivyignore.yaml`, each with a reason and an `expired_at` at most
 six months out). Base images are pinned by digest as well as tag. Dependabot proposes
 updates weekly, grouped per ecosystem, once a release is 7 days old (`.github/dependabot.yml`); Rust, Node and TypeScript's major versions move by hand,
-everywhere at once. Pin anything by hand only at a version 7 days old, or Dependabot's cooldown can't resolve it. The
+everywhere at once. One exception: clients/typescript type-checks with TypeScript 7 (`typescript-7`, an alias) but keeps `typescript` 5 for openapi-typescript, whose generator needs TypeScript 5's compiler API (`ts.factory`), which 7's native compiler doesn't have. Pin anything by hand only at a version 7 days old, or Dependabot's cooldown can't resolve it. The
 tools' versions are pinned in `mise.toml` (`mise install` once). An exception goes in its
 tool's file with the reason: `_typos.toml`, `.github/zizmor.yml`, and for Betterleaks `.betterleaks.toml` (a value that
 recurs, allowed by value) or `.betterleaksignore` (a one-off finding in history, by fingerprint). Every action is pinned to a
