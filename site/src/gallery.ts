@@ -23,6 +23,7 @@ const KNOWN: Record<string, [string, string]> = {
   "ios/sessions": ["Sessions", "Every session, and a tap to read or answer it."],
   "ios/focus": ["Focus", "Everything waiting on you, one item at a time: answer it, approve it, then swipe to the next."],
   "ios/signin": ["Signing in", "Sign in to your own deck with a passkey or Fleetlayer's sign-in, or look around a demo deck."],
+  "ios/settings": ["Settings", "Light or dark, how long Approve waits before it sends, and which phones are signed in to your deck."],
 };
 // The groups in the order the page shows them; a group VisualCI adds later comes after these.
 const GROUPS = ["Web", "iOS"];
