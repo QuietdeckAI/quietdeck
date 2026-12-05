@@ -125,10 +125,11 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
                 when {
                     inbox == null && loaded.loading -> item(key = "quiet") { Quiet("Loading…") }
                     report == null && inbox != null -> item(key = "quiet") { Quiet("No report yet.") }
-                    report != null && read == null -> {}
                     report != null && report.finished -> item(key = "quiet") { Quiet("All done.") }
                 }
-                if (inbox != null && report != null && !report.finished) {
+                // Nothing until the model has read the report: an "end" item alone first would stay where it was as
+                // the blocks arrived above it (a lazy list keeps its first visible key), opening the list scrolled down.
+                if (inbox != null && report != null && !report.finished && read != null) {
                     val actions = Actions(model, doc, report, pending) { singles = singles + it }
                     itemsIndexed(blocks, key = { index, _ -> "b$index" }) { index, block ->
                         BlockView(block, first = index == 0, inbox = inbox, actions = actions)
