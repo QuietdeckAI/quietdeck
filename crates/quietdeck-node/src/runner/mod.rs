@@ -377,7 +377,7 @@ impl Runner {
         let acct =
             self.account_ctx(account).ok_or_else(|| format!("account {account} isn't in the runner's config"))?;
         let input = tools::render(&spec.input, &json!({"account": acct, "action": {"thread_id": thread_id}}))?;
-        let v = self.tools.call(spec, input).await?;
+        let v = tools::read(&*self.tools, spec, input).await?;
         let messages = v
             .get("messages")
             .and_then(Value::as_array)

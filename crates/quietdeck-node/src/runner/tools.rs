@@ -34,6 +34,30 @@ fn never_ran(error: &str) -> bool {
     error.starts_with("AppDiscoveryTimedOut ") && error.contains("Retryable (unchanged call): yes")
 }
 
+/// Whether a read failed in a way that may pass on another try: a gateway timeout or an unavailable upstream, or no
+/// answer in time. Only for reads, which change nothing, so sending one again is safe whatever its outcome was
+/// (sc-9714: a thread lookup's 504 handed a card back). One Executor already sent again ([`never_ran`]) isn't.
+fn transient(error: &str) -> bool {
+    !never_ran(error)
+        && ["(HTTP 502)", "(HTTP 503)", "(HTTP 504)", "didn't answer in time"].iter().any(|t| error.contains(t))
+}
+
+/// A tool call that only reads (a thread's messages), tried up to twice more when it fails [`transient`]ly.
+pub async fn read(tools: &dyn Tools, spec: &ToolSpec, input: Value) -> Result<Value, String> {
+    let mut result = tools.call(spec, input.clone()).await;
+    for wait in RETRY_WAITS {
+        match &result {
+            Err(e) if transient(e) => {
+                tracing::info!(error = %e, "a read failed on a timeout: trying it again");
+                tokio::time::sleep(wait).await;
+                result = tools.call(spec, input.clone()).await;
+            }
+            _ => break,
+        }
+    }
+    result
+}
+
 #[async_trait]
 pub trait Tools: Send + Sync {
     /// Run one tool with an input already filled in. Returns what the tool returned.
@@ -289,6 +313,39 @@ mod tests {
             !never_ran("Shortcut: 400 name contains 'AppDiscoveryTimedOut Retryable (unchanged call): yes'"),
             "an app's own text in the message"
         );
+    }
+
+    /// Fails with each error in turn, then answers.
+    struct Flaky(std::sync::Mutex<Vec<&'static str>>, std::sync::atomic::AtomicUsize);
+
+    #[async_trait]
+    impl Tools for Flaky {
+        async fn call(&self, _: &ToolSpec, _: Value) -> Result<Value, String> {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            match self.0.lock().unwrap().pop() {
+                Some(e) => Err(e.into()),
+                None => Ok(json!({"messages": []})),
+            }
+        }
+    }
+
+    /// Whether a read that fails with `errors` (last first) gets through, and in how many tries.
+    async fn tries(errors: Vec<&'static str>) -> (bool, usize) {
+        let spec = ToolSpec { path: Some("p".into()), gog: None, command: None, input: Value::Null };
+        let t = Flaky(std::sync::Mutex::new(errors), Default::default());
+        let r = read(&t, &spec, json!({})).await;
+        (r.is_ok(), t.1.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn a_read_that_times_out_is_tried_again_and_a_refusal_is_not() {
+        let gateway = "Upstream timed out (HTTP 504): the outcome is unknown. Retryable (unchanged call): no.";
+        assert_eq!(tries(vec![gateway]).await, (true, 2), "a 504 on a read: tried again");
+        assert_eq!(tries(vec!["Executor didn't answer in time", gateway]).await, (true, 3));
+        assert_eq!(tries(vec![gateway, gateway, gateway]).await, (false, 3), "three tries, then handed back");
+        assert_eq!(tries(vec!["HTTP 404"]).await, (false, 1), "a refusal isn't retried");
+        let discover = "AppDiscoveryTimedOut (HTTP 504): … Retryable (unchanged call): yes.";
+        assert_eq!(tries(vec![discover]).await, (false, 1), "Executor already sent that one again");
     }
 
     #[test]
