@@ -175,7 +175,8 @@ private fun ApproveButton(
             settling = false
         }
     }
-    val now = now(every = 250)
+    // Ticking only for the countdown: four recompositions a second on every kept report screen otherwise.
+    val now = if (approving != null) now(every = 250) else 0L
     Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,

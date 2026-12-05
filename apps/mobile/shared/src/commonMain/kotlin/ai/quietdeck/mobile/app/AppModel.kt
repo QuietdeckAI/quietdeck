@@ -52,15 +52,6 @@ sealed interface Screen {
     data class OnDeck(val address: String, val demo: Boolean) : Screen
 }
 
-/** An answer waiting out its undo window, on the report of document `doc`. */
-data class Pending(val doc: String, val answer: ReportAnswerAdd, val queued: Boolean = false)
-
-/** A note shown as a toast; each has its own ID, so the same words twice are two toasts. */
-data class Toast(val id: Long, val text: String, val undo: (() -> Unit)? = null, val ms: Long = 4_000)
-
-/** Something loaded from the deck: not yet, what it answered, or why it couldn't. Kept while a refresh runs. */
-data class Loaded<T>(val value: T? = null, val problem: String? = null, val loading: Boolean = false)
-
 /**
  * The app's state, the same on both platforms: whether it's signed in, the deck's client, and what the screens show.
  * Signing in opens the deck's `/phone` page in the sign-in sheet; the page hands back a one-time code, swapped here
@@ -161,6 +152,12 @@ class AppModel(
     private var http: HttpClient? = null
     private var listening: Job? = null
 
+    /** The event stream's changes, refreshed in passes ([EventBatches]). */
+    private val events = EventBatches(scope) { refreshFor(it) }
+
+    /** What's being fetched now, by key ([Fetching]). */
+    private val inFlight = mutableMapOf<String, Fetching>()
+
     /** Opens on the deck the phone signed in to last, if it still has its token. */
     fun start() {
         val address = phone.settings.read(ADDRESS) ?: return
@@ -255,40 +252,43 @@ class AppModel(
      * Each document's report comes too, once the list of documents is in ([refreshDocuments]).
      */
     fun refresh() {
-        for (doc in _reports.value.keys + INBOX + documentSlugs()) refreshReport(doc)
-        refreshDocuments()
-        // The undo window answers wait for is the deck's setting.
-        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
-        refreshBoard()
-        refreshSessions()
+        for (doc in _reports.value.keys + INBOX + documentSlugs()) refreshReport(doc, shown = false)
+        refreshDocuments(shown = false)
+        deckSettings(shown = false) // the undo window answers wait for is the deck's setting
+        refreshBoard(shown = false)
+        refreshSessions(shown = false)
     }
 
     private fun documentSlugs() = _documents.value.value.orEmpty().map { it.slug }
 
-    fun refreshReport(doc: String) = load(
+    /** `shown`: the person asked (pull to refresh), so the list shows it's loading; a background refresh doesn't. */
+    fun refreshReport(doc: String, shown: Boolean = true) = load(
         doc,
         { _reports.value[doc] ?: Loaded() },
         { v -> _reports.value = _reports.value + (doc to v) },
         { cache?.write(Cache.REPORT + doc, Inbox.serializer(), it) },
+        shown = shown,
     ) { it.inbox(doc) }
 
     /** The deck's documents, then the report of each one not loaded yet, so every tab is ready before it's opened. */
-    fun refreshDocuments() = load(
+    fun refreshDocuments(shown: Boolean = true) = load(
         "documents",
         { _documents.value },
         { _documents.value = it },
         { cache?.write(DOCUMENTS, DOCUMENT_LIST, it) },
         then = { docs -> docs.forEach { want(it.slug) } },
+        shown = shown,
     ) { it.documents() }
 
-    fun refreshBoard() = load("board", { _board.value }, { _board.value = it }, { cache?.write(BOARD, Board.serializer(), it) }) { it.board() }
+    fun refreshBoard(shown: Boolean = true) =
+        load("board", { _board.value }, { _board.value = it }, { cache?.write(BOARD, Board.serializer(), it) }, shown = shown) { it.board() }
 
-    fun refreshSessions() =
-        load("sessions", { _sessions.value }, { _sessions.value = it }, { cache?.write(SESSIONS, SESSION_LIST, it) }) { it.sessions() }
+    fun refreshSessions(shown: Boolean = true) =
+        load("sessions", { _sessions.value }, { _sessions.value = it }, { cache?.write(SESSIONS, SESSION_LIST, it) }, shown = shown) { it.sessions() }
 
     /** Settings opening: the deck's settings and its phones, fetched each time, since another device may change them. */
     fun refreshSettings() {
-        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
+        deckSettings()
         load("phones", { _phones.value }, { _phones.value = it }, {}) { it.phones() }
     }
 
@@ -361,10 +361,20 @@ class AppModel(
         set: (Loaded<T>) -> Unit,
         keep: (T) -> Unit,
         then: (T) -> Unit = {},
+        shown: Boolean = true,
         fetch: suspend (DeckClient) -> T,
     ) {
         val client = client ?: return
-        set(now().copy(loading = true))
+        // A list shows it's loading when the person asked, or when it has nothing to show yet; a background refresh
+        // changes nothing on screen until something new arrives.
+        val showing = shown || now().value == null
+        if (showing && !now().loading) set(now().copy(loading = true))
+        // One fetch per key at a time: asked again meanwhile, it runs once more after this one (its answer is newer).
+        inFlight[what]?.let {
+            it.again = true
+            return
+        }
+        val mine = Fetching().also { inFlight[what] = it }
         _loads.update { it + 1 }
         scope.launch {
             val next = try {
@@ -376,15 +386,20 @@ class AppModel(
                 Loaded(now().value, e.message)
             } finally {
                 _loads.update { it - 1 }
+                if (inFlight[what] === mine) inFlight.remove(what)
             }
             // Signed out or moved to another deck meanwhile: what came back is for the old one.
-            if (this@AppModel.client === client) {
-                set(next)
-                val value = next.value.takeIf { next.problem == null } ?: return@launch
-                then(value)
-                // The phone's copy, written off the main thread, unless the phone signed out or moved deck meanwhile.
-                withContext(work) { writing.withLock { if (this@AppModel.client === client) keep(value) } }
-            }
+            if (this@AppModel.client !== client) return@launch
+            // The same as on screen (most refreshes): nothing is set, so nothing recomposes. Compared off the main thread.
+            val current = now()
+            val same = withContext(work) { next.value == current.value && next.problem == current.problem }
+            if (!same) set(next) else if (current.loading) set(current.copy(loading = false))
+            if (mine.again) load(what, now, set, keep, then, shown = false, fetch)
+            val value = next.value.takeIf { next.problem == null } ?: return@launch
+            then(value)
+            if (same) return@launch
+            // The phone's copy, written off the main thread, unless the phone signed out or moved deck meanwhile.
+            withContext(work) { writing.withLock { if (this@AppModel.client === client) keep(value) } }
         }
     }
 
@@ -681,16 +696,19 @@ class AppModel(
         }
     }
 
+    private fun deckSettings(shown: Boolean = true) =
+        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = shown) { it.settings() }
+
     /** What each kind of change makes stale (web/src/lib/events.ts's STALE). */
-    private fun changed(what: String) {
-        if (what in REPORT_CHANGES) for (doc in _reports.value.keys) refreshReport(doc)
-        if (what in setOf("documents", "all")) refreshDocuments()
-        if (what in setOf("settings", "all")) {
-            load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
-        }
-        if (what in setOf("sessions", "all")) {
-            refreshBoard()
-            refreshSessions()
+    internal fun changed(what: String) = events.add(what)
+
+    private fun refreshFor(kinds: Set<String>) {
+        if (kinds.any { it in REPORT_CHANGES }) for (doc in _reports.value.keys) refreshReport(doc, shown = false)
+        if (kinds.any { it in setOf("documents", "all") }) refreshDocuments(shown = false)
+        if (kinds.any { it in setOf("settings", "all") }) deckSettings(shown = false)
+        if (kinds.any { it in setOf("sessions", "all") }) {
+            refreshBoard(shown = false)
+            refreshSessions(shown = false)
         }
     }
 
@@ -716,6 +734,8 @@ class AppModel(
     private fun close() {
         listening?.cancel()
         listening = null
+        events.cancel()
+        inFlight.clear()
         draining?.cancel()
         draining = null
         _outbox.value = emptyList()

@@ -2,6 +2,8 @@ package ai.quietdeck.mobile.app
 
 import ai.quietdeck.mobile.DemoPhone
 import ai.quietdeck.mobile.demo.DemoDeck
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -9,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -83,6 +86,32 @@ class ActionTests {
         assertEquals(listOf("inbox", "work"), model.documents.first { it.value != null }.value!!.map { it.slug })
         model.report("work")
         model.report(AppModel.INBOX)
+    }
+
+    @Test
+    fun aBurstOfEventsIsOneRefreshAndAnAnswerWithNothingNewChangesNothing() = runTest {
+        // 60 agents posting their status sent the phone an event each, and each refetched every report: the main
+        // thread kept re-rendering what hadn't changed (6 Dec 2026). Now a burst is one pass, and a same answer is
+        // never set, so nothing on screen recomposes.
+        var asked = 0
+        val http = { DemoDeck.http().also { c -> c.plugin(HttpSend).intercept { r -> asked++; execute(r) } } }
+        val model = AppModel(DemoPhone, backgroundScope, http, 200).also { it.demo() }
+        model.report("work")
+        model.report(AppModel.INBOX)
+        model.board.first { it.value != null && !it.loading }
+        model.sessions.first { it.value != null && !it.loading }
+        testScheduler.advanceTimeBy(5_000)
+        val reports = model.reports.value
+        asked = 0
+        repeat(50) { model.changed("sessions") }
+        testScheduler.advanceTimeBy(EventBatches.SETTLE_MS + 100)
+        testScheduler.runCurrent()
+        assertEquals(reports.size + 2, asked, "each report, the board and the sessions, once")
+        testScheduler.advanceTimeBy(EventBatches.GAP_MS * 3)
+        assertEquals(reports.size + 2, asked, "and no second pass")
+        // The reports (what re-renders markdown) are untouched. The demo deck stamps board and session times from
+        // the real clock on each request, so those answers really do differ here.
+        assertSame(reports, model.reports.value)
     }
 
     @Test
