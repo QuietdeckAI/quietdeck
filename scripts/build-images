@@ -13,7 +13,10 @@
 # Where Fleetlayer's leases are set up (fleetlayer-dev-slot), it takes a heavy build slot on docspring-dev first and
 # always waits, holding the slot until the images are pushed.
 set -euo pipefail
-host=docspring-dev.hs
+# QUIETDECK_DEV_HOST=<ssh host> QUIETDECK_DEV_SLOT=<lease kind> build elsewhere while docspring-dev is down, as with
+# scripts/on-dev (the box needs Docker, a Harbor login and /opt/code/quietdeck).
+host=${QUIETDECK_DEV_HOST:-docspring-dev.hs}
+export FLEETLAYER_DEV_SLOT_RESOURCE=${QUIETDECK_DEV_SLOT:-docspring-dev}
 wait=
 if [ "${1:-}" = --wait ]; then wait=1; shift; fi
 sha=$(git rev-parse --short=7 "${1:-HEAD}")
@@ -24,7 +27,7 @@ if command -v fleetlayer-dev-slot >/dev/null; then
   wait=1
 fi
 git archive "$sha" |
-  ssh "$host" 'cd /opt/code/quietdeck/src && find . -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} + && tar -x -m -C .' 2>&1 |
+  ssh "$host" 'mkdir -p /opt/code/quietdeck/src && cd /opt/code/quietdeck/src && find . -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} + && tar -x -m -C .' 2>&1 |
   grep -v setlocale || true
 ssh "$host" "SHA=$sha bash -s" > /dev/null 2>&1 <<'EOF' &
 cd /opt/code/quietdeck/src
