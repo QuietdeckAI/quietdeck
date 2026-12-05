@@ -12,7 +12,9 @@
 //! person's answer then). The first refresh after they return covers what finished meanwhile.
 //!
 //! `/healthz/overseer` fails while the watch has stopped ticking, or while the last wake-up couldn't be delivered for
-//! ten minutes, so an uptime checker sees a watch that's up but no longer reaching its agent.
+//! ten minutes, so an uptime checker sees a watch that's up but no longer reaching its agent; and, from the tasks due
+//! ([`crate::due`]), while one has stayed off Work two hours after the overseer was told, or the runner's list of
+//! them has stopped coming.
 
 use std::time::Duration;
 
@@ -216,6 +218,9 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<()> {
                 record_error(&state.db, &format!("{to}: {e}")).await?;
             }
         }
+    }
+    if let Err(e) = crate::due::check(state, now).await {
+        tracing::warn!(error = %e, "checking the tasks due against Work");
     }
     Ok(())
 }
@@ -448,6 +453,10 @@ pub async fn report(db: &Db, now: i64) -> anyhow::Result<(bool, Value)> {
     if let Some(p) = crate::board::problem(now) {
         problems.push(p);
     }
+    let (due_problems, due_missing) = crate::due::problems(db, now).await?;
+    if docs > 0 {
+        problems.extend(due_problems);
+    }
     let ok = problems.is_empty();
     Ok((
         ok,
@@ -457,6 +466,7 @@ pub async fn report(db: &Db, now: i64) -> anyhow::Result<(bool, Value)> {
             "ticked_at": row.as_ref().map(|r| iso(r.0)),
             "told_at": row.as_ref().and_then(|r| r.1).map(iso),
             "error": row.as_ref().and_then(|r| r.2.clone()),
+            "due_missing": due_missing,
             "problems": problems,
         }),
     ))

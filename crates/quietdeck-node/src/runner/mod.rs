@@ -11,6 +11,7 @@
 
 mod config;
 mod deck;
+mod due;
 mod gog;
 mod headless;
 mod intercom;
@@ -895,6 +896,28 @@ impl Runner {
         self.deck.health(health).await;
     }
 
+    /// The person's own task board: what's overdue, due soon or a bill goes to the deck, which checks it's on Work
+    /// (sc-9098). A list that fails is logged and sent nowhere, so the deck's list only ages.
+    pub async fn sync_due(&self) {
+        let Some(w) = &self.cfg.due_watch else { return };
+        let tz = self.cfg.time_zone().unwrap_or_else(|_| jiff::tz::TimeZone::system());
+        let today = tz.to_datetime(jiff::Timestamp::now()).date();
+        let listed = match tools::render(&w.list.input, &due::context(w, today)) {
+            Ok(input) => self.tools.call(&w.list, input).await,
+            Err(e) => Err(e),
+        };
+        let tasks = match listed.map(|v| due::pick(&v, w, today, &tz)) {
+            Ok(Some(tasks)) => tasks,
+            Ok(None) => return tracing::warn!("runner: the due-task list's answer holds no list"),
+            Err(e) => return tracing::warn!(error = %e, "runner: listing the tasks that are due"),
+        };
+        let count = tasks.len();
+        match self.deck.tasks_due(tasks).await {
+            Ok(()) => tracing::debug!(count, "runner: tasks due sent to the deck"),
+            Err(e) => tracing::warn!(error = %e, "runner: sending the tasks that are due"),
+        }
+    }
+
     /// The support inbox, on its own interval (the mail watch's tick drives it).
     async fn check_intercom(&self, state: &mut MailState) {
         let Some(watch) = &self.cfg.intercom_watch else { return };
@@ -1483,6 +1506,15 @@ pub fn spawn(runner: Arc<Runner>) -> RunnerHandle {
         // The Drafts tab's list, every 5 minutes (and at start).
         let mut drafts_tick = tokio::time::interval(Duration::from_secs(300));
         drafts_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // The tasks due, on `runner.due_watch.every` (and soon after start, once the deck link is up).
+        let due_every = task
+            .cfg
+            .due_watch
+            .as_ref()
+            .and_then(|w| config::parse_duration(&w.every).ok())
+            .unwrap_or(Duration::from_secs(3600));
+        let mut due_tick = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(60), due_every);
+        due_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 s = rx.recv() => match s {
@@ -1497,6 +1529,7 @@ pub fn spawn(runner: Arc<Runner>) -> RunnerHandle {
                     None => return,
                 },
                 _ = drafts_tick.tick() => task.sync_drafts().await,
+                _ = due_tick.tick(), if task.cfg.due_watch.is_some() && task.deck.connected() => task.sync_due().await,
                 _ = tick.tick() => {
                     if !task.deck.connected() {
                         tracing::debug!("not connected to the deck yet: mail waits for the next check");

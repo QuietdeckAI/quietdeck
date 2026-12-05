@@ -489,3 +489,17 @@ build works again (4 December, sc-9230).
   Fleetlayer. Lives in `crates/quietdeck-node/src/control.rs` (`named_apart_from_its_tab`). Tested by
   `a_start_named_apart_from_its_tab_is_refused_where_fleetlayer_answers`, against a fake Fleetlayer socket and a
   missing one. Open: nothing; no Quietdeck client sets a separate name.
+
+- **Nothing gets dropped: due tasks are checked against Work (sc-9098, 5 Dec 2026).** Bills triage added to Nathan's
+  Tasks sat unseen for two weeks: the deadline was only in the title, and nothing compared the board with what Work
+  showed. Now a task card can carry `due` (the runner sets the story's deadline, at noon in `runner.timezone`), and
+  `runner.due_watch` lists the board hourly; the deck tells Work's writer about any overdue or due-soon task not on Work,
+  and `/healthz/overseer` names apart a task off Work for 2 hours and a list that stopped coming. The deck holds no
+  tracker credentials, so the runner (which has them) lists and the deck compares. Lives in
+  `crates/quietdeck-node/src/runner/due.rs`, `crates/quietdeck-server/src/due.rs`, docs/configuration.md. Tested by
+  `overdue_due_soon_and_bills_count_and_nothing_done_or_far_off_does`, `a_list_reads_at_the_top_or_under_data` and
+  `a_due_task_missing_from_work_is_tracked_until_it_appears_and_a_stale_list_shows_apart`. Open: the triage runner's
+  node.yaml needs `due_watch` and the task tools' `deadline` input once the node-bin is out.
+- **rustfmt with no rustfmt on the VM.** `scripts/on-dev fmt` only checks. To apply it, run `cargo fmt --all` in the
+  synced checkout on docspring-dev (`/opt/code/quietdeck/checkouts/<worktree>`, cargo in `~/.cargo/bin`) and rsync the
+  changed files back.

@@ -33,6 +33,10 @@ pub struct RunnerConfig {
     /// A support inbox as a source (Intercom): conversations waiting on a reply wake the agent like new mail.
     #[serde(default)]
     pub intercom_watch: Option<IntercomWatchConfig>,
+    /// The person's own task board, listed hourly: the open tasks overdue, due within `days` or labelled as a bill
+    /// go to the deck, which checks each is on Work (sc-9098).
+    #[serde(default)]
+    pub due_watch: Option<DueWatchConfig>,
     /// Hours when the agent isn't woken: new mail waits, and the first check after them sends one wake-up with
     /// everything (the morning's catch-up round). A stopgap until Fleetlayer's presence plugin says when the person
     /// is around (Nathan, 28 Nov 2026: pause overnight, catch up at 08:00).
@@ -239,6 +243,33 @@ pub struct IntercomWatchConfig {
     /// `${starting_after}`: `{conversations: [{id, state, updated_at, waiting_since}], next}`. A conversation with no
     /// `waiting_since` (answered, or closed) doesn't wake the agent.
     pub conversations: ToolSpec,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DueWatchConfig {
+    #[serde(default = "default_due_every")]
+    pub every: String,
+    /// Due within this many days counts, as does anything overdue.
+    #[serde(default = "default_due_days")]
+    pub days: u32,
+    /// Labels that mark a bill, which counts whatever its deadline (`[bill]`); none by default.
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// Lists the board's stories, with `${today}` and `${until}` (`YYYY-MM-DD`) for a tool that can narrow by date:
+    /// a list of `{id, name, deadline, labels, completed, archived}` (Shortcut's story shape), at the top or under
+    /// `body`, `data` or `stories`. The runner drops what's done, archived or not due. Use a tool that answers every
+    /// match at once (Shortcut's `queryStories`, not the 25-a-page `searchStories`): an answer with a `next` page is
+    /// refused, never sent as the whole list.
+    pub list: ToolSpec,
+}
+
+fn default_due_every() -> String {
+    "1h".into()
+}
+
+fn default_due_days() -> u32 {
+    14
 }
 
 /// One tool: an Executor app tool by path, a command that reads the input as JSON on stdin and prints JSON, or a
@@ -509,6 +540,13 @@ impl RunnerConfig {
                 ));
             }
             specs.push(("intercom_watch.conversations".into(), &w.conversations));
+        }
+        if let Some(w) = &self.due_watch {
+            parse_duration(&w.every).map_err(|e| format!("runner.due_watch.every: {e}"))?;
+            if !(1..=366).contains(&w.days) {
+                return Err("runner.due_watch.days must be between 1 and 366".into());
+            }
+            specs.push(("due_watch.list".into(), &w.list));
         }
         for (name, s) in [("send_as", &self.send_as), ("thread", &self.thread), ("labels", &self.labels)] {
             if let Some(s) = s {

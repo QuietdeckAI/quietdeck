@@ -112,6 +112,9 @@ runner:
     move: { path: tools.google.gmail.modify, input: { account: "${account.address}", threadIds: "${thread_ids}", addLabels: ["${lease.label}"], archive: true, read: true } }
   # Hours when the agent isn't woken: overnight mail waits for one catch-up wake-up after them.
   quiet_hours: { from: "23:00", to: "08:00", tz: Pacific/Auckland }
+  # timezone: Pacific/Auckland                  # the person's zone for task due dates; the machine's when unset
+  # due_watch:                                  # tasks overdue or due within 14 days must be on Work (sc-9098)
+  #   list: { path: tools.shortcut.stories.queryStories, input: { accountId: acc_<shortcut account>, input: { body: { group_id: <the board's team>, workflow_state_types: [unstarted, started, backlog], archived: false, deadline_end: "${until}T23:59:59Z" } } } }   # unpaged; a paged answer is refused
   # A support inbox as a source (Intercom): every 2 minutes, open conversations waiting on a reply wake the agent like
   # new mail, by ID; the agent reads them with its own tools. `account` is the deck's account for it (deck.yaml's
   # `{ id: intercom, label: Intercom }`), not one of `accounts` above. Closing one is the `close_conversation` tool.
