@@ -19,11 +19,11 @@ if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null; then
 fi
 # rustfmt follows a file's `mod` lines to the files they name, so the rest of each crate's Rust files go along too
 # (fmt-rust failed on runner/mod.rs alone, sc-9714); only the files named here are formatted and come back.
-crates=$(printf '%s\n' "$@" | sed -n 's|^\(crates/[^/]*\)/.*|\1|p' | sort -u)
-context=$( [ -z "$crates" ] || git ls-files -- $(printf '%s/*.rs ' $crates))
+mapfile -t crates < <(printf '%s\n' "$@" | sed -n 's|^\(crates/[^/]*\)/.*|\1/*.rs|p' | sort -u)
+context=()
+[ ${#crates[@]} -eq 0 ] || mapfile -t context < <(git ls-files -- "${crates[@]}")
 printf -v named '%q ' "$@"
-# shellcheck disable=SC2086 # word splitting is wanted: these are file lists
-tar -c rust-toolchain.toml rustfmt.toml $context "$@" 2>/dev/null |
+tar -c rust-toolchain.toml rustfmt.toml "${context[@]}" "$@" 2>/dev/null |
   ssh -o BatchMode=yes "$host" "set -e; d=\$(mktemp -d); trap 'rm -rf \$d' EXIT; cd \$d; tar -x
     export PATH=\$HOME/.cargo/bin:\$PATH
     rustfmt --edition 2024 $named >&2; tar -c $named" 2> >(grep -v setlocale >&2) |
