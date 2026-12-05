@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** An answer waiting out its undo window, on the report of document `doc`. */
 data class Pending(val doc: String, val answer: ReportAnswerAdd, val queued: Boolean = false)
@@ -59,3 +62,6 @@ internal class EventBatches(private val scope: CoroutineScope, private val pass:
         const val GAP_MS = 2_000L
     }
 }
+
+/** The undo window the deck's settings say, in seconds (3 until they've come, as the web app has it). */
+val JsonObject?.undoSeconds: Int get() = (this?.get(AppModel.UNDO_SECONDS) as? JsonPrimitive)?.intOrNull ?: AppModel.UNDO_SECONDS_BEFORE

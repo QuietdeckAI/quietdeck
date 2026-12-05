@@ -11,3 +11,6 @@
 /out/
 /local.properties
 /iosApp/iosApp/Info.plist
+/iosApp/iosApp/*.entitlements
+/iosApp/NotificationService/Info.plist
+/iosApp/NotificationService/*.entitlements
