@@ -363,6 +363,35 @@ pub struct PushConfig {
     pub public_key: Option<String>,
 }
 
+/// The phone app's push registration (`PUT /phones/push`): the relay it registered with, its handle there, and the age
+/// post-quantum recipient (`age1pq1…`) pushes are sealed to; the identity stays on the phone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]
+#[ts(export)]
+pub struct PhonePush {
+    #[garde(length(min = 1, max = 200), pattern("^https://"))]
+    pub relay: String,
+    #[garde(length(min = 4, max = 100), pattern("^ph_[A-Za-z0-9_-]+$"))]
+    pub handle: String,
+    #[garde(length(min = 10, max = 4000), pattern("^age1pq1"))]
+    pub recipient: String,
+}
+
+/// `GET /phones/push`: the relays the deck pushes through (the first preferred; empty: no phone push), and whether
+/// this phone is registered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct PhonePushOffer {
+    pub relays: Vec<String>,
+    pub on: bool,
+}
+
+/// Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export)]
+pub struct PhonePushState {
+    pub push: bool,
+}
+
 /// A browser's push subscription (`PushSubscription.toJSON()`, flattened), with a name for the device.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]
 #[ts(export)]
