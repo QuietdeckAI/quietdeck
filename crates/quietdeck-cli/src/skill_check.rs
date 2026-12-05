@@ -1,6 +1,7 @@
 //! Skills, the agent instructions and the docs name `quietdeck …` commands that agents and people run as written. This
 //! test checks every one against the command line's own definition, so a renamed command or flag fails here, not in an
 //! agent's session (sc-9617). Adapted from Fleetlayer's skill_check.rs and skill_commands.rs (Apache-2.0, same owner).
+//! Only the repo's own files: skills installed elsewhere (a person's ~/.claude/skills) aren't seen.
 
 use std::path::{Path, PathBuf};
 
@@ -143,6 +144,13 @@ fn check(args: &[String]) -> Option<String> {
             value_next = !a.contains('=') && known.get_action().takes_values();
             continue;
         }
+        if let Some(short) = a.strip_prefix('-').filter(|f| f.chars().count() == 1).and_then(|f| f.chars().next()) {
+            let Some(known) = at.get_arguments().find(|arg| arg.get_short() == Some(short)) else {
+                return Some(format!("`{}` has no flag -{short}", path.join(" ")));
+            };
+            value_next = known.get_action().takes_values();
+            continue;
+        }
         if !walking || a.starts_with('-') {
             continue;
         }
@@ -195,6 +203,8 @@ fn the_check_catches_what_it_should() {
     assert_eq!(check(&w("H=$(quietdeck auth headers)")), None);
     assert!(check(&w("FOO=1 quietdeck nosuchthing")).unwrap().contains("no subcommand nosuchthing"));
     assert_eq!(check(&w("quietdeck card …")), None);
+    assert!(check(&w("quietdeck -x val sessions")).unwrap().contains("no flag -x"));
+    assert_eq!(check(&w("quietdeck -h")), None);
     assert_eq!(code("run `quietdeck cards` then `quietdeck marks`").len(), 2);
 }
 
