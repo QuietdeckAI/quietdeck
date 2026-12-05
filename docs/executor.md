@@ -84,7 +84,8 @@ In an input, `${...}` names a value: `account.address`, `account.<var>` from the
 from the approved action (plus `action.story_number`, the number in a story or task's `story_id` such as `sc-1234`,
 for trackers whose tools take a number, and `action.agent_labels`, `["agent:<tab>"]` when a task names the tab that
 works on it, or as `action.agent_label_objects`, `[{"name": "agent:<tab>"}]`; and `action.due_deadline`, a task's
-`due` date at noon on the runner machine's clock as a timestamp, for a tracker's deadline: Shortcut's `deadline`),
+`due` date at noon in `runner.timezone` (the machine's own zone when unset: set it on a UTC server, or Shortcut
+shows the day before or after) as a timestamp, for a tracker's deadline: Shortcut's `deadline`),
 `card.<field>` (`id`, `thread_key`,
 `last_message_ref`, `subject`), `board.<field>` for a
 story, and `history_id` and `page_token` for the mail watch. A string that's only a placeholder keeps the value's
