@@ -65,6 +65,10 @@ pub trait DeckApi: Send + Sync {
     ) -> Result<Vec<quietdeck_types::mail::LeftCard>, String> {
         Ok(vec![])
     }
+    /// The tasks on the person's board that are overdue, due soon or bills, replacing the deck's list (sc-9098).
+    async fn tasks_due(&self, _tasks: Vec<quietdeck_types::node::DueTask>) -> Result<(), String> {
+        Ok(())
+    }
     /// The runner's health, after each mail check. A deck that doesn't take it is never sent it.
     async fn health(&self, _health: quietdeck_types::node::RunnerHealth) {}
     /// Whether the deck can be reached now. Mail isn't checked until it can: a wake-up the agent acts on needs the
@@ -226,6 +230,9 @@ impl DeckApi for LinkDeck {
         back: Vec<quietdeck_types::mail::LeftThread>,
     ) -> Result<Vec<quietdeck_types::mail::LeftCard>, String> {
         self.ask(NodeRequest::ThreadsLeftInbox { left, back }, ASK).await
+    }
+    async fn tasks_due(&self, tasks: Vec<quietdeck_types::node::DueTask>) -> Result<(), String> {
+        self.ask(NodeRequest::TasksDue { tasks }, ASK).await
     }
     fn connected(&self) -> bool {
         self.0.link.is_connected()

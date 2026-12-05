@@ -251,6 +251,10 @@ async fn answer_inner(state: &AppState, node: &str, request: NodeRequest) -> App
         NodeRequest::ThreadsLeftInbox { left, back } => {
             Reply::ok(&crate::mail::threads_left(state, &left, &back).await?)
         }
+        NodeRequest::TasksDue { tasks } => {
+            crate::due::listed(state, node, &tasks, crate::db::now_ms()).await?;
+            Reply::ok(&())
+        }
         NodeRequest::RunnerHeld { summary, count } => {
             crate::reading::held(state, node, summary, count).await?;
             Reply::ok(&())

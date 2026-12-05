@@ -233,6 +233,24 @@ pub enum NodeRequest {
         #[serde(default)]
         back: Vec<crate::mail::LeftThread>,
     },
+    /// The runner: every open task on the person's own board that's overdue, due soon or labelled as a bill, replacing
+    /// the list the deck had (sc-9098). The deck checks each is on Work. Answers `()`.
+    TasksDue { tasks: Vec<DueTask> },
+}
+
+/// A task on the person's own board that must not be forgotten: overdue, due soon, or a bill (sc-9098). Only what the
+/// check needs: no description.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DueTask {
+    /// The tracker's ID (`sc-8697`).
+    pub id: String,
+    pub title: String,
+    /// The day it's due, `YYYY-MM-DD` in the person's time zone; None for a bill with no deadline set.
+    #[serde(default)]
+    pub deadline: Option<String>,
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 /// A decision the runner hands to the agent, and why.
