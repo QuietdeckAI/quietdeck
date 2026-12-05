@@ -43,3 +43,6 @@ jobs:
         env:
           # zizmor's online audits (known-vulnerable actions, impostor commits) read GitHub's API.
           GH_TOKEN: ${{ github.token }}
+          # check-migrations compares with the pull request's base, or the push's previous commit (none on the daily
+          # run, which only checks the numbering).
+          MIGRATIONS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

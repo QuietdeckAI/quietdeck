@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# The deck's database migrations, checked before they reach a deployed deck (sc-9617; from Fleetlayer's
+# scripts/check-migrations, Apache-2.0, same owner):
+# - named NNNN_snake_case.sql, numbered 0001 upwards, each number once, with no gaps. Two sessions that each added
+#   0034 on their own branch collide as soon as one rebases onto the other: rename yours to the next free number.
+# - against a base commit (default origin/main; CI's Lint gives the pull request's base or the push's previous commit):
+#   every migration the base has is still there under the same name and with the same bytes (a deployed deck has
+#   applied it, and sqlx refuses to start when an applied migration's checksum changed), and every new one is numbered
+#   after all of them (a lower one would run after higher ones already applied).
+#
+#   scripts/check-migrations [<base commit>]   an empty base only checks the numbering
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+dir=crates/quietdeck-server/migrations
+base=${1-origin/main}
+pattern='^[0-9]{4}_[a-z0-9_]+\.sql$'
+
+fail() {
+  echo "check-migrations: $*" >&2
+  exit 1
+}
+num() { echo $((10#${1:0:4})); }
+
+now=$(git ls-files -- "$dir" | xargs -rn1 basename | sort)
+bad=$(grep -vE "$pattern" <<<"$now" || true)
+[ -z "$bad" ] || fail "not named NNNN_snake_case.sql: $(paste -sd " " <<<"$bad")"
+
+expect=1
+for f in $now; do
+  n=$(num "$f")
+  [ "$n" -ge "$expect" ] || fail "$(printf %04d "$n") is used twice ($(grep "^${f:0:4}_" <<<"$now" | paste -sd " ")): give the newer one the next free number"
+  [ "$n" -le "$expect" ] || fail "$f follows $(printf %04d $((expect - 1))): number it $(printf %04d "$expect"), with no gap"
+  expect=$((expect + 1))
+done
+count=$((expect - 1))
+
+if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+  echo "check-migrations: $count migrations, numbered in order (no base to compare with)."
+  exit 0
+fi
+before=$(git ls-tree --name-only "$base" "$dir/" | xargs -rn1 basename | grep -E "$pattern" | sort || true)
+for f in $before; do
+  grep -qxF "$f" <<<"$now" || fail "$f is on $base already, so deployed decks may have applied it: never rename or remove it"
+  [ "$(git rev-parse "$base:$dir/$f")" = "$(git hash-object "$dir/$f")" ] ||
+    fail "$f is on $base already and has changed since: a deck that applied it won't start (sqlx checks each applied migration's checksum). Put the change in a new migration"
+done
+top=0
+[ -z "$before" ] || top=$(num "$(tail -n 1 <<<"$before")")
+new=0
+for f in $now; do
+  grep -qxF "$f" <<<"$before" && continue
+  [ "$(num "$f")" -gt "$top" ] || fail "$f is new, but $base already goes up to $(printf %04d "$top"): number it after that"
+  new=$((new + 1))
+done
+echo "check-migrations: $count migrations, numbered in order, $new new since $base."
