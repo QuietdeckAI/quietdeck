@@ -1,0 +1,30 @@
+# The week's flaky CI jobs (scripts/flake-digest, sc-9617): failed and passed on a rerun of the same commit, or passed
+# only on the Mobile workflow's own Gradle retry. Red when one flaked in more than 2 runs in the week, so the failure
+# reaches the coordinator like any red run; the run's summary lists them all.
+name: Flakes
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  digest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/flake-digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The Mobile tests' timing flakes, which the Gradle retry hid, were fixed in 8ffe542: count from there.
+          # Delete this line after 12 December 2026, when the week no longer reaches back past it.
+          FLAKE_SINCE: "2026-12-05T10:00:00Z"

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# The week's flaky CI jobs, and a budget for them (sc-9617; the idea of DocSpring's flake_digest, written afresh for
+# GitHub Actions). A job flaked in a run when:
+#   - it failed, and the run passed when it was run again on the same commit (a rerun), or
+#   - the Mobile workflow's Gradle step failed and passed on its own second try (its "trying once more" warning).
+# It prints every flaky job with its runs, and fails when one flaked in more than $FLAKE_BUDGET runs (default 2) in
+# the last $FLAKE_DAYS days (default 7), or since $FLAKE_SINCE (an ISO time) when that's later: a floor for after a
+# fix, so the weekly run doesn't go red on flakes already fixed. The Flakes workflow runs it weekly, so a failure
+# reaches the coordinator like any red run. Needs gh (GH_TOKEN: the workflow's token, which reads the repo's runs and
+# checks) and jq. Run here, it spends Nathan's shared GitHub allowance (about 2 calls per Mobile run, ~200 a week):
+# check `gh api rate_limit` first; in the workflow it uses the workflow's own token instead.
+#
+#   scripts/flake-digest [owner/repo]
+set -euo pipefail
+repo=${1:-${GITHUB_REPOSITORY:-QuietdeckAI/quietdeck}}
+budget=${FLAKE_BUDGET:-2}
+days=${FLAKE_DAYS:-7}
+since=$(date -u -d "$days days ago" +%Y-%m-%dT%H:%M:%SZ)
+if [ -n "${FLAKE_SINCE:-}" ] && [[ $FLAKE_SINCE > $since ]]; then since=$FLAKE_SINCE; fi
+GRADLE_RETRY='Gradle failed; trying once more'
+
+flakes=$(mktemp)
+trap 'rm -f "$flakes"' EXIT
+
+# Reruns that passed: every job that failed in an earlier attempt of that run.
+while IFS=$'\t' read -r id attempts workflow branch sha; do
+  for ((a = 1; a < attempts; a++)); do
+    gh api --paginate "repos/$repo/actions/runs/$id/attempts/$a/jobs?per_page=100" \
+      --jq ".jobs[] | select(.conclusion == \"failure\" or .conclusion == \"timed_out\")
+        | [\"$workflow / \" + .name, \"rerun\", \"$id\", \"$branch\", \"${sha:0:7}\", .html_url] | @tsv"
+  done
+done < <(gh api --paginate "repos/$repo/actions/runs?created=>=$since&per_page=100" \
+  --jq '.workflow_runs[] | select(.run_attempt > 1 and .conclusion == "success")
+    | [.id, .run_attempt, .name, .head_branch, .head_sha] | @tsv') >> "$flakes"
+
+# The Mobile workflow's own Gradle retry: a job that passed after it.
+while IFS=$'\t' read -r id workflow branch sha; do
+  while IFS=$'\t' read -r job name url; do
+    if gh api "repos/$repo/check-runs/$job/annotations" --jq '.[].message' | grep -qF "$GRADLE_RETRY"; then
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$workflow / $name" "gradle retry" "$id" "$branch" "${sha:0:7}" "$url"
+    fi
+  done < <(gh api "repos/$repo/actions/runs/$id/jobs?per_page=100" \
+    --jq '.jobs[] | select(.conclusion == "success") | [.id, .name, .html_url] | @tsv')
+done < <(gh api --paginate "repos/$repo/actions/runs?created=>=$since&per_page=100" \
+  --jq '.workflow_runs[] | select(.name == "Mobile (Kotlin Multiplatform)" and .conclusion == "success")
+    | [.id, .name, .head_branch, .head_sha] | @tsv') >> "$flakes"
+
+report() {
+  if [ ! -s "$flakes" ]; then
+    echo "No flaky jobs since $since."
+    return
+  fi
+  echo "Flaky jobs since $since (budget: $budget runs each):"
+  cut -f1 "$flakes" | sort | uniq -c | sort -rn | while read -r n job; do
+    echo
+    echo "$job: $n runs$([ "$n" -gt "$budget" ] && echo ', over budget')"
+    grep -F "$job"$'\t' "$flakes" | while IFS=$'\t' read -r _ how id branch sha url; do
+      echo "  $how, run $id, $branch at $sha: $url"
+    done
+  done
+}
+report | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+over=$(cut -f1 "$flakes" | sort | uniq -c | awk -v b="$budget" '$1 > b' | wc -l)
+if [ "$over" -gt 0 ]; then
+  echo "flake-digest: $over job(s) flaked in more than $budget runs: fix or quarantine them" >&2
+  exit 1
+fi
