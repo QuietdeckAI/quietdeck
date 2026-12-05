@@ -17,8 +17,14 @@ if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null; then
   echo "fmt-rust: no rustfmt here and $host is unreachable: retry, or commit with LEFTHOOK_EXCLUDE=rustfmt git commit … and format later" >&2
   exit 1
 fi
-tar -c rust-toolchain.toml rustfmt.toml "$@" |
-  ssh -o BatchMode=yes "$host" 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; cd "$d"; tar -x
-    export PATH=$HOME/.cargo/bin:$PATH; files=$(find . -name "*.rs" -type f)
-    rustfmt --edition 2024 $files >&2; tar -c $files' 2> >(grep -v setlocale >&2) |
+# rustfmt follows a file's `mod` lines to the files they name, so the rest of each crate's Rust files go along too
+# (fmt-rust failed on runner/mod.rs alone, sc-9714); only the files named here are formatted and come back.
+mapfile -t crates < <(printf '%s\n' "$@" | sed -n 's|^\(crates/[^/]*\)/.*|\1/*.rs|p' | sort -u)
+context=()
+[ ${#crates[@]} -eq 0 ] || mapfile -t context < <(git ls-files -- "${crates[@]}")
+printf -v named '%q ' "$@"
+tar -c rust-toolchain.toml rustfmt.toml "${context[@]}" "$@" 2>/dev/null |
+  ssh -o BatchMode=yes "$host" "set -e; d=\$(mktemp -d); trap 'rm -rf \$d' EXIT; cd \$d; tar -x
+    export PATH=\$HOME/.cargo/bin:\$PATH
+    rustfmt --edition 2024 $named >&2; tar -c $named" 2> >(grep -v setlocale >&2) |
   tar -x -m

@@ -426,6 +426,12 @@ pub fn tool_key(a: &quietdeck_types::Action) -> String {
 }
 
 impl RunnerConfig {
+    /// A board by name: its key in `boards`, or the same name in another case ("Infrastructure" for `infrastructure`,
+    /// as the deck shows it, sc-9714).
+    pub fn board(&self, name: &str) -> Option<&BTreeMap<String, serde_json::Value>> {
+        self.boards.get(name).or_else(|| self.boards.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v))
+    }
+
     /// `timezone`, else the machine's own.
     pub fn time_zone(&self) -> Result<jiff::tz::TimeZone, String> {
         match &self.timezone {
