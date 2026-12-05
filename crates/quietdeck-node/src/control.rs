@@ -4,8 +4,9 @@
 //!
 //! Where this machine runs a Fleetlayer node, Fleetlayer does it (`node/session_open`, `node/session_close` on its local
 //! socket, as `fleetlayer session start|resume|close` would), and the agents' flags come from Fleetlayer's node.yaml
-//! (`harnesses:`), with the model and effort asked for. Without Fleetlayer, or for a start naming a session other than
-//! its tab, the orchestrator (herdr) does it with node.yaml's `sessions:` flags.
+//! (`harnesses:`), with the model and effort asked for. Fleetlayer names a session after its tab, so there a start
+//! naming its session apart from its tab is refused. Without Fleetlayer, the orchestrator (herdr) does it with
+//! node.yaml's `sessions:` flags.
 
 use std::path::Path;
 use std::time::Duration;
@@ -44,6 +45,20 @@ fn harness(agent: AgentKind) -> &'static str {
 /// Model and effort go through (Fleetlayer 0.4.0).
 fn fleetlayer_can_start(spec: &SessionStart) -> bool {
     spec.name.as_deref().is_none_or(|n| n == spec.tab)
+}
+
+/// The refusal of a start named apart from its tab, where Fleetlayer's node answers at `socket` (sc-9586). Fleetlayer
+/// has one name per session, its tab: every address, message, policy rule and resume goes by it, so it won't carry a
+/// second. Herdr would start it there, but under a name Fleetlayer doesn't know, and on a machine without herdr (the
+/// tmux boxes) it fails outright. Without Fleetlayer, herdr still starts it with its own name.
+async fn named_apart_from_its_tab(spec: &SessionStart, socket: &Path) -> Option<String> {
+    let name = spec.name.as_deref().filter(|_| !fleetlayer_can_start(spec))?;
+    tokio::net::UnixStream::connect(socket).await.ok()?;
+    Some(format!(
+        "this machine's sessions are named after their tabs, so {name} can't be the name of a session in a tab named {}: \
+         start it with the tab named {name}",
+        spec.tab
+    ))
 }
 
 fn start_params(spec: &SessionStart, cwd: &str) -> serde_json::Value {
@@ -298,6 +313,9 @@ async fn start_via(node: &Node, socket: &Path, spec: SessionStart) -> Result<Ses
     if node.sessions.lock().await.iter().any(|s| s.running && s.tab.as_deref() == Some(spec.tab.as_str())) {
         return Err(format!("a session is already running in a tab named {}", spec.tab));
     }
+    if let Some(refused) = named_apart_from_its_tab(&spec, socket).await {
+        return Err(refused);
+    }
     if fleetlayer_can_start(&spec)
         && let Some(started) = fleetlayer_open(socket, start_params(&spec, &cwd)).await
     {
@@ -522,6 +540,27 @@ mod tests {
         assert!(fleetlayer_can_start(&spec(None, Some("esign cert"))), "a name that is the tab");
         assert!(fleetlayer_can_start(&spec(Some("opus"), None)), "a model goes through");
         assert!(!fleetlayer_can_start(&spec(None, Some("other"))), "a name other than the tab");
+    }
+
+    #[tokio::test]
+    async fn a_start_named_apart_from_its_tab_is_refused_where_fleetlayer_answers() {
+        let d = tempfile::tempdir().unwrap();
+        let (socket, asked) = fake_fleetlayer(d.path(), |_, _| serde_json::json!({"result": {}}));
+        let refused = named_apart_from_its_tab(&spec(None, Some("other")), &socket).await.unwrap();
+        assert!(refused.contains("start it with the tab named other"), "{refused}");
+        assert_eq!(
+            named_apart_from_its_tab(&spec(None, Some("esign cert")), &socket).await,
+            None,
+            "the tab's own name"
+        );
+        assert_eq!(named_apart_from_its_tab(&spec(None, None), &socket).await, None);
+        let no_fleetlayer = d.path().join("none.sock");
+        assert_eq!(
+            named_apart_from_its_tab(&spec(None, Some("other")), &no_fleetlayer).await,
+            None,
+            "without Fleetlayer, herdr starts it with its own name"
+        );
+        assert!(asked.lock().unwrap().is_empty(), "nothing is asked of Fleetlayer's node");
     }
 
     #[tokio::test]
