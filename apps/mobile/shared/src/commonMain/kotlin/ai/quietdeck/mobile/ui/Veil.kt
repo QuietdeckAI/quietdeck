@@ -30,7 +30,10 @@ fun BusyVeil(busy: Boolean, working: Boolean, modifier: Modifier = Modifier) {
     // Where the band is, 0 to 1 every 2.6 s: set each frame and read only while drawing, so a frame redraws this layer
     // and recomposes nothing (an infinite transition recomposes its host on every frame).
     val pass = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    // Only while the sheen shows: a frame loop asks for frames even when nothing reads it (the dark-only undo window).
+    val sheening = (busy && working) || sheen.value > 0f
+    LaunchedEffect(sheening) {
+        if (!sheening) return@LaunchedEffect
         val start = withFrameNanos { it }
         while (true) withFrameNanos { pass.floatValue = ((it - start) % PASS_NANOS).toFloat() / PASS_NANOS }
     }
