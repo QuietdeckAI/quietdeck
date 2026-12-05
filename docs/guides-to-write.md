@@ -555,3 +555,12 @@ build works again (4 December, sc-9230).
   handed back every such card as "newer message in thread". And agents name boards as the deck shows them
   ("Infrastructure") while config keys are lower case. Tested: a test per bug, each failing on the old code (run
   against origin/main's files) and passing with the fix. Open: nothing.
+
+- **A spelling fixer rewrote a real identifier (sc-9617, 5 Dec 2026).** `typos -w`, run over the repo when typos
+  came in (#26), changed `udid` to `uuid` in mobile.yml. simctl's JSON names the simulator's ID `.udid`, so jq
+  matched nothing, the iOS version came out empty, and every iOS screenshot since uploaded to VisualCI under
+  `ios-/iphone-17-pro`, showing all 12 as removed and 14 as added, without any step failing. Fix: `udid` back,
+  allowed in `_typos.toml` with its reason, and the step now fails when the version is empty. Lessons: review a
+  spell-fixer's first full pass word by word (identifiers, field names and API terms are its blind spot), and make
+  every value a later step depends on fail loudly when empty. Tested: actionlint and typos clean; the next main iOS
+  build uploading as ios-26.2 again is the end-to-end check. Open: nothing.

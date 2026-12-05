@@ -20,6 +20,8 @@ alikes = "alikes"            # "look-alikes"
 archiv = "archiv"            # a misspelled tool name a config test must refuse
 acounts = "acounts"          # a misspelled setting a config test must refuse
 abd = "abd"                  # a push topic a test compares with "abc"
+udid = "udid"                # a simulator's or device's UDID (simctl's JSON field): typos -w once made it "uuid" and
+                             # broke mobile.yml's iOS shots (sc-9617)
 
 [default.extend-identifiers]
 PNGs = "PNGs"
