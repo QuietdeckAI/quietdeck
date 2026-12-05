@@ -579,7 +579,7 @@ function DocumentRow({ doc, onRemove }: { doc: Document; onRemove?: () => void }
       const w = parseWriter(writer);
       return api(`/api/documents/${doc.id}`, {
         method: "PATCH",
-        body: { name, tab, ...(w ?? {}), ...(writer.trim() === "" ? { clear_writer: true } : {}) },
+        body: { name, tab, ...w, ...(writer.trim() === "" ? { clear_writer: true } : {}) },
       });
     },
     onSuccess: () => {
@@ -652,7 +652,7 @@ function AddDocument({ onDone }: { onDone: () => void }) {
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "") || "doc";
-      return api("/api/documents", { method: "POST", body: { slug, name, tab, kind, ...(parseWriter(writer) ?? {}) } });
+      return api("/api/documents", { method: "POST", body: { slug, name, tab, kind, ...parseWriter(writer) } });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["documents"] });
