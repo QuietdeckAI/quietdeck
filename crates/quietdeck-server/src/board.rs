@@ -383,7 +383,10 @@ pub async fn board(state: &AppState) -> AppResult<Board> {
 }
 
 /// Whether a session gets a check-in now.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each is one fact about the session, and the tests read better with them named"
+)]
 pub fn wants_checkin(
     status: &str,
     status_since: i64,

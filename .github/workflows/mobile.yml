@@ -151,7 +151,7 @@ jobs:
             shots=("signin:" "inbox:-demo -tab Inbox" "work:-demo -tab Work" "status:-demo -tab Status" "focus:-demo -tab Focus" "sessions:-demo -tab Sessions" "settings:-demo -open settings")
             for shot in "${shots[@]}"; do
               name=${shot%%:*}
-              # shellcheck disable=SC2086
+              # shellcheck disable=SC2086 # the shot's launch arguments split into words on purpose
               xcrun simctl launch --terminate-running-process "$SIM" ai.quietdeck.app ${shot#*:} -demoTheme "$theme"
               sleep 6
               mkdir -p "screenshots/ios/$name"

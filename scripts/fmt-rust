@@ -2,8 +2,8 @@
 # Formats Rust files in place with the pinned toolchain's rustfmt and rustfmt.toml: lefthook's pre-commit runs it on
 # the staged .rs files (CI has no format gate; Nathan, 5 Dec 2026). With a local rustfmt (rustup honours
 # rust-toolchain.toml) it runs here. Without one (the agents VM, which has no Rust toolchain) the files go to
-# docspring-dev in a tar, are formatted there in a scratch folder with the same toolchain file and config, and come
-# back the same way, so nothing is built and no checkout is touched.
+# docspring-dev (or $QUIETDECK_DEV_HOST) in a tar, are formatted there in a scratch folder with the same toolchain
+# file and config, and come back the same way, so nothing is built and no checkout is touched.
 #
 #   scripts/fmt-rust <file.rs>...
 set -euo pipefail
@@ -12,7 +12,7 @@ cd "$(git rev-parse --show-toplevel)"
 if command -v rustfmt >/dev/null 2>&1; then
   exec rustfmt --edition 2024 "$@"
 fi
-host=docspring-dev.hs
+host=${QUIETDECK_DEV_HOST:-docspring-dev.hs}  # another box while docspring-dev is down, as on-dev
 if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null; then
   echo "fmt-rust: no rustfmt here and $host is unreachable: retry, or commit with LEFTHOOK_EXCLUDE=rustfmt git commit … and format later" >&2
   exit 1

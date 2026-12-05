@@ -354,7 +354,6 @@ function ReportScreen({
     }
     setRolled(allDone ? "gone" : "no");
     // Only when another report arrives; allDone changing on this one is the roll below.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the report alone
   }, [report.id]);
   const rolledNow = useRef(rolled);
   rolledNow.current = rolled;

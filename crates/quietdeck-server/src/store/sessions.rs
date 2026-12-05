@@ -203,7 +203,7 @@ pub async fn upsert(db: &Db, config: &DeckConfig, node: &str, s: &SessionInfo) -
 /// A status change Fleetlayer reported (`session.status`): the session's status from then on, unless the deck already
 /// has a newer one (its own node may report the same session). A session the deck didn't know is added, so the
 /// overseer watch sees sessions on machines without a Quietdeck node too. `status` is None for a session that's gone.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one argument per field of a status report, as the node sends it")]
 pub async fn apply_status(
     db: &Db,
     config: &DeckConfig,

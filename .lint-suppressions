@@ -1,0 +1,9 @@
+# Lint suppressions each file may hold (scripts/check-suppressions, sc-9617): count, file, then why. Each one must
+# also give its reason where it stands. Keep this short: fixing the code beats a new line here.
+1 .github/workflows/mobile.yml  the simulator shots split each shot's launch arguments into words
+1 apps/mobile/docker/Dockerfile  `yes |` feeds sdkmanager's licence prompts
+1 apps/mobile/shared/src/commonMain/kotlin/ai/quietdeck/mobile/core/DeckClient.kt  the Unit cast in request()
+1 apps/mobile/shared/src/iosMain/kotlin/ai/quietdeck/mobile/MainViewController.kt  the entry point Swift calls
+1 crates/quietdeck-server/src/board.rs  wants_checkin's arguments
+1 crates/quietdeck-server/src/store/sessions.rs  apply_status's arguments
+1 scripts/on-dev  the KMP image's --build-arg list

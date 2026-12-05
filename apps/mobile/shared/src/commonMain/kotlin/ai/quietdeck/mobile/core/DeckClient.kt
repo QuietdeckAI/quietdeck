@@ -97,6 +97,7 @@ class DeckClient(val address: String, private val token: String?, private val ht
                 ?: "${response.status.value} ${response.status.description}"
             throw DeckProblem(response.status.value, message)
         }
+        // T is Unit exactly when the serializer is Unit's, so the cast can't fail.
         @Suppress("UNCHECKED_CAST")
         return if (answer == Unit.serializer()) Unit as T else DeckJson.decodeFromString(answer, text.ifEmpty { "null" })
     }
