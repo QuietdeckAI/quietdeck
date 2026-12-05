@@ -205,10 +205,15 @@ impl Orchestrator for Fleetlayer {
     }
 
     /// The deck's Stop: through Fleetlayer's node where it answers (any session manager it runs, tmux included), else
-    /// the orchestrator inside.
+    /// the orchestrator inside, which is also asked when Fleetlayer doesn't know the session (one only herdr has).
     async fn interrupt(&self, session_id: &str) -> Result<(), String> {
         let params = json!({"to": session_id, "why": "the deck's Stop"});
         match self.call("node/session_interrupt", params, INTERRUPT_WITHIN).await {
+            Some(Err(e))
+                if matches!(e.code, Some(crate::fleetlayer::code::NOT_HERE | crate::fleetlayer::code::NO_SUCH)) =>
+            {
+                self.inner.interrupt(session_id).await
+            }
             Some(answer) => answer.map(|_| ()).map_err(|e| e.message),
             None => self.inner.interrupt(session_id).await,
         }
@@ -322,6 +327,10 @@ mod tests {
                         let answer = match req["method"].as_str() {
                             Some("node/sessions") => json!({"jsonrpc": "2.0", "id": req["id"],
                                                             "result": {"node": "agents", "sessions": sessions}}),
+                            Some("node/session_interrupt") if req["params"]["to"] == "from-herdr" => {
+                                json!({"jsonrpc": "2.0", "id": req["id"],
+                                       "error": {"code": -32014, "message": "no session from-herdr on agents"}})
+                            }
                             Some("node/session_interrupt") if req["params"]["to"] == "refuse" => {
                                 json!({"jsonrpc": "2.0", "id": req["id"],
                                        "error": {"code": -32011, "message": "refuse is still starting"}})
@@ -468,6 +477,8 @@ mod tests {
         );
         // Refused by Fleetlayer: its reason, not a silent herdr retry.
         assert_eq!(fl.interrupt("refuse").await, Err("refuse is still starting".to_string()));
+        // A session Fleetlayer doesn't know (one only herdr has): herdr stops it.
+        assert_eq!(fl.interrupt("from-herdr").await, Ok(()));
     }
 
     #[tokio::test]
