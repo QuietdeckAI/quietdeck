@@ -95,8 +95,10 @@ Pushing main deploys the deck, and CI takes about 15 minutes. Don't watch it: af
 message, and the subscription ends by itself. Only if it says nothing arrived, check once with `gh run view <id>`.
 Never run `gh run watch`, `gh pr checks --watch` or a loop over `gh run list`: every agent on Nathan's account shares
 one GitHub API limit (5,000 calls an hour), and polling used it up on 27 November and 4 December 2026, failing every
-session's `gh` until the hour turned. When `gh` answers 403, `gh api rate_limit` says when it resets. Several sessions
-push to main, so a newer push can cancel your run: the newest run that contains your commit is the one that counts.
+session's `gh` until the hour turned. When `gh` answers 403, `gh api rate_limit` says when it resets. A weekly Flakes run
+(`scripts/flake-digest`) lists the jobs that failed and passed on a rerun of the same commit, or only on the Mobile
+workflow's own Gradle retry, and goes red when one flaked in more than 2 runs that week: fix the flake, don't just
+rerun. Several sessions push to main, so a newer push can cancel your run: the newest run that contains your commit is the one that counts.
 
 ## Guides to write
 
