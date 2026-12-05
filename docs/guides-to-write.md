@@ -471,3 +471,12 @@ build works again (4 December, sc-9230).
   Work and on the card with "Close anyway (discard the draft)" (POST /api/sessions/close `{discard_draft: true}`, the
   owner only) and "Keep it open" (dismisses the card). Tests: control.rs (node and deck), e2e/draft-close.spec.ts
   (sc-9342, 4 December, the quietdeck features tab).
+- **Stop and typing failed on machines without herdr.** On the tmux boxes (agents-box-2, cigen-agents), the deck's
+  Stop and the node's fallback for the deck's words (a Codex session, or a Claude session with no messaging socket)
+  went to herdr, which isn't there. The node now sends both to the machine's own Fleetlayer node when its socket
+  answers: `node/session_interrupt`, and `_fleetlayer.dev/message/send` from "Quietdeck" to a session on that same
+  node. A same-node send is delivered locally, never through the control plane, so it carries no outside-data mark,
+  even on a node in Fleetlayer's untrusted group (the fleetlayer coordinator, from its code). Never send the deck's
+  words through another node's socket: the control plane would mark them. Herdr stays the fallback where Fleetlayer
+  doesn't run. Where it lives: `crates/quietdeck-node/src/orchestrator/fleetlayer.rs` and its tests (sc-9346,
+  5 December).
