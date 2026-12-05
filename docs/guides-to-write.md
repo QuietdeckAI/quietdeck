@@ -546,3 +546,12 @@ build works again (4 December, sc-9230).
   bump can be tested before the next release. Tested: #29 landed as c9dac10 this way; the dry run on main is its first
   run. Open: nothing. Adding `workflow` to gh's OAuth sign-in (`gh auth refresh -s workflow`) needs the person's browser
   consent and gains nothing git doesn't already do, so it's left as is.
+
+- **Retry only what never ran; bundles name their newest message anywhere (sc-9714, 5 Dec 2026).** Executor answers a
+  call whose app's tools didn't load in time with HTTP 504 and "Retryable (unchanged call): yes. Phase: discover": the
+  tool was never called, so sending it again is safe even for writes. Other 502/504s may come after the tool ran, so
+  the runner still never retries them. Also, a card that bundles several email threads may name the newest message of
+  the whole bundle as `last_message_ref`, from a thread other than its own: comparing the card's own thread against it
+  handed back every such card as "newer message in thread". And agents name boards as the deck shows them
+  ("Infrastructure") while config keys are lower case. Tested: a test per bug, each failing on the old code (run
+  against origin/main's files) and passing with the fix. Open: nothing.

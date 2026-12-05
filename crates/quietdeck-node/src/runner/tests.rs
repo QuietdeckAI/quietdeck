@@ -82,9 +82,15 @@ const PROFILE: &str = "tools.google.api.gmail.users.gmailUsersGetProfile";
 const HISTORY: &str = "tools.google.api.gmail.users.gmailUsersHistoryList";
 
 /// Cards are prepared at 09:12 UTC on 23 November (1795425120000 ms). Threads: `t_old` (newest message m2, a newer one
-/// than the card's m1, arrived after it), `t_undated` (Gmail gave no dates), and anything else (newest m1, in the
+/// than the card's m1, arrived after it), `t_undated` (Gmail gave no dates), `t_solo` (one message, s1, from before
+/// the card), and anything else (newest m1, in the
 /// inbox, from before the card).
 const BEFORE_CARD: i64 = 1795421520000;
+/// Executor's answer when an app's tools didn't load in time: the call never ran (sc-9714, c_1585).
+const DISCOVERY_TIMEOUT: &str = "AppDiscoveryTimedOut (HTTP 504): Listing this app's tools timed out after 10074ms in \
+    this execution, so its tools are unavailable here. Retryable (unchanged call): yes. Phase: discover.";
+/// How many times `t_flaky`'s thread was asked for: the first answer is [`DISCOVERY_TIMEOUT`].
+static FLAKY_ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const AFTER_CARD: i64 = 1795425720000;
 fn gmail(path: &str, input: &Value) -> Result<Value, String> {
     match path {
@@ -95,6 +101,12 @@ fn gmail(path: &str, input: &Value) -> Result<Value, String> {
                     {"id": "m1", "labelIds": ["INBOX"], "internalDate": BEFORE_CARD.to_string()},
                     {"id": "m2", "labelIds": ["INBOX"], "internalDate": AFTER_CARD.to_string()}]})),
                 "t_undated" => Ok(json!({"id": id, "messages": [{"id": "u1", "labelIds": ["INBOX"]}]})),
+                "t_flaky" if FLAKY_ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => {
+                    Err(DISCOVERY_TIMEOUT.into())
+                }
+                "t_down" => Err(DISCOVERY_TIMEOUT.into()),
+                "t_solo" => Ok(json!({"id": id, "messages": [
+                    {"id": "s1", "labelIds": ["INBOX"], "internalDate": BEFORE_CARD.to_string()}]})),
                 _ => Ok(json!({"id": id, "messages": [
                     {"id": "m1", "labelIds": ["INBOX", "UNREAD"], "internalDate": BEFORE_CARD},
                     {"id": "d1", "labelIds": ["DRAFT"]}]})),
@@ -512,6 +524,59 @@ async fn a_card_for_several_emails_checks_each_by_when_its_newest_message_arrive
         h.reason(103),
         "couldn't tell whether thread t_undated has a newer message: the thread tool returns no internalDate"
     );
+}
+
+/// sc-9714: a card that bundles threads may name a message from another of them as its newest (`last_message_ref`).
+/// Its own thread is then checked by time like the rest, and passes when nothing came after the card.
+#[tokio::test]
+async fn a_bundle_whose_newest_message_is_in_another_thread_passes_unless_a_thread_has_new_mail() {
+    let when = {
+        let prepared: jiff::Timestamp = "2026-11-23T09:12:00Z".parse().unwrap();
+        prepared.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M").to_string()
+    };
+    let h = harness(
+        vec![
+            // Nothing new anywhere: carried out (it was handed back as "newer message in thread" before).
+            released(1, json!([archive("t1"), archive("t_solo")]), json!({"last_message_ref": "s1"})),
+            // Its own thread got a message after the card: handed back.
+            released(
+                2,
+                json!([archive("t_old"), archive("t_solo")]),
+                json!({"thread_key": "t_old", "last_message_ref": "s1"}),
+            ),
+            // The named message's thread got a newer one: handed back.
+            released(3, json!([archive("t3"), archive("t_old")]), json!({"last_message_ref": "m1x"})),
+        ],
+        "",
+    )
+    .await;
+    let out = h.runner.process().await.unwrap();
+    assert_eq!(out.claimed, vec![101]);
+    assert_eq!(h.reason(102), format!("newer message in thread t_old since {when}"));
+    assert_eq!(h.reason(103), format!("newer message in thread t_old since {when}"));
+}
+
+/// sc-9714: Executor says when a call never ran and can be sent again unchanged (an app whose tools didn't load in
+/// time). Those are retried, twice at most; any other error, which may have come after the call ran, isn't.
+#[tokio::test]
+async fn a_call_executor_says_never_ran_is_retried_and_no_other_error_is() {
+    let h = harness(
+        vec![
+            released(1, json!([archive("t_flaky")]), json!({"thread_key": "t_flaky"})),
+            released(2, json!([archive("t_down")]), json!({"thread_key": "t_down"})),
+            released(3, json!([archive("t_fail")]), json!({"thread_key": "t_fail"})),
+        ],
+        "",
+    )
+    .await;
+    let out = h.runner.process().await.unwrap();
+    assert_eq!(out.claimed, vec![101, 103], "the flaky thread loaded on the second try");
+    let asked =
+        |id: &str| h.calls_to(THREAD).iter().filter(|c| c.pointer("/input/path/id") == Some(&json!(id))).count();
+    assert_eq!(asked("t_flaky"), 2);
+    assert_eq!(asked("t_down"), 3, "tried three times, then handed back");
+    assert!(h.reason(102).starts_with("couldn't check the thread: AppDiscoveryTimedOut"), "{}", h.reason(102));
+    assert_eq!(h.calls_to("tools.google.gmail.modify").len(), 2, "t_flaky archived once; t_fail's 401 not repeated");
 }
 
 #[tokio::test]
@@ -1214,6 +1279,19 @@ async fn a_story_for_a_board_the_runner_doesnt_know_goes_to_the_agent() {
     h.runner.process().await.unwrap();
     assert_eq!(h.reason(101), "board marketing isn't in the runner's config");
     assert!(h.paths().is_empty());
+}
+
+/// sc-9714: the agent names a board as the deck shows it ("Infrastructure"), the config keys it in lower case.
+#[tokio::test]
+async fn a_board_is_found_whatever_the_case_of_its_name() {
+    let story = json!({"type": "story", "op": "create", "board": "Engineering", "story_type": "chore",
+        "title": "Rotate the key", "description": "d"});
+    let h = harness(vec![released(1, json!([story]), json!({}))], "").await;
+    let out = h.runner.process().await.unwrap();
+    assert_eq!(out.claimed, vec![101], "{}", h.reason(101));
+    let created = h.calls_to("tools.shortcut.stories.create");
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0]["workflow_state_id"], json!(500000008), "the engineering board's IDs");
 }
 
 // --- Gmail filters for Fleetlayer's leases ---------------------------------------------------------------------------

@@ -191,20 +191,30 @@ fn handoff(reason: impl Into<String>) -> Sorted {
     Sorted::Handoff { reason: reason.into(), no_handler: None }
 }
 
-/// Why a thread has a message the card wasn't prepared on, or None when it hasn't. The card's own thread has the
-/// message it names (`last_message_ref`) as its newest. Any other thread the card acts on (a group of related emails)
-/// is checked by time: its newest message arrived before the card was prepared, or is one the card lists in `refs`.
+/// Why a thread has a message the card wasn't prepared on, or None when it hasn't. The thread holding the message the
+/// card names (`last_message_ref`) has it as its newest. Any other thread the card acts on (a group of related
+/// emails) is checked by time: its newest message arrived before the card was prepared, or is one the card names. The
+/// named message is usually in the card's own thread, but a card bundling several threads may name the newest of the
+/// whole bundle, from another of them; its own thread is then checked by time like the rest (sc-9714).
 fn newer_message(r: &Released, account: &str, thread_id: &str, meta: &ThreadMeta) -> Option<String> {
     let card = &r.card.input;
     let when = || r.card.prepared_at.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M").to_string();
     let newest = meta.messages.last()?;
-    if account == card.account && thread_id == card.thread_key {
-        let Some(prepared_on) = card.last_message_ref.as_deref() else {
-            return Some("the card names no message, so the thread can't be checked for newer ones".into());
-        };
-        return (newest.0 != prepared_on).then(|| format!("newer message in thread since {}", when()));
+    let own = account == card.account && thread_id == card.thread_key;
+    let named = card.last_message_ref.as_deref();
+    if own && named.is_none() {
+        return Some("the card names no message, so the thread can't be checked for newer ones".into());
     }
-    if card.refs.iter().any(|r| r == &newest.0) {
+    if let Some(prepared_on) = named.filter(|m| meta.messages.iter().any(|(id, ..)| id == m)) {
+        return (newest.0 != prepared_on).then(|| {
+            if own {
+                format!("newer message in thread since {}", when())
+            } else {
+                format!("newer message in thread {thread_id} since {}", when())
+            }
+        });
+    }
+    if named == Some(newest.0.as_str()) || card.refs.iter().any(|r| r == &newest.0) {
         return None;
     }
     match newest.2 {
@@ -456,7 +466,7 @@ impl Runner {
                 return Sorted::Handoff { reason: format!("no handler for {key}"), no_handler: Some(t) };
             }
             if let Action::Story(StoryOp::Create { board, .. }) = a
-                && !self.cfg.boards.contains_key(board)
+                && self.cfg.board(board).is_none()
             {
                 return handoff(format!("board {board} isn't in the runner's config"));
             }
@@ -645,7 +655,7 @@ impl Runner {
                     ctx["account"] = acct;
                 }
                 if let Action::Story(StoryOp::Create { board, .. }) = a
-                    && let Some(ids) = self.cfg.boards.get(board)
+                    && let Some(ids) = self.cfg.board(board)
                 {
                     ctx["board"] = serde_json::to_value(ids).map_err(|e| e.to_string())?;
                 }

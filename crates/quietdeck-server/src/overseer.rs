@@ -431,9 +431,9 @@ pub async fn report(db: &Db, now: i64) -> anyhow::Result<(bool, Value)> {
     )
     .fetch_one(db)
     .await?;
-    type Row = (i64, Option<i64>, Option<String>, Option<i64>);
+    type Row = (i64, Option<i64>, Option<String>, Option<i64>, Option<i64>);
     let row: Option<Row> =
-        sqlx::query_as("SELECT ticked_at, told_at, error, error_at FROM overseer_watch WHERE id = 1")
+        sqlx::query_as("SELECT ticked_at, told_at, error, error_at, due_listed_at FROM overseer_watch WHERE id = 1")
             .fetch_optional(db)
             .await?;
     let iso = |ms: i64| jiff::Timestamp::from_millisecond(ms).map(|t| t.to_string()).unwrap_or_default();
@@ -444,7 +444,7 @@ pub async fn report(db: &Db, now: i64) -> anyhow::Result<(bool, Value)> {
             Some(at) => problems.push(format!("the watch hasn't ticked since {}", iso(at))),
             None => problems.push("the watch hasn't ticked since the deck started".into()),
         }
-        if let Some((_, _, Some(error), Some(since))) = &row
+        if let Some((_, _, Some(error), Some(since), _)) = &row
             && now - since > 10 * 60 * 1000
         {
             problems.push(format!("wake-ups have failed since {}: {error}", iso(*since)));
@@ -467,6 +467,8 @@ pub async fn report(db: &Db, now: i64) -> anyhow::Result<(bool, Value)> {
             "told_at": row.as_ref().and_then(|r| r.1).map(iso),
             "error": row.as_ref().and_then(|r| r.2.clone()),
             "due_missing": due_missing,
+            // When the runner's list of tasks due last came (runner.due_watch), null until the first one.
+            "due_listed_at": row.as_ref().and_then(|r| r.4).map(iso),
             "problems": problems,
         }),
     ))

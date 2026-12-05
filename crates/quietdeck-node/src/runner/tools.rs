@@ -1,8 +1,9 @@
 //! Running a configured tool: an Executor app tool over MCP, or a command. Inputs are templates filled from the
 //! action, the card and the account (see [`super::config::ToolSpec`]).
 //!
-//! Nothing is retried. A call that fails may still have happened, so the action is marked failed and the person
-//! decides on Retry.
+//! A call that fails may still have happened, so it isn't retried: the action is marked failed and the person decides
+//! on Retry. The one exception is a call Executor says never ran and can be sent again unchanged (an app whose tools
+//! didn't load in time, sc-9714): that one is sent again, twice at most, after a short wait.
 
 use std::time::Duration;
 
@@ -19,6 +20,17 @@ use super::config::{ExecutorConfig, ToolSpec};
 use super::gog::{Gog, GogConfig};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// The waits before each retry of a call Executor says never ran.
+#[cfg(not(test))]
+const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+#[cfg(test)]
+const RETRY_WAITS: [Duration; 2] = [Duration::from_millis(5), Duration::from_millis(5)];
+
+/// Whether Executor's error says the call never ran and may be sent again as it is: its errors end with
+/// "Retryable (unchanged call): yes" only then (a 504 in its discover phase, before the tool is called).
+fn never_ran(error: &str) -> bool {
+    error.contains("Retryable (unchanged call): yes")
+}
 
 #[async_trait]
 pub trait Tools: Send + Sync {
@@ -156,6 +168,21 @@ impl Executor {
     }
 
     async fn call(&self, path: &str, input: Value) -> Result<Value, String> {
+        let mut result = self.call_once(path, input.clone()).await;
+        for wait in RETRY_WAITS {
+            match &result {
+                Err(e) if never_ran(e) => {
+                    tracing::info!(path, error = %e, "Executor says the call never ran: sending it again");
+                    tokio::time::sleep(wait).await;
+                    result = self.call_once(path, input.clone()).await;
+                }
+                _ => break,
+            }
+        }
+        result
+    }
+
+    async fn call_once(&self, path: &str, input: Value) -> Result<Value, String> {
         let mut guard = self.client.lock().await;
         if guard.is_none() {
             *guard = Some(self.connect().await?);
@@ -250,6 +277,13 @@ async fn run_command(command: &[String], input: &Value) -> Result<Value, String>
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_a_call_executor_says_never_ran_counts_as_retryable() {
+        assert!(never_ran("AppDiscoveryTimedOut (HTTP 504): … Retryable (unchanged call): yes. Phase: discover."));
+        assert!(!never_ran("Upstream timed out (HTTP 504): the outcome is unknown. Retryable (unchanged call): no."));
+        assert!(!never_ran("Executor didn't answer in time"));
+    }
 
     #[test]
     fn placeholders_keep_their_types_and_missing_ones_drop_out() {
