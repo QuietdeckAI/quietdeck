@@ -1,0 +1,8 @@
+# Trivy's exceptions for the deck's image (ci.yml's image job, sc-9617). Each one says why and when to look again:
+# `expired_at` is at most six months out, and after it the finding fails the scan again.
+vulnerabilities:
+  - id: CVE-2026-84782
+    statement: >-
+      libssl3 in the distroless base (DTLS handshake). The deck doesn't link OpenSSL: its TLS is rustls, and
+      Cargo.lock has no openssl-sys. Gone once distroless ships libssl3 3.0.22.
+    expired_at: 2027-03-01

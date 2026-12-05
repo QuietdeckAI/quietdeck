@@ -150,6 +150,17 @@ jobs:
           commit=$(curl -sf localhost:18090/api/info | jq -r .commit)
           docker rm -f deck >/dev/null
           [ "$commit" = "$short" ] || { echo "The image says commit '$commit', not $short" >&2; exit 1; }
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: aqua:aquasecurity/trivy
+      # Known vulnerabilities with a fix, high or critical (exceptions in .trivyignore.yaml, each with a reason and an
+      # expiry), and forbidden licences (AGPL and the like; the base image's GPL system libraries are fine).
+      - name: Scan the image
+        run: |
+          short=${GITHUB_SHA:0:7}
+          trivy image --quiet --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL \
+            --ignorefile .trivyignore.yaml --exit-code 1 "$IMAGE:$short"
+          trivy image --quiet --scanners license --severity CRITICAL --exit-code 1 "$IMAGE:$short"
       - name: Push
         id: push
         if: env.PUSH == 'true'

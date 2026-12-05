@@ -523,3 +523,16 @@ build works again (4 December, sc-9230).
   without the breaking downgrade `npm audit fix --force` proposed. cargo-deny has no binary on docspring-dev: its
   release tarball run from a scratch folder there did the first check. Tested: `cargo deny check` clean after the
   changes, `scripts/lint` passing. Open: the rest of sc-9617's list.
+
+- **Base images by digest, a Trivy gate with expiring exceptions (sc-9617, 5 Dec 2026).** The deck's three base images
+  are pinned `tag@sha256:…` (digests read from the registries' HTTP API with curl, no docker needed); the mobile
+  image's FROM is built from build args, so its digest is a `JDK_DIGEST` line in `kmp-versions.env`. Dependabot moves
+  the digests but not Rust's or Node's versions, which live in rust-toolchain.toml and .node-version too: its first
+  docker PR bumped the image to rust 1.100 while the toolchain file would have installed 1.99.1 on top. Trivy's
+  licence scan flags the base image's GPL system libraries as HIGH ("restricted"), so only CRITICAL ("forbidden":
+  AGPL and the like) fails; the vulnerability scan fails on fixable HIGH/CRITICAL, and its first finding (libssl3 in
+  distroless, a library the rustls-only deck never loads) is ignored in `.trivyignore.yaml` with `expired_at`.
+  hadolint: apt version pins ignored (the digest pins the base), DL4006 ignored where `yes |` would trip pipefail.
+  Also: a hand-pinned version newer than 7 days stops Dependabot's npm run outright (oxfmt 0.81.0). Tested: hadolint
+  clean, Trivy run against distroless with and without the ignore. Open: the first CI run of the scan on the built
+  image.
