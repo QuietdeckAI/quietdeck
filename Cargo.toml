@@ -27,3 +27,5 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 dbg_macro = "deny"
+# An #[allow] or #[expect] says why, in reason = "…" (scripts/check-suppressions rations them).
+allow_attributes_without_reason = "deny"

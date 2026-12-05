@@ -564,3 +564,13 @@ build works again (4 December, sc-9230).
   spell-fixer's first full pass word by word (identifiers, field names and API terms are its blind spot), and make
   every value a later step depends on fail loudly when empty. Tested: actionlint and typos clean; the next main iOS
   build uploading as ios-26.2 again is the end-to-end check. Open: nothing.
+
+- **Rationing lint suppressions with a grep gate (sc-9617, 5 Dec 2026).** `scripts/check-suppressions` finds every
+  way of switching a lint off (Rust's `#[allow]`/`#[expect]`, oxlint and eslint disables, `@ts-ignore`, ShellCheck
+  and hadolint directives, Kotlin's `@Suppress`, inline typos and Betterleaks allows), wants a reason with each, and
+  caps each file at the count `.lint-suppressions` grants, so a new one shows up in review as a ledger line; a
+  removed one must leave the ledger too. Two things it caught on the first run: two `biome-ignore` directives had
+  outlived Biome itself and silenced nothing, and a "comment on the line above" rule let a bare `#[allow]` pass
+  under its function's `///` doc comment, so Rust's now need `reason = "…"` in the attribute, which clippy's
+  `allow_attributes_without_reason` also enforces. Tested: a bare `@ts-ignore`, an unledgered one with a reason, and
+  a reasonless `#[allow]` each fail; the tree passes. Open: nothing.

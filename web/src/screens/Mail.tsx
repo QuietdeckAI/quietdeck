@@ -52,7 +52,6 @@ export function MailScreen({ kind }: { kind: MailKind }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["mail-badges"] }),
   });
   // Seen on opening, and again on leaving, so what arrived while it was open doesn't count as new.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per tab
   useEffect(() => {
     if (kind !== "sent") return;
     seen.mutate();

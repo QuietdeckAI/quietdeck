@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Lint suppressions, rationed (sc-9617): every way of switching a lint off in the code (Rust's #[allow] and #[expect],
+# oxlint and eslint disables, @ts-ignore and friends, ShellCheck and hadolint directives, Kotlin's @Suppress, typos
+# and Betterleaks inline allows) must say why, and each file may hold only as many as .lint-suppressions grants it.
+# A reason is text after the directive on its line (`reason = "…"` in Rust, `# …` after a ShellCheck directive), or a
+# comment on the line above. A new suppression, or one more in a file, needs a line in .lint-suppressions in the
+# same change, where the review sees it; one removed must come out of the ledger too, so it never grows slack.
+# Exceptions kept in tools' own files (_typos.toml, .hadolint.yaml, .trivyignore.yaml, deny.toml, .oxlintrc.json)
+# aren't counted here: those files already carry their reasons.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+pattern='#!?\[(allow|expect)\(|(oxlint|eslint)-disable|@ts-(ignore|expect-error|nocheck)|biome-ignore|shellcheck disable=|hadolint ignore=|@Suppress\(|typos: ?(off|ignore)|(betterleaks|gitleaks):allow'
+# Third-party files kept as their makers wrote them.
+exclude=(':!apps/mobile/gradlew' ':!apps/mobile/gradlew.bat' ':!scripts/check-suppressions' ':!.lint-suppressions'
+  ':!*.md')  # prose names the directives without using them
+ledger=.lint-suppressions
+status=0
+declare -A found=()
+while IFS= read -r hit; do
+  file=${hit%%:*}; rest=${hit#*:}; line=${rest%%:*}; text=${rest#*:}
+  found[$file]=$(( ${found[$file]:-0} + 1 ))
+  # Text after the directive itself: Rust's reason =, or a trailing comment.
+  if [[ $text =~ reason[[:space:]]*= ]] || [[ $text =~ (disable=|ignore=)[^[:space:]]+[[:space:]]+#[[:space:]]*[^[:space:]] ]] ||
+    [[ $text =~ (disable|ignore|expect-error)[^:]*:[[:space:]]*[^[:space:]] ]] || [[ $text =~ -disable(-next-line|-line)?[[:space:]].*--[[:space:]]*[^[:space:]] ]]; then
+    continue
+  fi
+  # Rust's must say it in the attribute (clippy's allow_attributes_without_reason agrees): a doc comment above
+  # describes the item, not the allow.
+  # rustfmt spreads a long one over lines, so read on to its `)]`.
+  if [[ $file == *.rs ]]; then
+    if sed -n "$line,$((line + 8))p" "$file" | sed '/)\]/q' | grep -qE 'reason[[:space:]]*='; then
+      continue
+    fi
+    echo "$file:$line: an #[allow] or #[expect] with no reason = \"…\"" >&2
+    status=1
+    continue
+  fi
+  if [ "$line" -gt 1 ] && sed -n "$((line - 1))p" "$file" | grep -qE '^[[:space:]]*(//|#|/\*|\*|<!--)'; then
+    continue
+  fi
+  echo "$file:$line: a suppression with no reason: add one on its line or in a comment just above" >&2
+  status=1
+done < <(git grep -n -E "$pattern" -- "${exclude[@]}" || true)
+declare -A granted=()
+while read -r count file _; do
+  [[ -z ${count:-} || $count == \#* ]] && continue
+  granted[$file]=$count
+done < "$ledger"
+for file in "${!found[@]}"; do
+  if [ "${found[$file]}" -gt "${granted[$file]:-0}" ]; then
+    echo "$file: ${found[$file]} suppressions, $ledger grants ${granted[$file]:-0}: add or raise its line there, with the reason" >&2
+    status=1
+  fi
+done
+for file in "${!granted[@]}"; do
+  if [ "${found[$file]:-0}" -lt "${granted[$file]}" ]; then
+    echo "$file: $ledger grants ${granted[$file]}, it holds ${found[$file]:-0}: lower or remove its line" >&2
+    status=1
+  fi
+done
+exit "$status"
