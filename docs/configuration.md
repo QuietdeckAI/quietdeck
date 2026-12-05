@@ -92,6 +92,7 @@ with gog](guides/mail-through-gog.md)). The node checks this section when it sta
 | `runner.gmail_filters` | map | | The tools behind Fleetlayer's gmail-filter leases ([Fleetlayer's leases plugin](https://fleetlayer.ai/docs/plugins/leases/)). Keys below. The runner makes filters only with `fleetlayer` set. |
 | `runner.eligible` | list of action types | every type except `reply` | The action types the runner takes on. A type left out always goes to the agent. `reply` is refused: a reply always goes through the agent. |
 | `runner.tools.<name>` | tool | | The tool that carries out each action. Names: `archive`, `mark_read`, `not_spam`, `close_conversation`, `label`, `draft`, `calendar`, `story.create`, `story.comment`, `task.create`, `task.update`, `task.done`. Any other name is refused. Forwards, resumes, new sessions and watches need no tool. An action with no tool goes to the agent. |
+| `runner.timezone` | string | the machine's | The person's time zone (`Pacific/Auckland`): the day a task's `due` date falls on when the runner sets a deadline (`action.due_deadline`). Set it when the runner's machine keeps another zone (a UTC server). |
 
 The default `eligible` list is `archive`, `mark_read`, `label`, `draft`, `forward`, `watch`, `story`, `task`, `calendar`,
 `resume` and `new_session`.

@@ -635,7 +635,11 @@ impl Runner {
                     "card": {"id": r.card.id, "thread_key": r.card.input.thread_key,
                              "last_message_ref": r.card.input.last_message_ref, "subject": r.card.input.subject},
                 });
-                derived_values(a, &mut ctx["action"]);
+                derived_values(
+                    a,
+                    &mut ctx["action"],
+                    &self.cfg.time_zone().unwrap_or_else(|_| jiff::tz::TimeZone::system()),
+                );
                 if let Some(acct) = a.account().and_then(|id| self.account_ctx(id)) {
                     ctx["account"] = acct;
                 }
@@ -1406,8 +1410,10 @@ impl Runner {
 /// Values tools need in another shape than the action has: `story_number` (the number in "sc-1234" or "1234", for
 /// trackers whose tools take a number), and `agent_labels` (["agent:<tab>"] when the task names the tab that works on
 /// it) with `agent_label_objects` ([{"name": "agent:<tab>"}], for tools that take label objects); both are left out
-/// without a tab, so the tool's key goes too.
-fn derived_values(a: &Action, v: &mut Value) {
+/// without a tab, so the tool's key goes too; and `due_deadline`, a task's due date at noon in `tz` (`runner.timezone`)
+/// as a timestamp (`2026-12-20T23:00:00Z` for 20 Dec in New Zealand), for trackers whose deadline is a date-time
+/// (Shortcut's), so it shows as that day wherever the person is.
+fn derived_values(a: &Action, v: &mut Value, tz: &jiff::tz::TimeZone) {
     let story_id = match a {
         Action::Story(StoryOp::Comment { story_id, .. }) => Some(story_id.as_str()),
         Action::Task { story_id, .. } => story_id.as_deref(),
@@ -1420,6 +1426,17 @@ fn derived_values(a: &Action, v: &mut Value) {
         v["agent_labels"] = json!([format!("agent:{tab}")]);
         v["agent_label_objects"] = json!([{"name": format!("agent:{tab}")}]);
     }
+    if let Action::Task { due: Some(due), .. } = a
+        && let Some(at) = due_deadline(due, tz)
+    {
+        v["due_deadline"] = json!(at.to_string());
+    }
+}
+
+/// A due date's noon in `tz`, as a timestamp. None for anything that isn't a date (the deck checks it first).
+fn due_deadline(due: &str, tz: &jiff::tz::TimeZone) -> Option<jiff::Timestamp> {
+    let date: jiff::civil::Date = due.parse().ok()?;
+    tz.to_timestamp(date.at(12, 0, 0, 0)).ok()
 }
 
 /// New messages whose text one wake-up carries; more are named as waiting.

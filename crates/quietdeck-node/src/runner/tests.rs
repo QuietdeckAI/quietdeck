@@ -1299,12 +1299,12 @@ fn tools_get_the_story_number_and_the_agent_label() {
     let comment: Action =
         serde_json::from_value(json!({"type": "story", "op": "comment", "story_id": "sc-1234", "text": "x"})).unwrap();
     let mut v = serde_json::to_value(&comment).unwrap();
-    super::derived_values(&comment, &mut v);
+    super::derived_values(&comment, &mut v, &jiff::tz::TimeZone::UTC);
     assert_eq!(v["story_number"], json!(1234));
 
     let done: Action = serde_json::from_value(json!({"type": "task", "op": "done", "story_id": "77"})).unwrap();
     let mut v = serde_json::to_value(&done).unwrap();
-    super::derived_values(&done, &mut v);
+    super::derived_values(&done, &mut v, &jiff::tz::TimeZone::UTC);
     assert_eq!(v["story_number"], json!(77));
     assert!(v.get("agent_labels").is_none(), "no tab, no label key");
 
@@ -1312,9 +1312,22 @@ fn tools_get_the_story_number_and_the_agent_label() {
         serde_json::from_value(json!({"type": "task", "op": "create", "title": "Sign", "agent_tab": "finances"}))
             .unwrap();
     let mut v = serde_json::to_value(&task).unwrap();
-    super::derived_values(&task, &mut v);
+    super::derived_values(&task, &mut v, &jiff::tz::TimeZone::UTC);
     assert_eq!(v["agent_labels"], json!(["agent:finances"]));
     assert_eq!(v["agent_label_objects"], json!([{"name": "agent:finances"}]));
+    assert!(v.get("story_number").is_none());
+
+    let due: Action =
+        serde_json::from_value(json!({"type": "task", "op": "create", "title": "Pay McClean", "due": "2026-12-20"}))
+            .unwrap();
+    let mut v = serde_json::to_value(&due).unwrap();
+    let nz = jiff::tz::TimeZone::get("Pacific/Auckland").unwrap();
+    super::derived_values(&due, &mut v, &nz);
+    assert_eq!(v["due_deadline"], "2026-12-19T23:00:00Z", "noon on 20 Dec in New Zealand");
+    super::derived_values(&due, &mut v, &jiff::tz::TimeZone::UTC);
+    assert_eq!(v["due_deadline"], "2026-12-20T12:00:00Z", "noon on 20 Dec on a UTC runner");
+    assert_eq!(super::due_deadline("2026-12-20", &nz).unwrap().to_string(), "2026-12-19T23:00:00Z");
+    assert_eq!(super::due_deadline("20 Dec", &nz), None);
     assert!(v.get("story_number").is_none());
 
     assert_eq!(super::story_number("SC-9"), Some(9));

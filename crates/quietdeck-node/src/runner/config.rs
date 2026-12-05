@@ -69,6 +69,10 @@ pub struct RunnerConfig {
     /// Forwards, resumes, new sessions and watches need no entry.
     #[serde(default)]
     pub tools: BTreeMap<String, ToolSpec>,
+    /// The person's time zone (`Pacific/Auckland`), for the day a task's due date falls on (`action.due_deadline`).
+    /// The machine's own when unset: set it on a runner whose machine keeps another zone (a UTC server).
+    #[serde(default)]
+    pub timezone: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -391,6 +395,14 @@ pub fn tool_key(a: &quietdeck_types::Action) -> String {
 }
 
 impl RunnerConfig {
+    /// `timezone`, else the machine's own.
+    pub fn time_zone(&self) -> Result<jiff::tz::TimeZone, String> {
+        match &self.timezone {
+            Some(name) => jiff::tz::TimeZone::get(name).map_err(|e| format!("time zone {name:?}: {e}")),
+            None => Ok(jiff::tz::TimeZone::system()),
+        }
+    }
+
     /// Fill in what `runner.mail` names: for gog, every mail tool node.yaml doesn't set itself, and the mail watch
     /// when there are accounts to watch. Run before [`RunnerConfig::check`].
     pub fn apply_presets(&mut self) {
@@ -441,6 +453,7 @@ impl RunnerConfig {
         if self.agent.tab.trim().is_empty() {
             return Err("runner.agent.tab is empty".into());
         }
+        self.time_zone().map_err(|e| format!("runner.timezone: {e}"))?;
         if self.agent.tabs.iter().any(|t| t.trim().is_empty()) {
             return Err("runner.agent.tabs has an empty entry".into());
         }

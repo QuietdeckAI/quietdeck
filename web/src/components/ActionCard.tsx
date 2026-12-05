@@ -108,7 +108,10 @@ function actionShort(a: Action): string {
     case "story":
       return a.op === "create" ? `new ${a.story_type}: ${a.title}` : `comment on ${a.story_id}`;
     case "task":
-      return a.op === "create" ? `task: ${a.title ?? ""}` : a.op === "done" ? "finish task" : "update task";
+      return (
+        (a.op === "create" ? `task: ${a.title ?? ""}` : a.op === "done" ? "finish task" : "update task") +
+        (a.due ? `, due ${a.due}` : "")
+      );
     case "calendar":
       return `calendar: ${a.title}`;
     case "resume":
