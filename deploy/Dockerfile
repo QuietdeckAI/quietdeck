@@ -2,7 +2,7 @@
 # Build from the repository root: docker build -f deploy/Dockerfile -t quietdeck .
 # The web app is built first, then embedded in the binary (crates/quietdeck-server/src/web.rs).
 
-FROM node:24.22.2-bookworm-slim AS web
+FROM node:26.13.1-bookworm-slim AS web
 WORKDIR /web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 COPY web/ ./
 RUN pnpm build
 
-FROM rust:1.99.1-bookworm AS build
+FROM rust:1.100.0-bookworm AS build
 # The release's commit and build time (Unix seconds), for Settings: scripts/build-images passes both.
 ARG QUIETDECK_COMMIT=
 ARG QUIETDECK_BUILT_AT=
