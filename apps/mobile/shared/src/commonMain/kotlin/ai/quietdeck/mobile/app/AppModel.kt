@@ -4,6 +4,8 @@ import ai.quietdeck.mobile.core.DeckClient
 import ai.quietdeck.mobile.core.DeckProblem
 import ai.quietdeck.mobile.core.patiently
 import ai.quietdeck.mobile.core.sha256
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.encoding.Base64
 import ai.quietdeck.mobile.core.ApproveAll
 import ai.quietdeck.mobile.core.ApproveReport
@@ -38,6 +40,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Where the app is: signing in, or on a deck. */
 sealed interface Screen {
@@ -67,7 +72,15 @@ class AppModel(
     private val demoHttp: MakeHttp,
     /** For tests: the undo window, in place of the deck's setting. */
     private val undoMs: Long? = null,
+    /**
+     * Where the deck's answers are decoded and the phone's copies written: the app passes Dispatchers.Default, so a
+     * large report never holds up the main thread. Tests leave it empty, to stay on their own virtual clock.
+     */
+    private val work: CoroutineContext = EmptyCoroutineContext,
 ) {
+    /** One cache write at a time: two refreshes of one report would otherwise write the same file at once. */
+    private val writing = Mutex()
+
     private val _screen = MutableStateFlow<Screen>(Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty()))
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
@@ -234,15 +247,20 @@ class AppModel(
         _screen.value = Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty())
     }
 
-    /** Refetches everything a screen has asked for. */
+    /**
+     * Refetches everything every tab shows, whether or not it's on screen: switching tabs never waits for the deck.
+     * Each document's report comes too, once the list of documents is in ([refreshDocuments]).
+     */
     fun refresh() {
-        for (doc in _reports.value.keys.ifEmpty { setOf(INBOX) }) refreshReport(doc)
+        for (doc in _reports.value.keys + INBOX + documentSlugs()) refreshReport(doc)
         refreshDocuments()
         // The undo window answers wait for is the deck's setting.
         load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
-        if (_board.value.value != null || _board.value.loading) refreshBoard()
-        if (_sessions.value.value != null || _sessions.value.loading) refreshSessions()
+        refreshBoard()
+        refreshSessions()
     }
+
+    private fun documentSlugs() = _documents.value.value.orEmpty().map { it.slug }
 
     fun refreshReport(doc: String) = load(
         doc,
@@ -251,8 +269,14 @@ class AppModel(
         { cache?.write(Cache.REPORT + doc, Inbox.serializer(), it) },
     ) { it.inbox(doc) }
 
-    fun refreshDocuments() =
-        load("documents", { _documents.value }, { _documents.value = it }, { cache?.write(DOCUMENTS, DOCUMENT_LIST, it) }) { it.documents() }
+    /** The deck's documents, then the report of each one not loaded yet, so every tab is ready before it's opened. */
+    fun refreshDocuments() = load(
+        "documents",
+        { _documents.value },
+        { _documents.value = it },
+        { cache?.write(DOCUMENTS, DOCUMENT_LIST, it) },
+        then = { docs -> docs.forEach { want(it.slug) } },
+    ) { it.documents() }
 
     fun refreshBoard() = load("board", { _board.value }, { _board.value = it }, { cache?.write(BOARD, Board.serializer(), it) }) { it.board() }
 
@@ -328,7 +352,14 @@ class AppModel(
         if (_sessions.value.value == null && !_sessions.value.loading) refreshSessions()
     }
 
-    private fun <T> load(what: String, now: () -> Loaded<T>, set: (Loaded<T>) -> Unit, keep: (T) -> Unit, fetch: suspend (DeckClient) -> T) {
+    private fun <T> load(
+        what: String,
+        now: () -> Loaded<T>,
+        set: (Loaded<T>) -> Unit,
+        keep: (T) -> Unit,
+        then: (T) -> Unit = {},
+        fetch: suspend (DeckClient) -> T,
+    ) {
         val client = client ?: return
         set(now().copy(loading = true))
         _loads.update { it + 1 }
@@ -346,7 +377,10 @@ class AppModel(
             // Signed out or moved to another deck meanwhile: what came back is for the old one.
             if (this@AppModel.client === client) {
                 set(next)
-                if (next.problem == null) next.value?.let(keep)
+                val value = next.value.takeIf { next.problem == null } ?: return@launch
+                then(value)
+                // The phone's copy, written off the main thread.
+                withContext(work) { writing.withLock { keep(value) } }
             }
         }
     }
@@ -599,7 +633,7 @@ class AppModel(
         close()
         val http = if (demo) demoHttp() else phone.http()
         this.http = http
-        val client = DeckClient(address, token, http)
+        val client = DeckClient(address, token, http, decode = work)
         this.client = client
         // What the deck showed last time, at once; the refresh below replaces it. The demo deck keeps nothing.
         val folder = if (demo) MemoryFolder() else phone.files
@@ -652,8 +686,8 @@ class AppModel(
             load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
         }
         if (what in setOf("sessions", "all")) {
-            if (_board.value.value != null) refreshBoard()
-            if (_sessions.value.value != null) refreshSessions()
+            refreshBoard()
+            refreshSessions()
         }
     }
 

@@ -75,13 +75,14 @@ class ActionTests {
     }
 
     @Test
-    fun statusAndSessionsLoadWhenAsked() = runTest {
+    fun everyTabLoadsInTheBackgroundWithoutBeingOpened() = runTest {
+        // Nothing asks for them: opening the deck loads every tab's data, so switching to one never waits.
         val model = model()
-        model.wantBoard()
-        model.wantSessions()
         assertEquals(4, model.board.first { it.value != null }.value!!.rows.size)
         assertEquals(4, model.sessions.first { it.value != null }.value!!.size)
         assertEquals(listOf("inbox", "work"), model.documents.first { it.value != null }.value!!.map { it.slug })
+        model.report("work")
+        model.report(AppModel.INBOX)
     }
 
     @Test

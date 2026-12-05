@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -169,7 +170,9 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
     val outbox by model.outbox.collectAsState()
     val tabs = remember(documents.value) { Tab.of(documents.value) }
     val tab = tabs.firstOrNull { it.title == picked } ?: tabs.first()
-    var toTop by remember { mutableIntStateOf(0) }
+    // Scroll-to-top taps, counted for each tab, so a tap reaches only the tab on screen.
+    var toTop by remember { mutableStateOf(mapOf<String, Int>()) }
+    val tapTop = { toTop = toTop + (tab.title to (toTop[tab.title] ?: 0) + 1) }
     val top = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
     val bottomInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
     // The bar floats a little above the home indicator, as the system's does.
@@ -189,19 +192,21 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
                 top = top.calculateTopPadding() + 8.dp,
                 bottom = BAR_HEIGHT + barBottom + 16.dp,
             )
-            CompositionLocalProvider(LocalScrollToTop provides toTop) {
-                when (tab) {
-                    is Tab.Doc -> ReportScreen(model, tab.slug, padding)
-                    Tab.Status -> StatusScreen(model, padding)
-                    Tab.Focus -> FocusScreen(model, padding)
-                    Tab.Sessions -> SessionsScreen(model, padding)
+            KeptTabs(tabs, tab) { each ->
+                CompositionLocalProvider(LocalScrollToTop provides (toTop[each.title] ?: 0)) {
+                    when (each) {
+                        is Tab.Doc -> ReportScreen(model, each.slug, padding)
+                        Tab.Status -> StatusScreen(model, padding)
+                        Tab.Focus -> FocusScreen(model, padding)
+                        Tab.Sessions -> SessionsScreen(model, padding)
+                    }
                 }
             }
         }
         // The status bar's strip: a tap there scrolls the screen to its top.
         Box(
             Modifier.align(Alignment.TopStart).fillMaxWidth().height(top.calculateTopPadding() + 6.dp)
-                .clickable(remember { MutableInteractionSource() }, indication = null) { toTop++ },
+                .clickable(remember { MutableInteractionSource() }, indication = null) { tapTop() },
         )
         Row(
             Modifier.align(Alignment.TopEnd).padding(top).padding(end = 12.dp, top = 6.dp),
@@ -226,11 +231,25 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
             chosen = tab,
             choose = {
                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                if (it == tab) toTop++ else picked = it.title
+                if (it == tab) tapTop() else picked = it.title
             },
             backdrop = backdrop,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barBottom),
         )
+    }
+}
+
+/**
+ * Every tab's screen, kept composed and laid out (its list, its scroll position, its parsed report), with only the
+ * chosen one placed, so it's the only one drawn. Switching tabs then only places another screen that's ready: nothing
+ * is built, fetched or parsed on the tap. Each screen keeps itself current from the model in the background.
+ */
+@Composable
+private fun KeptTabs(tabs: List<Tab>, chosen: Tab, screen: @Composable (Tab) -> Unit) {
+    Layout(content = { tabs.forEach { t -> key(t.title) { Box { screen(t) } } } }) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints) }
+        val shown = tabs.indexOf(chosen).coerceAtLeast(0)
+        layout(constraints.maxWidth, constraints.maxHeight) { placeables.getOrNull(shown)?.place(0, 0) }
     }
 }
 

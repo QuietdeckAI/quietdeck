@@ -52,7 +52,7 @@ private object Started {
     fun get(arguments: List<String>, phone: Phone?): AppModel = model ?: run {
         val demo = "-demo" in arguments || phone == null
         val on = phone?.takeUnless { demo } ?: DemoPhone
-        AppModel(on, CoroutineScope(SupervisorJob() + Dispatchers.Main), DemoDeck::http).also {
+        AppModel(on, CoroutineScope(SupervisorJob() + Dispatchers.Main), DemoDeck::http, work = Dispatchers.Default).also {
             model = it
             if (demo) it.demo() else it.start()
         }

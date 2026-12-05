@@ -22,6 +22,9 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
@@ -68,7 +71,13 @@ suspend fun <T> patiently(seconds: Int = 120, work: suspend () -> T): T {
  * The deck's v1 API (`<deck>/api/v1/…`), as the owner on this phone: every request carries the phone's token
  * (`Authorization: Bearer qdp_…`). `http` is Ktor's client over the platform's own stack, or a made-up deck's.
  */
-class DeckClient(val address: String, private val token: String?, private val http: HttpClient) {
+class DeckClient(
+    val address: String,
+    private val token: String?,
+    private val http: HttpClient,
+    /** Where answers are decoded: off the main thread in the app (a report can be large). */
+    private val decode: CoroutineContext = EmptyCoroutineContext,
+) {
     private fun url(path: String) = address.trimEnd('/') + "/api/v1" + path
 
     private fun HttpRequestBuilder.auth() {
@@ -99,7 +108,7 @@ class DeckClient(val address: String, private val token: String?, private val ht
         }
         // T is Unit exactly when the serializer is Unit's, so the cast can't fail.
         @Suppress("UNCHECKED_CAST")
-        return if (answer == Unit.serializer()) Unit as T else DeckJson.decodeFromString(answer, text.ifEmpty { "null" })
+        return if (answer == Unit.serializer()) Unit as T else withContext(decode) { DeckJson.decodeFromString(answer, text.ifEmpty { "null" }) }
     }
 
     suspend inline fun <reified T> get(path: String): T = call(HttpMethod.Get, path, null, serializer())
