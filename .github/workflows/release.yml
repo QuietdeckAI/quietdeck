@@ -8,6 +8,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # A dry run: build, attest and upload on every platform, without publishing or installing. Run it after a change to
+  # this workflow or the actions it uses (gh workflow run release.yml --ref main), since nothing else exercises it.
+  workflow_dispatch:
 
 # Each job asks for what it needs: only build attests, only publish writes the release.
 permissions: {}
@@ -72,6 +75,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
