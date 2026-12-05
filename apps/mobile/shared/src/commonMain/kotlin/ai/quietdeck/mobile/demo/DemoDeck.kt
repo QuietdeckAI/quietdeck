@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import ai.quietdeck.mobile.core.AuthState
@@ -119,6 +120,9 @@ object DemoDeck {
                     state.phones = state.phones.filter { it.id != id }
                     respond("null", headers = json)
                 }
+                // Open, and quiet, as a deck's event stream is while nothing changes. The app's demo never asks;
+                // a test's signed-in model does, and a refusal would have it retrying (1 s, 2 s, 4 s…) throughout.
+                "/events" -> awaitCancellation()
                 "/.well-known/quietdeck" -> ok(DeckIdentity.serializer(), DeckIdentity("quietdeck", "demo", "1.16.0"))
                 "/auth/state" -> ok(AuthState.serializer(), AuthState(signed_in = true))
                 "/auth/logout" -> ok(AuthState.serializer(), AuthState(signed_in = false))
