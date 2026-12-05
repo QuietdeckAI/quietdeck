@@ -75,10 +75,11 @@ Every time you run into something others will hit too, document it for the peopl
 setup step, a footgun (a prompt that blocks unattended sessions, a config that silently does nothing), a safety rule, a
 design reason. This is a rule, not a nicety (Nathan, 25 November 2026).
 
-Add an entry to `docs/guides-to-write.md` in the same change, saying what it is, how it was solved, how it was tested,
-what's still open and where the knowledge lives now (a file, a commit, a runbook). That file is the record the guides
-are written from; don't also send entries to the planning session, which doesn't keep it (5 December 2026). Message
-another session only when an entry needs something from it, or from Nathan.
+1. Add an entry to `docs/guides-to-write.md` in the same change, saying what it is, how it was solved, how it was
+   tested, what's still open and where the knowledge lives now (a file, a commit, a runbook).
+2. Send it to the planning session (`quietdeck msg send --to "planning@nathans-mac"`): the problem, the fix, how it
+   was tested, and what's still open. Planning gathers it for Quietdeck's docs and for MailExec's, whose users run
+   agents on their own machines too.
 
 Do it when the problem is solved, not later: fast sessions move on, and nothing may fall through the cracks before the
 guides are written.
