@@ -1,0 +1,36 @@
+/* /screenshots/: the page's heading, and the gallery (visualci-astro-gallery) in the site's own look, its --vg-*
+ * variables set to our tokens. https://visualci.com/docs/gallery/options/#theming */
+.p-hero {
+  padding-block: var(--space-3xl) var(--space-2xl);
+}
+.p-hero h1 {
+  font-size: var(--text-3xl);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.p-hero .lede {
+  max-width: 40rem;
+}
+.gallery {
+  padding-bottom: var(--space-3xl);
+}
+.gallery .vg {
+  --vg-ink: var(--color-ink);
+  --vg-ink-2: var(--color-ink-2);
+  --vg-muted: var(--color-muted);
+  --vg-paper: var(--color-paper);
+  --vg-paper-2: var(--color-paper-2);
+  --vg-rule: var(--color-rule);
+  --vg-accent: var(--color-accent);
+  --vg-rule-width: var(--rule-hair);
+  --vg-radius-sm: var(--radius-sm);
+  --vg-radius-md: var(--radius-md);
+  --vg-radius-lg: var(--radius-md);
+  --vg-gap: var(--space-lg);
+  --vg-group-title-size: var(--text-2xl);
+  --vg-card-title-size: var(--text-lg);
+  --vg-small: var(--text-sm);
+  --vg-duration: var(--dur-fast);
+  --vg-ease: var(--ease-out);
+}
