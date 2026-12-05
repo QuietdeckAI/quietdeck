@@ -1,0 +1,4 @@
+# ShellCheck's settings for every script (scripts/lint's shell check, sc-9617).
+# SC2029: a variable in an ssh command expands here, not on the other host. That's how the scripts send a path or a
+# commit chosen here (on-dev, build-images, fmt-rust), so the note would fire on every remote command.
+disable=SC2029
