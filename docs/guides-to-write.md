@@ -486,4 +486,6 @@ build works again (4 December, sc-9230).
   second name. The deck's start used to hand a start named apart from its tab to herdr, which failed on machines with
   no herdr (tmux boxes) and elsewhere made a session Fleetlayer knew by another name. The node now refuses that start
   where Fleetlayer's node answers ("start it with the tab named …"); herdr still honours the name on machines without
-  Fleetlayer. Lives in `crates/quietdeck-node/src/control.rs` (`named_apart_from_its_tab`).
+  Fleetlayer. Lives in `crates/quietdeck-node/src/control.rs` (`named_apart_from_its_tab`). Tested by
+  `a_start_named_apart_from_its_tab_is_refused_where_fleetlayer_answers`, against a fake Fleetlayer socket and a
+  missing one. Open: nothing; no Quietdeck client sets a separate name.
