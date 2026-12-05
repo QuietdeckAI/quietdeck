@@ -8,13 +8,7 @@ import type { Comment } from "@/types/Comment";
 import type { CommentTarget } from "@/types/CommentTarget";
 
 /** A comment on a timeline entry or a History row. It goes to the session behind it, which proposes any change as a card. */
-export function CommentBox({
-  target,
-  label,
-}: {
-  target: CommentTarget;
-  label: string;
-}) {
+export function CommentBox({ target, label }: { target: CommentTarget; label: string }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const send = useMutation({
@@ -69,25 +63,12 @@ export function CommentBox({
         onKeyDown={enterSends(() => text.trim() && !send.isPending && send.mutate())}
         aria-label={`Comment on ${label}`}
       />
-      {send.error && (
-        <p className="text-sm text-danger">{send.error.message}</p>
-      )}
+      {send.error && <p className="text-sm text-danger">{send.error.message}</p>}
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          variant="primary"
-          loading={send.isPending}
-          disabled={!text.trim()}
-        >
+        <Button type="submit" size="sm" variant="primary" loading={send.isPending} disabled={!text.trim()}>
           Send
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="quiet"
-          onClick={() => setOpen(false)}
-        >
+        <Button type="button" size="sm" variant="quiet" onClick={() => setOpen(false)}>
           Cancel
         </Button>
       </div>

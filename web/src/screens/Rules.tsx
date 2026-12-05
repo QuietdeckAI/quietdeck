@@ -32,9 +32,7 @@ const NEW_RULE: RuleInput = {
 /** What a rule matches, in a line. */
 export function ruleMatches(r: Rule): string {
   if (r.mode === "fuzzy") {
-    const from = r.known_sender_domains.length
-      ? ` (from ${r.known_sender_domains.join(", ")})`
-      : "";
+    const from = r.known_sender_domains.length ? ` (from ${r.known_sender_domains.join(", ")})` : "";
     return `${r.instruction ?? ""}${from}`;
   }
   const c = r.criteria;
@@ -50,12 +48,8 @@ export function ruleMatches(r: Rule): string {
 
 /** What a rule allows, in a line. */
 export function ruleAllows(r: Rule): string {
-  const words = r.action_template.types
-    .map((t) => ACTION_WORD[t].toLowerCase())
-    .join(", ");
-  const to = r.action_template.target
-    ? ` to ${r.action_template.target.tab}`
-    : "";
+  const words = r.action_template.types.map((t) => ACTION_WORD[t].toLowerCase()).join(", ");
+  const to = r.action_template.target ? ` to ${r.action_template.target.tab}` : "";
   return `${words}${to}`;
 }
 
@@ -80,8 +74,7 @@ export function RulesScreen() {
         )}
       </div>
       <p className="mt-2 max-w-[65ch] text-sm text-neutral">
-        What may happen without asking you. Every automatic action still shows
-        in the Inbox’s timeline.
+        What may happen without asking you. Every automatic action still shows in the Inbox’s timeline.
       </p>
       {view.isError && <p className="mt-4 text-danger">{view.error.message}</p>}
 
@@ -93,8 +86,7 @@ export function RulesScreen() {
 
       {view.data && active.length === 0 && !creating && (
         <p className="mt-8 text-neutral">
-          No rules yet. Make one here, or from a card with “Auto-approve matches
-          in future”.
+          No rules yet. Make one here, or from a card with “Auto-approve matches in future”.
         </p>
       )}
       <ul className="mt-6">
@@ -118,8 +110,7 @@ export function RulesScreen() {
         <section className="mt-10">
           <h2 className="mb-1 text-lg text-muted">Project policies</h2>
           <p className="mb-2 text-sm text-neutral">
-            From deck.yaml. A rule can allow only what its project’s policy
-            allows.
+            From deck.yaml. A rule can allow only what its project’s policy allows.
           </p>
           <ul>
             {view.data.policies.map((p) => (
@@ -129,23 +120,17 @@ export function RulesScreen() {
               >
                 <span className="text-ink">{p.name}</span>
                 <span className="min-w-0 flex-1 text-neutral [overflow-wrap:anywhere]">
-                  {[...p.dirs, ...p.accounts.map((a) => `account ${a}`)].join(
-                    ", ",
-                  )}
+                  {[...p.dirs, ...p.accounts.map((a) => `account ${a}`)].join(", ")}
                 </span>
                 <span className="text-muted">
                   {p.automatic.length
-                    ? p.automatic
-                        .map((t) => ACTION_WORD[t].toLowerCase())
-                        .join(", ")
+                    ? p.automatic.map((t) => ACTION_WORD[t].toLowerCase()).join(", ")
                     : "nothing automatic"}
                 </span>
               </li>
             ))}
             {view.data.policies.length === 0 && (
-              <li className="py-2 text-sm text-neutral">
-                No projects in deck.yaml, so nothing can run automatically.
-              </li>
+              <li className="py-2 text-sm text-neutral">No projects in deck.yaml, so nothing can run automatically.</li>
             )}
           </ul>
           <p className="mt-3 text-sm text-neutral">
@@ -178,11 +163,7 @@ function RuleRow({ rule }: { rule: Rule }) {
   if (editing) {
     return (
       <li className="my-3 rounded-lg border border-rule bg-paper-2 p-4 sm:p-5">
-        <RuleEditor
-          initial={ruleInput(rule)}
-          ruleId={rule.id}
-          onDone={() => setEditing(false)}
-        />
+        <RuleEditor initial={ruleInput(rule)} ruleId={rule.id} onDone={() => setEditing(false)} />
       </li>
     );
   }
@@ -192,38 +173,25 @@ function RuleRow({ rule }: { rule: Rule }) {
         <div className="min-w-0 flex-1">
           <p className="[overflow-wrap:anywhere]">{ruleMatches(rule)}</p>
           <p className="mt-0.5 text-sm text-neutral">
-            {rule.mode === "fuzzy" ? "The agent judges" : "Exact match"} ·{" "}
-            {ruleAllows(rule)}
-            {rule.last_matched_at && (
-              <> · last used {ago(rule.last_matched_at)}</>
-            )}
+            {rule.mode === "fuzzy" ? "The agent judges" : "Exact match"} · {ruleAllows(rule)}
+            {rule.last_matched_at && <> · last used {ago(rule.last_matched_at)}</>}
           </p>
           {rule.status !== "active" && rule.archived_reason && (
-            <p className="mt-0.5 text-sm text-neutral">
-              Archived: {rule.archived_reason}
-            </p>
+            <p className="mt-0.5 text-sm text-neutral">Archived: {rule.archived_reason}</p>
           )}
-          {status.error && (
-            <p className="mt-1 text-sm text-danger">{status.error.message}</p>
-          )}
+          {status.error && <p className="mt-1 text-sm text-danger">{status.error.message}</p>}
         </div>
         <div className="flex gap-1">
           {rule.status === "active" ? (
             <>
-              <Button
-                variant="quiet"
-                size="sm"
-                onClick={() => setEditing(true)}
-              >
+              <Button variant="quiet" size="sm" onClick={() => setEditing(true)}>
                 Edit
               </Button>
               <Button
                 variant="quiet"
                 size="sm"
                 loading={status.isPending}
-                onClick={() =>
-                  status.mutate({ status: "archived", move_to: null })
-                }
+                onClick={() => status.mutate({ status: "archived", move_to: null })}
               >
                 Archive
               </Button>

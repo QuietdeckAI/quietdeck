@@ -26,7 +26,9 @@ export function PhoneScreen() {
   const bound = challenge !== null && /^[A-Za-z0-9_-]{43}$/.test(challenge);
   const signIn = useMutation({
     mutationFn: () =>
-      api<PhoneCode>(`/api/auth/phone/code${bound ? `?code_challenge=${encodeURIComponent(challenge)}` : ""}`, { method: "POST" }),
+      api<PhoneCode>(`/api/auth/phone/code${bound ? `?code_challenge=${encodeURIComponent(challenge)}` : ""}`, {
+        method: "POST",
+      }),
     onSuccess: (c) => {
       window.location.href = `${APP_RETURN}?code=${encodeURIComponent(c.code)}&state=${encodeURIComponent(state)}`;
     },
@@ -55,7 +57,9 @@ export function PhoneScreen() {
         )
       ) : valid ? (
         <>
-          <p className="text-muted">Sign the Quietdeck app on this phone in to your deck. It can do everything you can here.</p>
+          <p className="text-muted">
+            Sign the Quietdeck app on this phone in to your deck. It can do everything you can here.
+          </p>
           <div className="mt-6 flex flex-col gap-4">
             <Button variant="primary" disabled={signIn.isPending || signIn.isSuccess} onClick={() => signIn.mutate()}>
               <Smartphone aria-hidden />
@@ -65,7 +69,9 @@ export function PhoneScreen() {
           </div>
         </>
       ) : (
-        <p className="text-muted">Open this page from the Quietdeck app’s sign-in: it’s how the app signs in to your deck.</p>
+        <p className="text-muted">
+          Open this page from the Quietdeck app’s sign-in: it’s how the app signs in to your deck.
+        </p>
       )}
     </main>
   );

@@ -24,8 +24,8 @@ export function SnapshotScreen({ id }: { id: number }) {
       {s && (
         <>
           <p className="mt-3 text-sm text-neutral">
-            The Inbox as it was when you pressed Approve All: {dayHeading(s.taken_at)}, {clock(s.taken_at)}. {s.approved}{" "}
-            {s.approved === 1 ? "card" : "cards"} approved.
+            The Inbox as it was when you pressed Approve All: {dayHeading(s.taken_at)}, {clock(s.taken_at)}.{" "}
+            {s.approved} {s.approved === 1 ? "card" : "cards"} approved.
           </p>
           <div className="mt-6">
             <ReportSnapshotBody report={s.report} cards={cards} />
@@ -36,9 +36,7 @@ export function SnapshotScreen({ id }: { id: number }) {
               <ul className="mt-3 flex flex-col gap-3">
                 {s.round_answers.map((a) => (
                   <li key={a.id} className="flex items-baseline gap-3">
-                    <time className="w-16 shrink-0 font-mono text-xs text-neutral">
-                      {clock(a.answered_at)}
-                    </time>
+                    <time className="w-16 shrink-0 font-mono text-xs text-neutral">{clock(a.answered_at)}</time>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-muted">{a.about}</p>
                       <p className="text-accent">{a.value}</p>

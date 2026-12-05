@@ -87,7 +87,8 @@ export function ApproveAllBar({
   // Undo shows the moment Approve All is pressed, not after the deck answers, so the button never flashes through a
   // loading state on its way there.
   // And it goes back to Approve All the moment Undo is pressed, for the same reason.
-  const undoingThis = undoing !== null && (approving?.batch === undoing || (approving === null && undoing === "pending"));
+  const undoingThis =
+    undoing !== null && (approving?.batch === undoing || (approving === null && undoing === "pending"));
   const showUndo = (approving !== null || approve.isPending) && !undoingThis;
   const pressUndo = () => {
     undone.current = true;
@@ -126,11 +127,15 @@ export function ApproveAllBar({
   const error = approve.error ?? undo.error ?? stop.error;
 
   if (inline) {
-    const status = approving && !undoingThis
-      ? `Approving ${approving.cards.length === 1 ? "1 card" : `${approving.cards.length} cards`}`
-      : skipped.length > 0
-        ? `Left alone: ${skipped.map((s) => s.reason).filter((r, i, all) => all.indexOf(r) === i).join("; ")}`
-        : null;
+    const status =
+      approving && !undoingThis
+        ? `Approving ${approving.cards.length === 1 ? "1 card" : `${approving.cards.length} cards`}`
+        : skipped.length > 0
+          ? `Left alone: ${skipped
+              .map((s) => s.reason)
+              .filter((r, i, all) => all.indexOf(r) === i)
+              .join("; ")}`
+          : null;
     return (
       <>
         {approving && !undoingThis && (
@@ -154,12 +159,7 @@ export function ApproveAllBar({
           </p>
         )}
         {showUndo ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-10 min-w-32"
-            onClick={pressUndo}
-          >
+          <Button size="sm" variant="secondary" className="h-10 min-w-32" onClick={pressUndo}>
             <Undo2 aria-hidden /> Undo
           </Button>
         ) : (
@@ -195,7 +195,13 @@ export function ApproveAllBar({
           aria-hidden
         />
       )}
-      <div className={top ? "flex flex-wrap items-center gap-3 py-3" : "mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3"}>
+      <div
+        className={
+          top
+            ? "flex flex-wrap items-center gap-3 py-3"
+            : "mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3"
+        }
+      >
         {showUndo ? (
           <>
             <p className="flex-1 text-sm text-muted" role="status">
@@ -212,7 +218,11 @@ export function ApproveAllBar({
             <div className="min-w-0 flex-1 text-sm text-neutral" role="status">
               {skipped.length > 0 && (
                 <p className="truncate">
-                  Left alone: {skipped.map((s) => s.reason).filter((r, i, all) => all.indexOf(r) === i).join("; ")}
+                  Left alone:{" "}
+                  {skipped
+                    .map((s) => s.reason)
+                    .filter((r, i, all) => all.indexOf(r) === i)
+                    .join("; ")}
                 </p>
               )}
             </div>
@@ -222,11 +232,7 @@ export function ApproveAllBar({
               </Button>
             )}
             {!nothing && (
-              <Button
-                variant="primary"
-                    disabled={settling}
-                onClick={() => approve.mutate()}
-              >
+              <Button variant="primary" disabled={settling} onClick={() => approve.mutate()}>
                 Approve All
               </Button>
             )}
@@ -234,7 +240,10 @@ export function ApproveAllBar({
         )}
       </div>
       {error && (
-        <p role="alert" className={top ? "pb-3 text-sm text-danger" : "mx-auto max-w-5xl px-4 pb-3 text-sm text-danger"}>
+        <p
+          role="alert"
+          className={top ? "pb-3 text-sm text-danger" : "mx-auto max-w-5xl px-4 pb-3 text-sm text-danger"}
+        >
           {error.message}
         </p>
       )}

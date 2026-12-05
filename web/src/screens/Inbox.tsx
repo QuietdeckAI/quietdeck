@@ -3,7 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import { useAccount } from "@/components/AccountTabs";
 import { ApproveAllBar } from "@/components/ApproveAllBar";
 import { notify } from "@/lib/notes";
-import { changedKeys, ReportBody, ReportChatBox, reportDefaults, TriageNotes, triageNotes, unansweredAsks } from "@/components/Report";
+import {
+  changedKeys,
+  ReportBody,
+  ReportChatBox,
+  reportDefaults,
+  TriageNotes,
+  triageNotes,
+  unansweredAsks,
+} from "@/components/Report";
 import { ReportMeta, ReportToasts, UpdatedAt } from "@/components/ReportMeta";
 import { SoloHealthStack } from "@/components/SoloHealth";
 import { BlockedPrompts } from "@/components/BlockedPrompts";
@@ -27,7 +35,8 @@ import { cn } from "@/lib/utils";
 /** Every card the Inbox holds, by ID: the report's defaults name them. */
 export function cardsById(inbox: Inbox): Map<number, Card> {
   const all = new Map<number, Card>();
-  for (const c of [...inbox.actions, ...inbox.suggestions, ...inbox.archive_list, ...inbox.sent]) all.set(Number(c.id), c);
+  for (const c of [...inbox.actions, ...inbox.suggestions, ...inbox.archive_list, ...inbox.sent])
+    all.set(Number(c.id), c);
   return all;
 }
 
@@ -178,7 +187,14 @@ export function InboxScreen({ tab: given }: { tab?: TopTab } = {}) {
     return (
       <>
         {tab && doc && <DocTabs tab={tab} doc={doc} />}
-        <ReportScreen key={slug ?? "inbox"} inbox={inbox.data} report={report} changes={changes} setChanges={setChanges} doc={doc} />
+        <ReportScreen
+          key={slug ?? "inbox"}
+          inbox={inbox.data}
+          report={report}
+          changes={changes}
+          setChanges={setChanges}
+          doc={doc}
+        />
       </>
     );
   }
@@ -287,9 +303,14 @@ function ReportScreen({
     [...(approved?.cards ?? [])].filter(whole).some(unfinished) ||
     inFlight.split(",").filter((id) => id !== "" && whole(Number(id))).length > 0;
   const approvingMine = inbox.approving !== null && inbox.approving.cards.map(Number).some((id) => mine.has(id));
-  const approvingAll = approvingMine && (inbox.approving?.cards.map(Number).some((id) => mine.has(id) && whole(id)) ?? false);
+  const approvingAll =
+    approvingMine && (inbox.approving?.cards.map(Number).some((id) => mine.has(id) && whole(id)) ?? false);
   // What the bar and the chat box see: this document's Approve All and Stop only.
-  const scoped: Inbox = { ...inbox, approving: approvingMine ? inbox.approving : null, running: inbox.running && executing };
+  const scoped: Inbox = {
+    ...inbox,
+    approving: approvingMine ? inbox.approving : null,
+    running: inbox.running && executing,
+  };
   const busy = sending || approvingAll || executing;
   // Carrying out the approved actions (the undo window is over): the sheen moves.
   const working = executing && !approvingAll && !sending;
@@ -378,7 +399,10 @@ function ReportScreen({
     });
     if (cards.length === 0) return null;
     setSingles((prev) => new Set([...prev, ...ids]));
-    const a = await api<Approving>("/api/decisions/approve-all", { method: "POST", body: { cards, timeline: [], single: true, on_screen: ids } });
+    const a = await api<Approving>("/api/decisions/approve-all", {
+      method: "POST",
+      body: { cards, timeline: [], single: true, on_screen: ids },
+    });
     // Only what the deck took counts as approved; what it left alone stays, and says why.
     const taken = a.cards.map(Number);
     setSingles((prev) => new Set([...prev].filter((id) => !ids.includes(id) || taken.includes(id))));

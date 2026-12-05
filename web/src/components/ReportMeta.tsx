@@ -155,7 +155,15 @@ function pointAt(cards: number[]) {
  * one scrolls to the default it's about. Changes from before the page opened aren't toasted.
  */
 // The toasts sit 16px below the 57px header, the same as their 16px right margin (right-4): top-[73px].
-export function ReportToasts({ report, presence, work = false }: { report: Report; presence: Presence; work?: boolean }) {
+export function ReportToasts({
+  report,
+  presence,
+  work = false,
+}: {
+  report: Report;
+  presence: Presence;
+  work?: boolean;
+}) {
   const seen = useRef<Set<number> | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   useEffect(() => {

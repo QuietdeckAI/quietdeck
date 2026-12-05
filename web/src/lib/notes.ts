@@ -19,7 +19,11 @@ function schedule(n: Note) {
   const old = timers.get(n.id);
   if (old) window.clearTimeout(old);
   timers.delete(n.id);
-  if (n.until !== null) timers.set(n.id, window.setTimeout(() => dismissNote(n.id), Math.max(0, n.until - Date.now())));
+  if (n.until !== null)
+    timers.set(
+      n.id,
+      window.setTimeout(() => dismissNote(n.id), Math.max(0, n.until - Date.now())),
+    );
 }
 
 /** Shows a toast; `ms` null keeps it until it's replaced or dismissed. Returns its ID. */

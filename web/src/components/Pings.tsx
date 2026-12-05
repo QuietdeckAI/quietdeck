@@ -27,7 +27,10 @@ export function WatchesSection() {
       {watches.isError && <p className="text-sm text-danger">{watches.error.message}</p>}
       <ul>
         {watches.data?.map((w) => (
-          <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2 last:border-b-0">
+          <li
+            key={w.id}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2 last:border-b-0"
+          >
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <span className="text-ink">{w.subject ?? w.thread_key}</span>
               <span className="text-sm text-neutral">

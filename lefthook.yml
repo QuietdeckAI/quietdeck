@@ -1,0 +1,17 @@
+# Git hooks (sc-9617). Formatting is fixed here, before the commit, and never checked in CI (Nathan, 5 Dec 2026):
+# each formatter rewrites the staged files and stage_fixed adds its changes to the commit. Install once per clone:
+# `lefthook install`.
+pre-commit:
+  parallel: true
+  commands:
+    rustfmt:
+      glob: "*.rs"
+      run: scripts/fmt-rust {staged_files}
+      stage_fixed: true
+    oxfmt:
+      glob: "{web,clients}/**/*.{ts,tsx,js,mjs,cjs,json,css,md,html}"
+      exclude:
+        - "web/src/types/**"
+        - "clients/typescript/src/schema.ts"
+      run: scripts/fmt-web {staged_files}
+      stage_fixed: true

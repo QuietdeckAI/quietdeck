@@ -36,10 +36,8 @@ const TARGETED: ActionType[] = ["forward", "resume", "new_session"];
 /** The session a card's forward, resume or new session goes to. */
 function cardTarget(card: Card): SessionRef | null {
   for (const a of card.actions) {
-    if (a.type === "forward")
-      return { node: a.to.node, tab: a.to.tab, session_id: null };
-    if (a.type === "resume" || a.type === "new_session")
-      return { node: a.node, tab: a.tab, session_id: null };
+    if (a.type === "forward") return { node: a.to.node, tab: a.to.tab, session_id: null };
+    if (a.type === "resume" || a.type === "new_session") return { node: a.node, tab: a.tab, session_id: null };
   }
   return null;
 }
@@ -96,15 +94,7 @@ function parseTarget(s: string): SessionRef | null {
  * Write or edit a grant. Fuzzy (the agent judges matches from the instruction, for known sender domains only) is the
  * default; strict matches the card's fields on the deck and needs DMARC or DKIM to pass.
  */
-export function RuleEditor({
-  initial,
-  ruleId,
-  onDone,
-}: {
-  initial: RuleInput;
-  ruleId?: number;
-  onDone: () => void;
-}) {
+export function RuleEditor({ initial, ruleId, onDone }: { initial: RuleInput; ruleId?: number; onDone: () => void }) {
   const qc = useQueryClient();
   const info = useInfo();
   const view = useQuery({
@@ -112,9 +102,7 @@ export function RuleEditor({
     queryFn: () => api<RulesView>("/api/rules"),
   });
   const [r, setR] = useState<RuleInput>(initial);
-  const [domains, setDomains] = useState(
-    initial.known_sender_domains.join(", "),
-  );
+  const [domains, setDomains] = useState(initial.known_sender_domains.join(", "));
   const [target, setTarget] = useState(
     initial.action_template.target
       ? `${initial.action_template.target.tab}@${initial.action_template.target.node}`
@@ -161,15 +149,7 @@ export function RuleEditor({
       },
     }));
   const offered: ActionType[] = [
-    ...new Set<ActionType>([
-      ...types,
-      "archive",
-      "mark_read",
-      "label",
-      "forward",
-      "story",
-      "task",
-    ]),
+    ...new Set<ActionType>([...types, "archive", "mark_read", "label", "forward", "story", "task"]),
   ];
 
   return (
@@ -180,10 +160,7 @@ export function RuleEditor({
         save.mutate();
       }}
     >
-      <fieldset
-        className="flex gap-1 rounded-md bg-paper-3 p-1 text-sm"
-        aria-label="How it matches"
-      >
+      <fieldset className="flex gap-1 rounded-md bg-paper-3 p-1 text-sm" aria-label="How it matches">
         {(["fuzzy", "strict"] as const).map((m) => (
           <label
             key={m}
@@ -245,36 +222,28 @@ export function RuleEditor({
             From domain
             <Input
               value={r.criteria.from_domain ?? ""}
-              onChange={(e) =>
-                setCriteria({ from_domain: blank(e.target.value) })
-              }
+              onChange={(e) => setCriteria({ from_domain: blank(e.target.value) })}
             />
           </label>
           <label className="flex min-w-0 flex-col gap-1 text-sm text-muted">
             Or from address
             <Input
               value={r.criteria.from_address ?? ""}
-              onChange={(e) =>
-                setCriteria({ from_address: blank(e.target.value) })
-              }
+              onChange={(e) => setCriteria({ from_address: blank(e.target.value) })}
             />
           </label>
           <label className="flex min-w-0 flex-col gap-1 text-sm text-muted">
             Subject contains (optional)
             <Input
               value={r.criteria.subject_contains ?? ""}
-              onChange={(e) =>
-                setCriteria({ subject_contains: blank(e.target.value) })
-              }
+              onChange={(e) => setCriteria({ subject_contains: blank(e.target.value) })}
             />
           </label>
         </div>
       )}
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm text-muted">
-          Allowed without asking
-        </legend>
+        <legend className="mb-1 text-sm text-muted">Allowed without asking</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {offered.map((t) => (
             <label key={t} className="flex items-center gap-2 text-sm">
@@ -293,11 +262,7 @@ export function RuleEditor({
       {needsTarget && (
         <label className="flex min-w-0 flex-col gap-1 text-sm text-muted">
           To the session in
-          <Input
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            placeholder="tab@machine"
-          />
+          <Input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="tab@machine" />
         </label>
       )}
 
@@ -325,12 +290,7 @@ export function RuleEditor({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          variant="primary"
-          size="sm"
-          loading={save.isPending}
-        >
+        <Button type="submit" variant="primary" size="sm" loading={save.isPending}>
           {ruleId === undefined ? "Create rule" : "Save rule"}
         </Button>
         <Button type="button" variant="quiet" size="sm" onClick={onDone}>

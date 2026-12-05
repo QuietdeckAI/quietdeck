@@ -22,16 +22,13 @@ const CommentsContext = createContext<CommentT[]>([]);
 
 /** His comments on a row, under it. */
 function Comments({ on }: { on: CommentTarget }) {
-  const all = useContext(CommentsContext).filter(
-    (c) => c.target.type === on.type && c.target.id === on.id,
-  );
+  const all = useContext(CommentsContext).filter((c) => c.target.type === on.type && c.target.id === on.id);
   if (all.length === 0) return null;
   return (
     <ul className="mt-1 flex flex-col gap-0.5 text-sm">
       {all.map((c) => (
         <li key={c.id} className="text-muted">
-          You: “{c.text}”
-          {c.to && <span className="text-neutral"> → {c.to.tab}</span>}
+          You: “{c.text}”{c.to && <span className="text-neutral"> → {c.to.tab}</span>}
         </li>
       ))}
     </ul>
@@ -93,8 +90,7 @@ export function HistoryScreen() {
   const days: { key: string; heading: string; rows: Row[] }[] = [];
   for (const r of rows) {
     const k = dayKey(r.at);
-    if (days.at(-1)?.key !== k)
-      days.push({ key: k, heading: dayHeading(r.at), rows: [] });
+    if (days.at(-1)?.key !== k) days.push({ key: k, heading: dayHeading(r.at), rows: [] });
     days.at(-1)?.rows.push(r);
   }
 
@@ -103,9 +99,7 @@ export function HistoryScreen() {
       <main className="mx-auto max-w-3xl px-4 py-6">
         <ViewTabs view={view} />
         {view === "actions" && <AccountTabs />}
-        {history.isError && (
-          <p className="mt-6 text-danger">{history.error.message}</p>
-        )}
+        {history.isError && <p className="mt-6 text-danger">{history.error.message}</p>}
         {history.data && days.length === 0 && (
           <p className="mt-10 text-neutral">
             {view === "inbox" ? "No Approve All this week." : "Nothing happened in this week."}
@@ -130,17 +124,11 @@ export function HistoryScreen() {
         {history.data && (
           <div className="mt-10 flex justify-center gap-2">
             {until && (
-              <Button
-                variant="quiet"
-                onClick={() => setParam("until", undefined)}
-              >
+              <Button variant="quiet" onClick={() => setParam("until", undefined)}>
                 This week
               </Button>
             )}
-            <Button
-              variant="quiet"
-              onClick={() => setParam("until", history.data.since)}
-            >
+            <Button variant="quiet" onClick={() => setParam("until", history.data.since)}>
               The week before
             </Button>
           </div>
@@ -173,14 +161,10 @@ function CardRow({ card }: { card: Card }) {
   return (
     <li className="border-b border-rule py-3 last:border-b-0">
       <div className="flex items-baseline gap-3">
-        <time className="w-16 shrink-0 font-mono text-xs text-neutral">
-          {clock(card.updated_at)}
-        </time>
+        <time className="w-16 shrink-0 font-mono text-xs text-neutral">{clock(card.updated_at)}</time>
         <div className="min-w-0 flex-1">
           <p className="truncate">
-            <span className="text-muted">
-              {card.sender?.name ?? card.sender?.address ?? card.account}
-            </span>
+            <span className="text-muted">{card.sender?.name ?? card.sender?.address ?? card.account}</span>
             <span className="text-neutral"> · </span>
             {card.subject}
           </p>
@@ -196,21 +180,13 @@ function CardRow({ card }: { card: Card }) {
                 {a.error && <span>: {a.error}</span>}
               </li>
             ))}
-            {card.recheck_note && (
-              <li className="text-neutral">{card.recheck_note}</li>
-            )}
+            {card.recheck_note && <li className="text-neutral">{card.recheck_note}</li>}
           </ul>
         </div>
-        <span className="shrink-0 text-xs text-neutral">
-          {STATE_WORD[card.state] ?? card.state}
-        </span>
+        <span className="shrink-0 text-xs text-neutral">{STATE_WORD[card.state] ?? card.state}</span>
       </div>
       <p className="mt-1 pl-17 text-xs text-neutral">
-        from {sessionName(card.posted_by)} ·{" "}
-        <CommentBox
-          target={{ type: "card", id: card.id }}
-          label={card.subject}
-        />
+        from {sessionName(card.posted_by)} · <CommentBox target={{ type: "card", id: card.id }} label={card.subject} />
       </p>
       <Comments on={{ type: "card", id: card.id }} />
     </li>
@@ -219,7 +195,10 @@ function CardRow({ card }: { card: Card }) {
 
 /** An Approve All: a link to the Inbox document as it was then. */
 function SnapshotRow({ snapshot }: { snapshot: ReportSnapshotSummary }) {
-  const changes = snapshot.answers === 0 ? "" : ` · ${snapshot.answers} ${snapshot.answers === 1 ? "change or answer" : "changes and answers"}`;
+  const changes =
+    snapshot.answers === 0
+      ? ""
+      : ` · ${snapshot.answers} ${snapshot.answers === 1 ? "change or answer" : "changes and answers"}`;
   return (
     <li className="flex items-baseline gap-3 border-b border-rule py-2 text-sm last:border-b-0">
       <time className="w-16 shrink-0 font-mono text-xs text-neutral">{clock(snapshot.taken_at)}</time>
@@ -240,24 +219,15 @@ function SnapshotRow({ snapshot }: { snapshot: ReportSnapshotSummary }) {
 function EntryRow({ entry }: { entry: TimelineEntry }) {
   return (
     <li className="flex items-baseline gap-3 border-b border-rule py-2 text-sm last:border-b-0">
-      <time className="w-16 shrink-0 font-mono text-xs text-neutral">
-        {clock(entry.created_at)}
-      </time>
+      <time className="w-16 shrink-0 font-mono text-xs text-neutral">{clock(entry.created_at)}</time>
       <span className="min-w-0 flex-1 text-muted">
         {entry.text}
-        {entry.count > 1 && (
-          <span className="text-neutral"> ×{entry.count}</span>
-        )}
+        {entry.count > 1 && <span className="text-neutral"> ×{entry.count}</span>}
         <span className="text-xs text-neutral"> · </span>
-        <CommentBox
-          target={{ type: "timeline", id: entry.id }}
-          label={entry.text}
-        />
+        <CommentBox target={{ type: "timeline", id: entry.id }} label={entry.text} />
         <Comments on={{ type: "timeline", id: entry.id }} />
       </span>
-      <span className="shrink-0 text-xs text-neutral">
-        {entry.source === "agent" ? "triage" : entry.source}
-      </span>
+      <span className="shrink-0 text-xs text-neutral">{entry.source === "agent" ? "triage" : entry.source}</span>
     </li>
   );
 }

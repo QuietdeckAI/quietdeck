@@ -67,16 +67,12 @@ export function Header() {
     ...LINKS.slice(1),
   ];
   const qc = useQueryClient();
-  const clearBadge = (k: "sent") =>
-    qc.setQueryData<MailBadges>(["mail-badges"], (b) => (b ? { ...b, [k]: 0 } : b));
+  const clearBadge = (k: "sent") => qc.setQueryData<MailBadges>(["mail-badges"], (b) => (b ? { ...b, [k]: 0 } : b));
   return (
     // Stays at the top while the page scrolls.
     <header className="sticky top-0 z-20 border-b border-rule bg-paper/95 backdrop-blur-sm">
       <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 px-4 sm:gap-4">
-        <Link
-          to="/"
-          className="flex shrink-0 items-center font-display text-xl font-medium tracking-tight text-ink"
-        >
+        <Link to="/" className="flex shrink-0 items-center font-display text-xl font-medium tracking-tight text-ink">
           {/* Six screens leave no room for the wordmark on a phone: the app's icon stands in for it, and below 360px
               not even that (Inbox goes home too). */}
           <img src="/icon.svg" alt="" className="size-7 rounded-md max-[359px]:hidden sm:hidden" />
@@ -88,7 +84,8 @@ export function Header() {
           aria-label="Screens"
         >
           {links.map((l) => {
-            const count = l.to === "/" ? badges?.inbox : l.to === "/drafts" ? badges?.drafts : l.to === "/sent" ? badges?.sent : 0;
+            const count =
+              l.to === "/" ? badges?.inbox : l.to === "/drafts" ? badges?.drafts : l.to === "/sent" ? badges?.sent : 0;
             return (
               <Link
                 key={l.to}
@@ -129,13 +126,7 @@ export function Header() {
   );
 }
 
-export function Link({
-  to,
-  className,
-  children,
-  onClick,
-  ...rest
-}: React.ComponentProps<"a"> & { to: string }) {
+export function Link({ to, className, children, onClick, ...rest }: React.ComponentProps<"a"> & { to: string }) {
   return (
     <a
       href={to}

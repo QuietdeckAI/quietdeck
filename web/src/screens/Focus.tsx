@@ -26,7 +26,9 @@ type Status = "needs" | "working" | "done";
 /** Where an item comes from, as the header names it: the tab ("Inbox", "Work"), with the document when it has its own
  * name ("Work · DocSpring"). */
 function placeOf(doc: Document): string {
-  return doc.name && doc.name !== doc.tab && doc.slug !== "inbox" && Number(doc.id) !== 1 ? `${doc.tab} · ${doc.name}` : doc.tab;
+  return doc.name && doc.name !== doc.tab && doc.slug !== "inbox" && Number(doc.id) !== 1
+    ? `${doc.tab} · ${doc.name}`
+    : doc.tab;
 }
 
 type Entry = {
@@ -74,7 +76,13 @@ function useEntries(approved: Set<number>): { entries: Entry[]; loading: boolean
     const inbox = results[i]?.data;
     if (!inbox?.report) return;
     for (const item of reportItems(inbox.report.markdown)) {
-      entries.push({ doc, inbox, item, status: statusOf(item, inbox, approved), path: `/focus/${doc.slug}/${encodeURIComponent(item.key)}` });
+      entries.push({
+        doc,
+        inbox,
+        item,
+        status: statusOf(item, inbox, approved),
+        path: `/focus/${doc.slug}/${encodeURIComponent(item.key)}`,
+      });
     }
   });
   return { entries, loading: docs.length === 0 || results.some((r) => r.isPending) };
@@ -88,7 +96,9 @@ const TABS: { id: Status; label: string }[] = [
 
 function typing(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
-  return !!t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || !!t.closest("[role=menu]"));
+  return (
+    !!t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || !!t.closest("[role=menu]"))
+  );
 }
 
 function useKeys(handler: (e: KeyboardEvent) => void) {
@@ -130,18 +140,22 @@ export function FocusScreen() {
   };
   const toast = done && (
     <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4">
-    <div
-      role="status"
-      className="arrive pointer-events-auto flex min-w-0 items-center gap-3 rounded-full border border-rule bg-paper-2 py-1.5 pr-1.5 pl-4 text-sm shadow-lg shadow-black/10"
-    >
-      <Check className="size-4 shrink-0 text-ok" aria-hidden />
-      <span className="min-w-0 truncate text-ink">{done.label}</span>
-      {done.batch && (
-        <button type="button" onClick={() => void undo()} className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-muted hover:bg-paper-3 hover:text-ink">
-          <Kbd>Z</Kbd> Undo
-        </button>
-      )}
-    </div>
+      <div
+        role="status"
+        className="arrive pointer-events-auto flex min-w-0 items-center gap-3 rounded-full border border-rule bg-paper-2 py-1.5 pr-1.5 pl-4 text-sm shadow-lg shadow-black/10"
+      >
+        <Check className="size-4 shrink-0 text-ok" aria-hidden />
+        <span className="min-w-0 truncate text-ink">{done.label}</span>
+        {done.batch && (
+          <button
+            type="button"
+            onClick={() => void undo()}
+            className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-muted hover:bg-paper-3 hover:text-ink"
+          >
+            <Kbd>Z</Kbd> Undo
+          </button>
+        )}
+      </div>
     </div>
   );
   const [, , slug, key] = path.split("/").map(decodeURIComponent);
@@ -164,7 +178,15 @@ export function FocusScreen() {
       );
     return (
       <>
-        <ItemView key={entries[at].path} entries={entries} at={at} approved={approved} setApproved={setApproved} setDone={setDone} undo={undo} />
+        <ItemView
+          key={entries[at].path}
+          entries={entries}
+          at={at}
+          approved={approved}
+          setApproved={setApproved}
+          setDone={setDone}
+          undo={undo}
+        />
         {toast}
       </>
     );
@@ -268,7 +290,13 @@ function ListView({ entries, loading, undo }: { entries: Entry[]; loading: boole
       ) : (
         !loading && (
           <div className="py-28 text-center">
-            <p className="font-display text-2xl text-ink">{tab === "needs" ? "Nothing needs you." : tab === "working" ? "Nothing in progress." : "Nothing done yet."}</p>
+            <p className="font-display text-2xl text-ink">
+              {tab === "needs"
+                ? "Nothing needs you."
+                : tab === "working"
+                  ? "Nothing in progress."
+                  : "Nothing done yet."}
+            </p>
             {tab === "needs" && <p className="mt-3 text-neutral">Your agents will put anything that needs you here.</p>}
           </div>
         )
@@ -286,7 +314,11 @@ function StatusMark({ status }: { status: Status }) {
     );
   if (status === "working")
     return (
-      <span className="flex size-5 shrink-0 items-center justify-center text-accent" role="img" aria-label="In progress">
+      <span
+        className="flex size-5 shrink-0 items-center justify-center text-accent"
+        role="img"
+        aria-label="In progress"
+      >
         <Loader2 className="size-4 animate-spin" aria-hidden />
       </span>
     );
@@ -312,7 +344,14 @@ function askOptions(item: ReportItem): { id: string; about: string; options: str
   const id = /\bid="([^"]*)"/.exec(m[1])?.[1];
   const options = /\boptions="([^"]*)"/.exec(m[1])?.[1];
   if (!id || !options) return null;
-  return { id, about: (m[2] ?? "").trim(), options: options.split("|").map((o) => o.trim()).filter(Boolean) };
+  return {
+    id,
+    about: (m[2] ?? "").trim(),
+    options: options
+      .split("|")
+      .map((o) => o.trim())
+      .filter(Boolean),
+  };
 }
 
 /** What was just answered, for the toast: Undo puts an approval back while the deck still holds it. */
@@ -361,7 +400,10 @@ function ItemView({
       return c && (c.state === "open" || c.state === "handed_off") ? [decisionFor(c)] : [];
     });
     if (cards.length === 0) return null;
-    const a = await api<Approving>("/api/decisions/approve-all", { method: "POST", body: { cards, timeline: [], single: true, on_screen: ids } });
+    const a = await api<Approving>("/api/decisions/approve-all", {
+      method: "POST",
+      body: { cards, timeline: [], single: true, on_screen: ids },
+    });
     const taken = a.cards.map(Number);
     setApproved((prev) => new Set([...prev, ...taken]));
     if (a.skipped.length > 0) {
@@ -383,7 +425,13 @@ function ItemView({
       const label = /<Default\b[^>]*>([^<]*)<\/Default>/.exec(item.body)?.[1]?.trim() ?? "Approved";
       const a = await approveOne(approvable);
       if (a) {
-        setDone({ label: `${label}: ${item.title}`, batch: a.batch, until: new Date(a.release_at).getTime(), path: entries[at].path, cards: a.cards.map(Number) });
+        setDone({
+          label: `${label}: ${item.title}`,
+          batch: a.batch,
+          until: new Date(a.release_at).getTime(),
+          path: entries[at].path,
+          cards: a.cards.map(Number),
+        });
         goNext();
       }
     } catch (e) {
@@ -398,7 +446,14 @@ function ItemView({
     try {
       await api("/api/report/answers", {
         method: "POST",
-        body: { report_id: report.id, report_version: report.version, control: ask.id, kind: "choice", about: ask.about, value },
+        body: {
+          report_id: report.id,
+          report_version: report.version,
+          control: ask.id,
+          kind: "choice",
+          about: ask.about,
+          value,
+        },
       });
       await qc.invalidateQueries({ queryKey: ["inbox"] });
       setDone({ label: `${value}: ${item.title}`, until: Date.now() + 4000, path: entries[at].path, cards: [] });
@@ -418,7 +473,8 @@ function ItemView({
     else if (e.key === "Escape") navigate("/focus");
     else if (e.key === "Enter" || e.key === "e") void approve();
     else if (e.key === "z") void undo();
-    else if (ask && /^[1-9]$/.test(e.key) && ask.options[Number(e.key) - 1]) void answer(ask.options[Number(e.key) - 1]);
+    else if (ask && /^[1-9]$/.test(e.key) && ask.options[Number(e.key) - 1])
+      void answer(ask.options[Number(e.key) - 1]);
     else return;
     e.preventDefault();
   });
@@ -435,7 +491,10 @@ function ItemView({
         >
           <ArrowLeft className="size-4" aria-hidden />
         </Link>
-        <nav aria-label="Where it is" className="min-w-0 flex-1 truncate font-mono text-[11px] tracking-[0.08em] text-neutral uppercase">
+        <nav
+          aria-label="Where it is"
+          className="min-w-0 flex-1 truncate font-mono text-[11px] tracking-[0.08em] text-neutral uppercase"
+        >
           {section.join(" / ")}
         </nav>
         <span className="text-sm tabular-nums text-neutral">
@@ -465,10 +524,20 @@ function ItemView({
         <span
           className={cn(
             "rounded-full px-2.5 py-0.5",
-            status === "needs" ? "bg-accent/12 text-accent" : status === "working" ? "bg-paper-3 text-muted" : "bg-ok/12 text-ok",
+            status === "needs"
+              ? "bg-accent/12 text-accent"
+              : status === "working"
+                ? "bg-paper-3 text-muted"
+                : "bg-ok/12 text-ok",
           )}
         >
-          {status === "needs" ? (ask ? "Needs your decision" : "Needs you") : status === "working" ? "In progress" : "Done"}
+          {status === "needs"
+            ? ask
+              ? "Needs your decision"
+              : "Needs you"
+            : status === "working"
+              ? "In progress"
+              : "Done"}
         </span>
       </div>
 
@@ -525,7 +594,12 @@ function NavButton({ to, label, children }: { to?: string; label: string; childr
       </span>
     );
   return (
-    <Link to={to} aria-label={label} title={label} className="flex size-8 items-center justify-center rounded-md text-neutral hover:bg-paper-2 hover:text-ink">
+    <Link
+      to={to}
+      aria-label={label}
+      title={label}
+      className="flex size-8 items-center justify-center rounded-md text-neutral hover:bg-paper-2 hover:text-ink"
+    >
       {children}
     </Link>
   );

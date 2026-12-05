@@ -16,10 +16,28 @@ export function useSessionMarks() {
 export type TopTab = { name: string; path: string; docs: Document[] };
 
 /** Paths the app's own screens use: a tab named like one gets `/tab/<name>` instead. */
-const TAKEN = new Set(["focus", "drafts", "sent", "threads", "cards", "later", "sessions", "status", "history", "rules", "settings", "tab", "api"]);
+const TAKEN = new Set([
+  "focus",
+  "drafts",
+  "sent",
+  "threads",
+  "cards",
+  "later",
+  "sessions",
+  "status",
+  "history",
+  "rules",
+  "settings",
+  "tab",
+  "api",
+]);
 
 function pathFor(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "tab";
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "tab";
   return TAKEN.has(slug) ? `/tab/${slug}` : `/${slug}`;
 }
 

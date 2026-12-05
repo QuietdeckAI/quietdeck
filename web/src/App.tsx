@@ -32,13 +32,7 @@ export function App() {
   });
   const signedIn = auth.data?.signed_in === true;
 
-  useEffect(
-    () =>
-      setSignedOutHandler(
-        () => void qc.invalidateQueries({ queryKey: ["auth"] }),
-      ),
-    [qc],
-  );
+  useEffect(() => setSignedOutHandler(() => void qc.invalidateQueries({ queryKey: ["auth"] })), [qc]);
   useDeckEvents(signedIn);
   useHomeEndInTextBoxes();
 
@@ -103,7 +97,8 @@ function Screen() {
   if (path.startsWith("/sessions")) {
     // /sessions, /sessions/<machine>/<session ID>, /sessions/<machine>/<session ID>/page
     const [, , node, sessionId, page] = path.split("/").map(decodeURIComponent);
-    if (node && sessionId && page === "page") return <SessionPageScreen key={`${node}/${sessionId}`} node={node} sessionId={sessionId} />;
+    if (node && sessionId && page === "page")
+      return <SessionPageScreen key={`${node}/${sessionId}`} node={node} sessionId={sessionId} />;
     if (node && sessionId) return <SessionScreen key={`${node}/${sessionId}`} node={node} sessionId={sessionId} />;
     return <SessionsScreen />;
   }

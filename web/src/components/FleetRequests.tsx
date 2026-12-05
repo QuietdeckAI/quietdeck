@@ -26,7 +26,10 @@ function closesIn(ms: number, now = Date.now()): string {
 }
 
 function decide(id: string, approve: boolean) {
-  return api<FleetDecided>(`/api/fleetlayer/approvals/${encodeURIComponent(id)}`, { method: "POST", body: { approve } });
+  return api<FleetDecided>(`/api/fleetlayer/approvals/${encodeURIComponent(id)}`, {
+    method: "POST",
+    body: { approve },
+  });
 }
 
 /**
@@ -85,7 +88,11 @@ function useStepUpReturn() {
     decide(id, true)
       .then((r) => {
         if (r.decided) notify("Window opened", { ms: 4000 });
-        else notify("The passkey wasn't confirmed, so the window isn't open. Approve it again to retry.", { error: true, ms: 30_000 });
+        else
+          notify("The passkey wasn't confirmed, so the window isn't open. Approve it again to retry.", {
+            error: true,
+            ms: 30_000,
+          });
       })
       .catch((e: Error) => notify(`Window not opened: ${e.message}`, { error: true, ms: 30_000 }))
       // "all": the card that asked may have been remounted meanwhile, and a fetch started before the approval must not win.
@@ -126,7 +133,9 @@ function RequestCard({ request: a, onDone }: { request: FleetApproval; onDone: (
         </div>
       </div>
       {a.detail && (
-        <pre className="mt-2 mr-1.5 max-h-40 overflow-auto rounded bg-paper p-2 text-xs whitespace-pre-wrap text-muted">{a.detail}</pre>
+        <pre className="mt-2 mr-1.5 max-h-40 overflow-auto rounded bg-paper p-2 text-xs whitespace-pre-wrap text-muted">
+          {a.detail}
+        </pre>
       )}
       <div className="mt-2.5 mr-1.5 flex flex-wrap items-center justify-end gap-2">
         {a.window && <span className="mr-auto text-xs text-neutral">Opening a window asks for your passkey.</span>}
