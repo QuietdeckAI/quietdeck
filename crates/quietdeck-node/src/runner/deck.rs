@@ -95,7 +95,10 @@ pub struct AgentTurns {
     pub failed: Option<(jiff::Timestamp, String)>,
 }
 
-/// An approved start, as Fleetlayer's plugin start takes it: decided by Fleetlayer as the runner.
+/// An approved start, as Fleetlayer's plugin start takes it: decided by Fleetlayer as the runner. `notify: off`: the
+/// runner never subscribes to events, so a `session.child_done` for it would only be kept, unread (every runner start
+/// on 5 Dec said "kept: event.subscribe isn't granted to plugin runner"); the deck learns a session is done from the
+/// session itself.
 fn start_params(spec: &SessionStart) -> serde_json::Value {
     let harness = match spec.agent {
         quietdeck_types::AgentKind::Claude => "claude",
@@ -103,13 +106,14 @@ fn start_params(spec: &SessionStart) -> serde_json::Value {
     };
     serde_json::json!({
         "on": spec.on, "tab": spec.tab, "cwd": spec.cwd, "harness": harness, "prompt": spec.prompt,
-        "model": spec.model, "effort": spec.effort, "why": "an approved action on Quietdeck's deck",
+        "model": spec.model, "effort": spec.effort, "notify": "off", "why": "an approved action on Quietdeck's deck",
     })
 }
 
 fn resume_params(node: &str, session_id: &str, tab: &str, cwd: &str) -> serde_json::Value {
     serde_json::json!({
-        "on": node, "resume": session_id, "tab": tab, "cwd": cwd, "why": "an approved action on Quietdeck's deck",
+        "on": node, "resume": session_id, "tab": tab, "cwd": cwd, "notify": "off",
+        "why": "an approved action on Quietdeck's deck",
     })
 }
 
@@ -345,6 +349,7 @@ mod tests {
         assert_eq!(call["rpc"], "_fleetlayer.dev/session/start");
         assert_eq!(call["params"]["on"], "agents");
         assert_eq!(call["params"]["prompt"], "Look at sc-1.");
+        assert_eq!(call["params"]["notify"], "off");
     }
 
     #[tokio::test]
@@ -372,5 +377,6 @@ mod tests {
     fn a_resume_names_the_session() {
         let p = resume_params("laptop", "s9", "api", "~/code/api");
         assert_eq!((p["on"].as_str(), p["resume"].as_str()), (Some("laptop"), Some("s9")));
+        assert_eq!(p["notify"], "off", "the runner reads no child_done events");
     }
 }
