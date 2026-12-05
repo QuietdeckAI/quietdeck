@@ -221,6 +221,13 @@ pub enum Action {
         #[serde(default)]
         #[garde(inner(length(min = 1, max = 200)))]
         agent_tab: Option<String>,
+        /// When it's due, `YYYY-MM-DD` (a bill's due date, a deadline): the runner sets the story's deadline from it,
+        /// and the deck checks that every task due soon is on Work (sc-9098). Left out of the JSON when absent, so
+        /// nodes from before it still read every task without one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        #[garde(inner(length(min = 10, max = 10)))]
+        due: Option<String>,
     },
     Calendar {
         #[garde(length(min = 1, max = 100))]
@@ -428,6 +435,9 @@ impl Action {
             Action::Task { op: TaskOp::Update | TaskOp::Done, story_id: None, .. } => {
                 Err("task: update and done need the task's story_id".into())
             }
+            Action::Task { due: Some(due), .. } if due.parse::<jiff::civil::Date>().is_err() => {
+                Err(format!("task: due must be a date, YYYY-MM-DD (not {due})"))
+            }
             Action::Session { op: SessionOp::Message, text: None, .. } => {
                 Err("session: a message needs its text".into())
             }
@@ -441,6 +451,18 @@ impl Action {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_task_may_carry_a_due_date_and_leaves_it_out_without_one() {
+        let task = |v: serde_json::Value| serde_json::from_value::<Action>(v).unwrap();
+        let due = task(json!({"type": "task", "op": "create", "title": "Pay McClean", "due": "2026-12-20"}));
+        assert_eq!(due.check(), Ok(()));
+        let bad = task(json!({"type": "task", "op": "create", "title": "Pay", "due": "2026-13-40"}));
+        assert!(bad.check().unwrap_err().contains("YYYY-MM-DD"));
+        let plain = task(json!({"type": "task", "op": "create", "title": "Sign"}));
+        let sent = serde_json::to_value(&plain).unwrap();
+        assert!(sent.get("due").is_none(), "older nodes refuse unknown fields: {sent}");
+    }
 
     #[test]
     fn archive_round_trips_with_its_type_tag() {

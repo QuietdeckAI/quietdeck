@@ -1978,6 +1978,12 @@ export interface components {
             agent_tab?: string | null;
             /** @default null */
             description?: string | null;
+            /**
+             * @description When it's due, `YYYY-MM-DD` (a bill's due date, a deadline): the runner sets the story's deadline from it,
+             *     and the deck checks that every task due soon is on Work (sc-9098). Left out of the JSON when absent, so
+             *     nodes from before it still read every task without one.
+             */
+            due?: string | null;
             op: components["schemas"]["TaskOp"];
             /** @default null */
             story_id?: string | null;

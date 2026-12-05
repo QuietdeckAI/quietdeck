@@ -480,6 +480,13 @@
                   "null"
                 ]
               },
+              "due": {
+                "description": "When it's due, `YYYY-MM-DD` (a bill's due date, a deadline): the runner sets the story's deadline from it,\nand the deck checks that every task due soon is on Work (sc-9098). Left out of the JSON when absent, so\nnodes from before it still read every task without one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "op": {
                 "$ref": "#/components/schemas/TaskOp"
               },
@@ -6667,7 +6674,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.18.0"
+    "version": "1.19.0"
   },
   "openapi": "3.1.0",
   "paths": {

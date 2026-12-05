@@ -13,4 +13,10 @@ export type Action = { "type": "archive", account: string, thread_id: string, } 
 /**
  * The user's own comment, set on a sent row. Part of the approved payload, not an adjustment.
  */
-note: string | null, source: MessageRef | null, } | { "type": "draft" } & Compose | { "type": "reply" } & Compose | { "type": "story" } & StoryOp | { "type": "task", op: TaskOp, title: string | null, description: string | null, story_id: string | null, agent_tab: string | null, } | { "type": "calendar", account: string, calendar: string, title: string, start: string, end: string, time_zone: string, location: string | null, description: string | null, } | { "type": "resume", node: string, tab: string, session_id: string, cwd: string, } | { "type": "new_session", node: string, tab: string, cwd: string, prompt: string, } | { "type": "lease", kind: string, resource: string, params: Record<string, unknown>, holder: SessionRef, reason: string, } | { "type": "watch", account: string, thread_id: string, on: boolean, } | { "type": "session", op: SessionOp, to: SessionRef, text: string | null, };
+note: string | null, source: MessageRef | null, } | { "type": "draft" } & Compose | { "type": "reply" } & Compose | { "type": "story" } & StoryOp | { "type": "task", op: TaskOp, title: string | null, description: string | null, story_id: string | null, agent_tab: string | null, 
+/**
+ * When it's due, `YYYY-MM-DD` (a bill's due date, a deadline): the runner sets the story's deadline from it,
+ * and the deck checks that every task due soon is on Work (sc-9098). Left out of the JSON when absent, so
+ * nodes from before it still read every task without one.
+ */
+due?: string, } | { "type": "calendar", account: string, calendar: string, title: string, start: string, end: string, time_zone: string, location: string | null, description: string | null, } | { "type": "resume", node: string, tab: string, session_id: string, cwd: string, } | { "type": "new_session", node: string, tab: string, cwd: string, prompt: string, } | { "type": "lease", kind: string, resource: string, params: Record<string, unknown>, holder: SessionRef, reason: string, } | { "type": "watch", account: string, thread_id: string, on: boolean, } | { "type": "session", op: SessionOp, to: SessionRef, text: string | null, };

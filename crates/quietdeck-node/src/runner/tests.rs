@@ -1317,6 +1317,17 @@ fn tools_get_the_story_number_and_the_agent_label() {
     assert_eq!(v["agent_label_objects"], json!([{"name": "agent:finances"}]));
     assert!(v.get("story_number").is_none());
 
+    let due: Action =
+        serde_json::from_value(json!({"type": "task", "op": "create", "title": "Pay McClean", "due": "2026-12-20"}))
+            .unwrap();
+    let mut v = serde_json::to_value(&due).unwrap();
+    super::derived_values(&due, &mut v);
+    assert!(v["due_deadline"].as_str().unwrap().ends_with('Z'), "a timestamp: {v}");
+    let nz = jiff::tz::TimeZone::get("Pacific/Auckland").unwrap();
+    assert_eq!(super::due_deadline("2026-12-20", &nz).unwrap().to_string(), "2026-12-19T23:00:00Z");
+    assert_eq!(super::due_deadline("20 Dec", &nz), None);
+    assert!(v.get("story_number").is_none());
+
     assert_eq!(super::story_number("SC-9"), Some(9));
     assert_eq!(super::story_number("PROJ-9"), None);
 }

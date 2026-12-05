@@ -29,7 +29,10 @@ export function actionLine(a: Action): { verb: string; detail?: string } {
         ? { verb: `New ${a.story_type} on ${a.board}`, detail: a.title }
         : { verb: `Comment on ${a.story_id}`, detail: a.text };
     case "task":
-      return { verb: a.op === "create" ? "New task" : a.op === "done" ? "Finish task" : "Update task", detail: a.title ?? a.story_id ?? undefined };
+      return {
+        verb: a.op === "create" ? "New task" : a.op === "done" ? "Finish task" : "Update task",
+        detail: [a.title ?? a.story_id, a.due ? `due ${a.due}` : null].filter(Boolean).join(" · ") || undefined,
+      };
     case "calendar":
       return { verb: `Add to ${a.calendar}`, detail: `${a.title} · ${new Date(a.start).toLocaleString()}` };
     case "resume":
