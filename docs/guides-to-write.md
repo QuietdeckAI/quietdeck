@@ -503,3 +503,13 @@ build works again (4 December, sc-9230).
 - **rustfmt with no rustfmt on the VM.** `scripts/on-dev fmt` only checks. To apply it, run `cargo fmt --all` in the
   synced checkout on docspring-dev (`/opt/code/quietdeck/checkouts/<worktree>`, cargo in `~/.cargo/bin`) and rsync the
   changed files back.
+
+- **Formatting in a hook, lints in one script (sc-9617, 5 Dec 2026).** Nathan's rule: formatters fix in a pre-commit
+  hook (lefthook, `stage_fixed`), CI never fails on formatting. On a machine with no Rust toolchain, `scripts/fmt-rust`
+  sends the staged files to docspring-dev in a tar and formats them there, so nothing is built locally; when that
+  host is unreachable it says to retry or `LEFTHOOK_EXCLUDE=rustfmt`. Generated files (ts-rs types, the client's
+  schema) are excluded from oxfmt, or CI's "up to date" checks would fail. Lints run through one script
+  (`scripts/lint`: actionlint, zizmor, typos, Betterleaks) called by the pre-push hook and CI, with tools pinned in
+  `mise.toml`; adapted from Fleetlayer's. Tested: a misformatted line fixed at commit, an unparsable file stopping the
+  commit, `scripts/lint` passing after the fixes (actions pinned by pinact, persist-credentials off, release
+  permissions per job, false positives listed with reasons). Open: the remaining checklist items in sc-9617.

@@ -1,0 +1,7 @@
+# zizmor (https://docs.zizmor.sh): CI's Lint workflow and scripts/lint fail on any finding. An exception names the file
+# and says why it's safe.
+rules:
+  cache-poisoning:
+    ignore:
+      - mobile.yml   # Docker's and Gradle's caches for the phone app's builds and screenshots; nothing it builds is
+                     # published (phone installs are built on the Mac)

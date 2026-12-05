@@ -1,8 +1,10 @@
 # Git hooks (sc-9617). Formatting is fixed here, before the commit, and never checked in CI (Nathan, 5 Dec 2026):
-# each formatter rewrites the staged files and stage_fixed adds its changes to the commit. Install once per clone:
-# `lefthook install`.
+# each formatter rewrites the staged files and stage_fixed adds its changes to the commit. Spelling is fixed too, and
+# staged changes are scanned for secrets. The pre-push hook runs the lints CI's Lint workflow runs (scripts/lint), so
+# a push doesn't wait for CI to hear about a typo. Install once per clone: `mise install && lefthook install`. Tools
+# missing here are skipped with a note (scripts/hook-tool); CI runs every check anyway.
 pre-commit:
-  parallel: true
+  parallel: false   # the fixers rewrite the same files: one at a time
   commands:
     rustfmt:
       glob: "*.rs"
@@ -15,3 +17,17 @@ pre-commit:
         - "clients/typescript/src/schema.ts"
       run: scripts/fmt-web {staged_files}
       stage_fixed: true
+    typos:
+      run: scripts/hook-tool typos --write-changes --force-exclude {staged_files}
+      stage_fixed: true
+    secrets:
+      run: scripts/hook-tool betterleaks git --config .betterleaks.toml --pre-commit --staged --no-banner --redact .
+    actionlint:
+      glob: ".github/workflows/*.{yml,yaml}"
+      run: scripts/hook-tool actionlint {staged_files}
+
+pre-push:
+  commands:
+    # Secrets aren't here: the pre-commit hook scanned each commit, and CI scans the whole history.
+    lint:
+      run: scripts/lint actions zizmor typos

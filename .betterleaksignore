@@ -1,0 +1,5 @@
+# Betterleaks (https://github.com/betterleaks/betterleaks) findings that are not secrets, by fingerprint
+# (commit:file:rule:line). The git hook scans staged changes; CI's Lint workflow scans the whole history. A new entry
+# says what the value really is.
+# crates/quietdeck-server/tests-data/signin-test-only-key.pem: an RSA key made for the sign-in tests, used nowhere else
+392b4a144bcc04d048e73c91139f34a707b6b926:crates/quietdeck-server/tests-data/signin-test-only-key.pem:private-key:1

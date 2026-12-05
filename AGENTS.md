@@ -35,6 +35,13 @@ rustfmt, here or, on a machine with no Rust toolchain, on docspring-dev through 
 `.oxfmtrc.json`, which leaves the generated `web/src/types` and `clients/typescript/src/schema.ts` alone). Both rewrite
 the files and add the changes to the commit. A file rustfmt can't parse stops the commit with its error.
 
+The same hook fixes spelling (typos), scans the staged changes for secrets (Betterleaks) and lints changed workflows
+(actionlint); the pre-push hook and CI's Lint workflow run `scripts/lint`: actionlint, zizmor, typos, and Betterleaks
+over the whole history. Their versions are pinned in `mise.toml` (`mise install` once). An exception goes in its
+tool's file with the reason: `_typos.toml`, `.github/zizmor.yml`, and for Betterleaks `.betterleaks.toml` (a value that
+recurs, allowed by value) or `.betterleaksignore` (a one-off finding in history, by fingerprint). Every action is pinned to a
+commit SHA (`pinact run` rewrites a new `uses:`), and every checkout sets `persist-credentials: false`.
+
 ## Adding an API route
 
 The deck's API is published as an OpenAPI spec (`api/openapi.json`, served at `/api/v1/openapi.json`), generated
