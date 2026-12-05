@@ -38,7 +38,8 @@ the files and add the changes to the commit. A file rustfmt can't parse stops th
 The same hook fixes spelling (typos), scans the staged changes for secrets (Betterleaks) and lints changed workflows
 (actionlint); the pre-push hook and CI's Lint workflow run `scripts/lint`: actionlint, zizmor, typos, and Betterleaks
 over the whole history. Their versions are pinned in `mise.toml` (`mise install` once). An exception goes in its
-tool's file with the reason: `_typos.toml`, `.betterleaksignore`, `.github/zizmor.yml`. Every action is pinned to a
+tool's file with the reason: `_typos.toml`, `.github/zizmor.yml`, and for Betterleaks `.betterleaks.toml` (a value that
+recurs, allowed by value) or `.betterleaksignore` (a one-off finding in history, by fingerprint). Every action is pinned to a
 commit SHA (`pinact run` rewrites a new `uses:`), and every checkout sets `persist-credentials: false`.
 
 ## Adding an API route

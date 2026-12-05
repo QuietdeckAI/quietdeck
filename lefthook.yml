@@ -21,7 +21,7 @@ pre-commit:
       run: scripts/hook-tool typos --write-changes --force-exclude {staged_files}
       stage_fixed: true
     secrets:
-      run: scripts/hook-tool betterleaks git --pre-commit --staged --no-banner --redact .
+      run: scripts/hook-tool betterleaks git --config .betterleaks.toml --pre-commit --staged --no-banner --redact .
     actionlint:
       glob: ".github/workflows/*.{yml,yaml}"
       run: scripts/hook-tool actionlint {staged_files}

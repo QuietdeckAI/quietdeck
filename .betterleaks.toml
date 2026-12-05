@@ -1,0 +1,9 @@
+# Betterleaks (https://github.com/betterleaks/betterleaks): the default rules, plus values that are never secrets,
+# allowed by value so a line that moves doesn't come back under a new fingerprint (.betterleaksignore is for one-off
+# findings in history). scripts/lint and the git hook pass it with --config. Each entry says what the value is.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Gmail thread IDs in the example card of the API docs (src/openapi.rs, api/openapi.json, the client's schema.ts) and the CLI's help"
+regexes = ['''18c2f0a9d4e7b311''', '''19a4f0c2b7e1d3a5''']

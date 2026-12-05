@@ -3,9 +3,3 @@
 # says what the value really is.
 # crates/quietdeck-server/tests-data/signin-test-only-key.pem: an RSA key made for the sign-in tests, used nowhere else
 392b4a144bcc04d048e73c91139f34a707b6b926:crates/quietdeck-server/tests-data/signin-test-only-key.pem:private-key:1
-# api/openapi.json, src/openapi.rs, schema.ts: a Gmail thread ID in the API docs' example card
-70cfca89d413431487f1fe0f315ffc27480b24a7:api/openapi.json:generic-api-key:6383
-70cfca89d413431487f1fe0f315ffc27480b24a7:crates/quietdeck-server/src/openapi.rs:generic-api-key:459
-a68bc3a841a79deacb67e2f94e6bb88e0e8129f0:clients/typescript/src/schema.ts:generic-api-key:3936
-# crates/quietdeck-cli/src/main.rs: a Gmail thread ID in the CLI's example card
-68bd82813d5962fbe27661bba86c7a2ba7b92d74:crates/quietdeck-cli/src/main.rs:generic-api-key:249
