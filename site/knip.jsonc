@@ -1,5 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Imported from src/styles/tokens.css (@import), which Knip doesn't follow here.
+  // Starlight loads it by path (astro.config.mjs's routeMiddleware), which Knip doesn't follow.
+  "entry": ["src/routeData.ts"],
   "ignoreDependencies": ["@fontsource-variable/geist", "@fontsource-variable/geist-mono", "@fontsource-variable/newsreader"]
 }
