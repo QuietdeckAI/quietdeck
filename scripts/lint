@@ -3,7 +3,7 @@
 # Fleetlayer's scripts/lint (Apache-2.0, same owner), trimmed to Quietdeck's checks.
 #
 #   scripts/lint          all of them
-#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions
+#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length
 #
 # Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
 # cargo-deny needs cargo; where there's none (the agents VM) it's skipped with a note, and CI runs it.
@@ -45,8 +45,10 @@ run_js() {
 
 # Every lint suppression in the code gives a reason, and each file holds no more than .lint-suppressions grants.
 run_suppressions() { scripts/check-suppressions; }
+# No source file over 800 lines; those longer when the cap came in may only shrink (.file-lengths).
+run_length() { scripts/check-file-length; }
 
-all=(actions zizmor typos secrets deny audit docker js suppressions)
+all=(actions zizmor typos secrets deny audit docker js suppressions length)
 [ $# -gt 0 ] || set -- "${all[@]}"
 failed=()
 for name in "$@"; do
