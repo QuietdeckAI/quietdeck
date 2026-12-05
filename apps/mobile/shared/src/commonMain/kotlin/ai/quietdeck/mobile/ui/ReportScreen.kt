@@ -8,7 +8,13 @@ import ai.quietdeck.mobile.core.Inbox
 import ai.quietdeck.mobile.core.Report
 import ai.quietdeck.mobile.core.ReportAnswer
 import ai.quietdeck.mobile.core.ReportText
+import ai.quietdeck.mobile.core.Focus
 import ai.quietdeck.mobile.core.Tag
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,9 +53,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** How the report screen reaches the model: one document's report, and what the person does on it. */
-internal class Actions(val model: AppModel, val doc: String, val report: Report, val pending: Map<String, Pending>) {
+internal class Actions(
+    val model: AppModel,
+    val doc: String,
+    val report: Report,
+    val pending: Map<String, Pending>,
+    private val single: (List<Long>) -> Unit = {},
+) {
     fun waiting(control: String): String? = pending["$doc/$control"]?.answer?.value
 
     /** Waiting in the outbox for the deck to answer, rather than in its undo window. */
@@ -61,7 +75,10 @@ internal class Actions(val model: AppModel, val doc: String, val report: Report,
     fun takeBack(control: String): String? = model.takeBack(doc, control)
 
     /** A default's own Approve: its cards, settled in a second, with Undo in the toast. */
-    fun approve(cards: List<Long>, label: String, done: (Boolean) -> Unit = {}) = model.approveCards(doc, cards, label, done)
+    fun approve(cards: List<Long>, label: String, done: (Boolean) -> Unit = {}) {
+        single(cards)
+        model.approveCards(doc, cards, label, done)
+    }
 }
 
 /**
@@ -73,14 +90,22 @@ internal class Actions(val model: AppModel, val doc: String, val report: Report,
 @Composable
 fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
     LaunchedEffect(doc) { model.want(doc) }
-    val reports by model.reports.collectAsState()
     val pending by model.pending.collectAsState()
     val sending by model.approving.collectAsState()
     val outbox by model.outbox.collectAsState()
-    val loaded = reports[doc] ?: Loaded(loading = true)
+    // This document's report alone, compared by identity (never a deep compare here): another tab's change, or a
+    // refresh that brought nothing new, leaves this screen be.
+    val loaded by remember(doc) { model.reports.map { it[doc] ?: Loaded(loading = true) }.distinctUntilChanged { a, b -> a === b } }
+        .collectAsState(model.reports.value[doc] ?: Loaded(loading = true))
     val inbox = loaded.value
     val report = inbox?.report
-    val blocks = remember(report?.markdown) { report?.markdown?.let(ReportText::parse).orEmpty() }
+    // Read off the main thread by the model; a report just arrived shows a frame later, never parsed here.
+    val read by remember(doc) { model.parsed.map { it[doc] }.distinctUntilChanged { a, b -> a === b } }.collectAsState(model.parsed.value[doc])
+    val blocks = read?.blocks.orEmpty()
+    // Cards approved one at a time: they get their own spinner and check, but the sheen is Approve All's alone.
+    var singles by remember(doc) { mutableStateOf(emptySet<Long>()) }
+    val reportCards = remember(blocks) { blocks.defaultCards() }
+    val working = inbox != null && reportCards.any { it !in singles && inbox.cardsById[it]?.state in Focus.WORKING }
     val list = rememberLazyListState()
     ScrollsToTop(list)
     val direction = LocalLayoutDirection.current
@@ -102,20 +127,25 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
                     report == null && inbox != null -> item(key = "quiet") { Quiet("No report yet.") }
                     report != null && report.finished -> item(key = "quiet") { Quiet("All done.") }
                 }
-                if (inbox != null && report != null && !report.finished) {
-                    val actions = Actions(model, doc, report, pending)
+                // Nothing until the model has read the report: an "end" item alone first would stay where it was as
+                // the blocks arrived above it (a lazy list keeps its first visible key), opening the list scrolled down.
+                if (inbox != null && report != null && !report.finished && read != null) {
+                    val actions = Actions(model, doc, report, pending) { singles = singles + it }
                     itemsIndexed(blocks, key = { index, _ -> "b$index" }) { index, block ->
                         BlockView(block, first = index == 0, inbox = inbox, actions = actions)
                     }
                     item(key = "end") { Spacer(Modifier.height(24.dp)) }
                 }
             }
+            val held = inbox?.approving?.cards.orEmpty()
+            BusyVeil(busy = sending || held.any { it !in singles } || working, working = working && !sending && held.isEmpty(), Modifier.matchParentSize())
         }
         if (showBar) {
             ApproveButton(
                 inbox = inbox,
                 blocks = blocks,
                 sending = sending,
+                working = working,
                 queued = outbox.any { it.doc == doc && it.report != null },
                 approve = { model.approveAll(doc, onScreen(list, blocks)) },
                 undo = { batch -> model.undo(doc, batch) },
@@ -137,6 +167,10 @@ private fun onScreen(list: LazyListState, blocks: List<Block>): List<Long> =
         .flatMap { item -> item.tags.filterIsInstance<Tag.Default>().flatMap { it.cards } }
         .distinct()
 
+/** Every card a default in the report holds: what an Approve All on it sets going. */
+private fun List<Block>.defaultCards(): Set<Long> =
+    filterIsInstance<Block.Item>().flatMap { it.tags }.filterIsInstance<Tag.Default>().flatMap { it.cards }.toSet()
+
 /** The defaults still waiting: what Approve All would approve. */
 private fun open(blocks: List<Block>, inbox: Inbox): Int =
     blocks.filterIsInstance<Block.Item>().flatMap { it.tags }.filterIsInstance<Tag.Default>()
@@ -151,6 +185,7 @@ private fun ApproveButton(
     inbox: Inbox,
     blocks: List<Block>,
     sending: Boolean,
+    working: Boolean,
     queued: Boolean,
     approve: () -> Unit,
     undo: (String) -> Unit,
@@ -160,7 +195,10 @@ private fun ApproveButton(
     val colours = Deck.colours
     val approving = inbox.approving
     val nothing = open(blocks, inbox) == 0 && inbox.timeline.isEmpty()
-    if (nothing && approving == null && !inbox.running && !sending) return
+    // Working from the first card picked up to the last one finished (the cards' own states, as the web app's
+    // `executing`), so there's no blank moment between the undo window and the deck's `running`.
+    val busy = inbox.running || working
+    if (nothing && approving == null && !busy && !sending) return
     // Undo and Approve All share the corner: a tap meant for Undo that lands just after the window must not approve
     // what's on screen now, so Approve All waits a moment after each window.
     var settling by remember { mutableStateOf(false) }
@@ -182,24 +220,34 @@ private fun ApproveButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val words = when {
-            approving != null -> {
-                val left = ((millis(approving.release_at) ?: now) - now).coerceAtLeast(0) / 1000 + 1
-                val n = approving.cards.size
-                "${if (n == 1) "1 card" else "$n cards"} · ${left}s"
-            }
-            sending -> "Approving…"
-            queued -> "Approve All will send when the deck answers"
-            inbox.running -> "Working…"
+        // Which state it's in, so a change of state fades while the countdown within one just ticks.
+        val phase = when {
+            approving != null -> "approving"
+            sending -> "sending"
+            queued -> "queued"
+            busy -> "working"
             else -> null
         }
-        if (words != null) {
-            BasicText(
-                words,
-                style = Type.small.copy(color = colours.muted),
-                modifier = Modifier.background(colours.paper2.copy(alpha = 0.92f), RoundedCornerShape(50))
-                    .border(1.dp, colours.rule, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+        AnimatedContent(phase, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "phase") { shown ->
+            val words = when (shown) {
+                "approving" -> approving?.let {
+                    val left = ((millis(it.release_at) ?: now) - now).coerceAtLeast(0) / 1000 + 1
+                    val n = it.cards.size
+                    "${if (n == 1) "1 card" else "$n cards"} · ${left}s"
+                }
+                "sending" -> "Approving…"
+                "queued" -> "Approve All will send when the deck answers"
+                "working" -> "Working…"
+                else -> null
+            }
+            if (words != null) {
+                BasicText(
+                    words,
+                    style = Type.small.copy(color = colours.muted),
+                    modifier = Modifier.background(colours.paper2.copy(alpha = 0.92f), RoundedCornerShape(50))
+                        .border(1.dp, colours.rule, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
         if (inbox.running) Pill("Stop", danger = true, floating = true, onClick = stop)
         when {

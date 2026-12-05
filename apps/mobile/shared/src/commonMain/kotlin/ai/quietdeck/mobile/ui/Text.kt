@@ -28,17 +28,22 @@ import org.jetbrains.compose.resources.Font
 
 /** The web app's fonts (app.css): Newsreader for headings, Geist for text, Geist Mono for times and IDs. */
 object Fonts {
-    val display: FontFamily @Composable get() = FontFamily(
+    // Each family is made once per set of loaded fonts: a fresh FontFamily on every read made a frame that styles text
+    // (a countdown, a fade) look its fonts up again (Instruments, 6 Dec 2026).
+    val display: FontFamily @Composable get() = family(
         Font(Res.font.newsreader, FontWeight.Normal),
         Font(Res.font.newsreader, FontWeight.Medium),
         Font(Res.font.newsreader, FontWeight.SemiBold),
     )
-    val sans: FontFamily @Composable get() = FontFamily(
+    val sans: FontFamily @Composable get() = family(
         Font(Res.font.geist, FontWeight.Normal),
         Font(Res.font.geist, FontWeight.Medium),
         Font(Res.font.geist, FontWeight.SemiBold),
     )
-    val mono: FontFamily @Composable get() = FontFamily(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
+    val mono: FontFamily @Composable get() = family(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
+
+    @Composable
+    private fun family(vararg fonts: androidx.compose.ui.text.font.Font): FontFamily = remember(*fonts) { FontFamily(*fonts) }
 }
 
 /** The deck's type, at phone sizes: the web app's text-base is 15px, its headings are Newsreader at 500. */
@@ -72,7 +77,13 @@ fun inline(text: String): AnnotatedString = spans(remember(text) { ReportText.in
 fun spans(spans: List<Span>): AnnotatedString {
     val colours = Deck.colours
     val sessions = if (spans.any { it is Span.Code }) LocalSessionNames.current.value else emptySet()
-    return buildAnnotatedString {
+    val mono = Fonts.mono
+    // Built once per text, theme and session list: a row redrawn for something else reuses it.
+    return remember(spans, colours, sessions, mono) { styled(spans, colours, sessions, mono) }
+}
+
+private fun styled(spans: List<Span>, colours: Palette, sessions: Set<String>, mono: FontFamily): AnnotatedString =
+    buildAnnotatedString {
         for (span in spans) {
             when (span) {
                 is Span.Plain -> append(span.text)
@@ -80,7 +91,7 @@ fun spans(spans: List<Span>): AnnotatedString {
                 is Span.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(span.text) }
                 is Span.Code -> {
                     val session = span.text in sessions
-                    val look = SpanStyle(fontFamily = Fonts.mono, background = colours.paper3, fontSize = 14.sp)
+                    val look = SpanStyle(fontFamily = mono, background = colours.paper3, fontSize = 14.sp)
                     withStyle(if (session) look.copy(color = colours.accentText) else look) { append("\u2009${span.text}\u2009") }
                 }
                 is Span.Link -> withLink(
@@ -92,4 +103,3 @@ fun spans(spans: List<Span>): AnnotatedString {
             }
         }
     }
-}

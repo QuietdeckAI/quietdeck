@@ -66,16 +66,18 @@ fun FocusScreen(model: AppModel, contentPadding: PaddingValues) {
     val documents by model.documents.collectAsState()
     val reports by model.reports.collectAsState()
     val pending by model.pending.collectAsState()
-    val docs = documents.value.orEmpty().sortedBy { it.position }
+    val parsed by model.parsed.collectAsState()
+    val docs = remember(documents.value) { documents.value.orEmpty().sortedBy { it.position } }
     LaunchedEffect(docs.map { it.slug }) { docs.forEach { model.want(it.slug) } }
     // Approved here a moment ago, before the deck's answer: shown as in progress at once.
     var approved by remember { mutableStateOf(emptySet<Long>()) }
-    val entries = remember(docs, reports, approved) {
+    // Its items come read from the model (off the main thread); only where each stands is worked out here.
+    val entries = remember(docs, reports, parsed, approved) {
         docs.flatMap { doc ->
             val inbox = reports[doc.slug]?.value ?: return@flatMap emptyList()
             val report = inbox.report ?: return@flatMap emptyList()
             if (report.finished) return@flatMap emptyList()
-            Focus.items(doc.slug, report.markdown).map { Entry(doc, inbox, it, Focus.status(it, inbox, approved)) }
+            parsed[doc.slug]?.focus.orEmpty().map { Entry(doc, inbox, it, Focus.status(it, inbox, approved)) }
         }
     }
     val loading = documents.value == null || docs.any { reports[it.slug]?.value == null }

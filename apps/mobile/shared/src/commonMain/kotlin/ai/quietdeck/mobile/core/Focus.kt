@@ -25,12 +25,17 @@ data class FocusItem(
 object Focus {
     private const val TITLE_MAX = 90
     private val FINISHED = setOf("done", "automatic", "handled_elsewhere", "later")
-    private val WORKING = setOf("approved", "executing", "handed_off", "revising")
+    val WORKING = setOf("approved", "executing", "handed_off", "revising")
+
+    private val firstSentence = Regex("^(.{20,}?[.?!])\\s+(\\S.*)$")
 
     /** The items of one document's report that hold a default or a question. */
-    fun items(doc: String, markdown: String): List<FocusItem> {
+    fun items(doc: String, markdown: String): List<FocusItem> = items(doc, ReportText.parse(markdown))
+
+    /** The same, from the report already read ([ai.quietdeck.mobile.app.ParsedReport]). */
+    fun items(doc: String, blocks: List<Block>): List<FocusItem> {
         val used = mutableSetOf<String>()
-        return ReportText.parse(markdown).filterIsInstance<Block.Item>().filter { it.tags.isNotEmpty() }.mapIndexed { i, item ->
+        return blocks.filterIsInstance<Block.Item>().filter { it.tags.isNotEmpty() }.mapIndexed { i, item ->
             val defaults = item.tags.filterIsInstance<Tag.Default>().map { d -> d.id ?: "cards:${d.cards.joinToString(" ") { "c_$it" }}" }
             val asks = item.tags.filterIsInstance<Tag.Ask>().mapNotNull { it.id }
             val cards = item.tags.flatMap {
@@ -63,7 +68,7 @@ object Focus {
         }
         if (whole.isEmpty()) return about.ifEmpty { "Untitled" } to ""
         if (whole.length <= TITLE_MAX) return whole.trimEnd('.', ':') to about
-        val sentence = Regex("^(.{20,}?[.?!])\\s+(\\S.*)$").find(whole)
+        val sentence = firstSentence.find(whole)
         if (sentence != null && sentence.groupValues[1].length <= TITLE_MAX) {
             return closed(sentence.groupValues[1].trimEnd('.')) to sentence.groupValues[2]
         }

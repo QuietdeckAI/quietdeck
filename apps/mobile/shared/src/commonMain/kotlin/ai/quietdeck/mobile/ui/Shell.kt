@@ -1,5 +1,6 @@
 package ai.quietdeck.mobile.ui
 
+import ai.quietdeck.mobile.app.Outgoing
 import ai.quietdeck.mobile.app.AppModel
 import ai.quietdeck.mobile.app.Screen
 import ai.quietdeck.mobile.core.Document
@@ -82,6 +83,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -166,10 +168,8 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
     val haptics = LocalHapticFeedback.current
     var picked by rememberSaveable { mutableStateOf(start) }
     val documents by model.documents.collectAsState()
-    val toast by model.toast.collectAsState()
-    val notSent by model.notSent.collectAsState()
-    val busy by model.busy.collectAsState()
-    val outbox by model.outbox.collectAsState()
+    // The toasts, the outbox and the loading spinner are read where they're shown, not here: each change of them
+    // (the spinner turns on and off with every background refresh) would otherwise recompose the whole shell.
     val tabs = remember(documents.value) { Tab.of(documents.value) }
     // Read only by text that shows code (LocalSessionNames), never here, so a session list update leaves the shell be.
     val sessionNames = remember(model) {
@@ -219,8 +219,8 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Waiting(outbox.size)
-            Activity(busy)
+            Waiting(model.outbox)
+            Activity(model.busy)
             DeckMenu(deck, openSettings, model::signOut)
         }
         // What scrolls under the bar fades into the background around it, so the bar stands clear of it.
@@ -229,8 +229,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
                 .background(Brush.verticalGradient(0f to colours.paper.copy(alpha = 0f), 0.45f to colours.paper.copy(alpha = 0.85f), 1f to colours.paper.copy(alpha = 0.95f))),
         )
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = BAR_HEIGHT + barBottom + 64.dp)) {
-            ToastView(notSent, model::dismiss)
-            ToastView(toast, model::dismiss)
+            Toasts(model)
         }
         TabBar(
             tabs = tabs,
@@ -265,7 +264,8 @@ private fun KeptTabs(tabs: List<Tab>, chosen: Tab, screen: @Composable (Tab) -> 
  */
 @OptIn(ExperimentalTime::class)
 @Composable
-private fun Activity(busy: Boolean) {
+private fun Activity(loading: StateFlow<Boolean>) {
+    val busy by loading.collectAsState()
     var shown by remember { mutableStateOf(false) }
     var since by remember { mutableLongStateOf(0L) }
     LaunchedEffect(busy) {
@@ -286,7 +286,8 @@ private fun Activity(busy: Boolean) {
 
 /** What's in the outbox, waiting for the deck to answer: a quiet note beside the menu, gone once it's all sent. */
 @Composable
-private fun Waiting(count: Int) {
+private fun Waiting(outbox: StateFlow<List<Outgoing>>) {
+    val count = outbox.collectAsState().value.size
     val colours = Deck.colours
     // The last count stays while it fades out.
     var shown by remember { mutableIntStateOf(count) }
@@ -402,4 +403,13 @@ private fun TabButton(tab: Tab, chosen: Boolean, choose: () -> Unit) {
             )
         }
     }
+}
+
+/** What the outbox couldn't send, above the ordinary toast. */
+@Composable
+private fun Toasts(model: AppModel) {
+    val notSent by model.notSent.collectAsState()
+    val toast by model.toast.collectAsState()
+    ToastView(notSent, model::dismiss)
+    ToastView(toast, model::dismiss)
 }
