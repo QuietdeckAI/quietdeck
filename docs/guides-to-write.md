@@ -585,3 +585,12 @@ build works again (4 December, sc-9230).
   Tested: the generated schema.ts was unchanged and type-checks under 7, and a planted type error fails. Now:
   clients/typescript/package.json, and AGENTS.md's formatting section. Open: drop the alias once openapi-typescript
   supports TypeScript 7.
+
+- **Node 25 and later images ship no corepack (sc-9691, 6 Dec 2026).** Moving the deck's Dockerfile from
+  `node:24` to `node:26` failed CI's image job at `RUN corepack enable` with exit 127; the web job still passed,
+  because it installs pnpm with pnpm/action-setup, so only the image build found it. Fix: install pnpm at the version
+  `package.json`'s `packageManager` names, its one source:
+  `RUN npm install -g "$(node -p 'require("./package.json").packageManager')"`. hadolint's DL3016 can't see a version
+  inside `$(…)`, so the line carries a reasoned `# hadolint ignore=DL3016`, rationed in `.lint-suppressions`. Tested:
+  the full image built on the build host (Node 26.13.1, Rust 1.100.1) and its binary ran. Now: deploy/Dockerfile.
+  Open: nothing.

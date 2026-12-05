@@ -6,8 +6,11 @@
 # the digests (.github/dependabot.yml). Rust and Node versions move with rust-toolchain.toml and web/.node-version.
 FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS web
 WORKDIR /web
-RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
+# pnpm at the version package.json's packageManager names (its one source). Not corepack: Node 25 and later images
+# don't ship it, and `corepack enable` exits 127 there. DL3016 can't see the version inside $(…): it's pinned there.
+# hadolint ignore=DL3016
+RUN npm install -g --no-fund --no-audit "$(node -p 'require("./package.json").packageManager')"
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
