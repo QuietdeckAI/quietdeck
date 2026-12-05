@@ -79,10 +79,18 @@ async fn via_fleetlayer(socket: &Path, query: &str, limit: usize) -> Option<Tran
     }
     let params =
         serde_json::json!({"text": query, "limit": limit, "perSession": 1, "why": "who has this, for the deck"});
-    match crate::fleetlayer::node_call(socket, "node/transcript_search", params, FLEETLAYER_SEARCH_WITHIN).await? {
+    // Each fallback is logged at info as "transcript search fallback", for sc-8238: the node's own search goes once a
+    // week passes with none on any node.
+    let Some(answer) =
+        crate::fleetlayer::node_call(socket, "node/transcript_search", params, FLEETLAYER_SEARCH_WITHIN).await
+    else {
+        tracing::info!(reason = "no Fleetlayer node here", "transcript search fallback: searching here");
+        return None;
+    };
+    match answer {
         Ok(answer) => Some(from_fleetlayer(&answer, limit)),
         Err(e) => {
-            tracing::debug!(error = %e.message, "Fleetlayer's transcript search didn't answer; searching here");
+            tracing::info!(reason = %e.message, "transcript search fallback: searching here");
             None
         }
     }

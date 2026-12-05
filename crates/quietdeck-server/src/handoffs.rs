@@ -47,6 +47,8 @@ impl From<Row> for SessionHandoff {
 /// `quietdeck handoff add`: the calling session's handoff about itself.
 pub async fn add(db: &Db, me: &SessionRef, req: SessionHandoffAdd) -> AppResult<SessionHandoff> {
     req.validate().map_err(|e| AppError::BadRequest(e.to_string()))?;
+    // "handoff fallback": the deck's own handoffs, which go once a week passes without one (sc-8238).
+    tracing::info!(node = %me.node, tab = %me.tab, "handoff fallback: the deck's own handoff add");
     let id: (i64,) = sqlx::query_as(
         "INSERT INTO handoffs (from_node, from_tab, from_session_id, handoff, manifest, created_at) \
          VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
@@ -134,6 +136,7 @@ pub async fn continued(db: &Db, id: i64, by: &SessionRef) -> AppResult<()> {
 /// the deck could record it (a prompt in the new tab while the agent started): the new session claims it once it's
 /// running. Claiming again is fine; a handoff someone else continues, or your own, isn't yours to claim.
 pub async fn claim(db: &Db, id: i64, me: &SessionRef) -> AppResult<SessionHandoff> {
+    tracing::info!(node = %me.node, tab = %me.tab, id, "handoff fallback: the deck's own handoff claim");
     let h = get(db, id).await?;
     if let Some(by) = &h.continued_by {
         if by.node == me.node && by.tab == me.tab {
