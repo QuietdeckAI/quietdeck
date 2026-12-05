@@ -544,4 +544,5 @@ build works again (4 December, sc-9230).
   HEAD:main`) and closed with a note; every Dependabot github-actions PR needs this route. The release workflow, which
   only runs on a tag, got a `workflow_dispatch` dry run (build, attest, upload; no publish or install) so an actions
   bump can be tested before the next release. Tested: #29 landed as c9dac10 this way; the dry run on main is its first
-  run. Open: adding `workflow` to the gh token would make the API path work too.
+  run. Open: nothing. Adding `workflow` to gh's OAuth sign-in (`gh auth refresh -s workflow`) needs the person's browser
+  consent and gains nothing git doesn't already do, so it's left as is.
