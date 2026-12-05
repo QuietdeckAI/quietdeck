@@ -31,12 +31,13 @@ job_rust() {
     scripts/on-dev test # copies back web/src/types and api/openapi.json, as a local cargo test would
   fi
   # ts-rs rewrites web/src/types during the tests, and the server's tests api/openapi.json: both must be committed.
+  # `git add -N` (intent to add) lets the diff see a new type file; run here, it marks such a file in your index too.
   git add -N web/src/types
-  git diff --exit-code -- web/src/types api/openapi.json > /dev/null || {
+  if ! git diff --exit-code -- web/src/types api/openapi.json > /dev/null; then
     git diff --stat -- web/src/types api/openapi.json >&2
-    echo "ci: web/src/types or api/openapi.json is out of date: run the tests and commit the changes" >&2
+    echo "${CI:+::error::}web/src/types or api/openapi.json is out of date: run the tests and commit the changes" >&2
     return 1
-  }
+  fi
   npx -y @redocly/cli@2.77.0 lint api/openapi.json --config api/redocly.yaml
 }
 
@@ -64,7 +65,13 @@ failed=()
 for job in "$@"; do
   case " ${all[*]} " in *" $job "*) ;; *) echo "ci: no job named $job (${all[*]})" >&2; exit 2 ;; esac
   echo "━━ $job" >&2
-  "job_$job" || failed+=("$job")
+  # Each job in a subshell with errexit on, never under `||`: bash ignores set -e in anything `||` tests, so a failed
+  # step (clippy) would be hidden by the steps after it passing.
+  set +e
+  (set -e; "job_$job")
+  status=$?
+  set -e
+  [ "$status" -eq 0 ] || failed+=("$job")
 done
 if [ ${#failed[@]} -gt 0 ]; then
   echo "ci: failed: ${failed[*]}" >&2
