@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,6 +60,21 @@ class SettingsTests {
         model.refreshSettings()
         val after = soon { model.deckSettings.first { !it.loading && it.value?.undoSeconds == 15 } }.value!!
         assertEquals(before["chat_shortcuts"]!!.jsonArray, after["chat_shortcuts"]!!.jsonArray)
+    }
+
+    @Test
+    fun anAnswerWaitsTheDecksUndoWindow() = runTest {
+        // Before the deck's settings have come: the web app's 3 seconds.
+        assertEquals(3, (null as JsonObject?).undoSeconds)
+        val model = model(SettingsPhone())
+        soon { model.deckSettings.first { it.value != null } }
+        model.setUndoSeconds(0)
+        soon { model.deckSettings.first { !it.loading && it.value.undoSeconds == 0 } }
+        model.want("work")
+        val report = soon { model.reports.first { it["work"]?.value?.report != null } }["work"]!!.value!!.report!!
+        model.answer("work", report, "refund", "choice", "Which refund?", "Refund half", "c_1")
+        // Off: sent at once, well before the 3 seconds it would otherwise wait.
+        soon(1_500) { model.pending.first { it.isEmpty() } }
     }
 
     @Test
