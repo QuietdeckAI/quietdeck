@@ -121,7 +121,7 @@ private fun BoardRowView(r: BoardRow, now: Long) {
         Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (shown != null) {
                 BasicText(
-                    if (r.title != null) shown else "$shown (Fleetlayer's summary)",
+                    inline(if (r.title != null) shown else "$shown (Fleetlayer's summary)"),
                     style = Type.body.copy(color = if (r.title != null) colours.ink else colours.muted, fontStyle = if (r.title != null) FontStyle.Normal else FontStyle.Italic),
                 )
             } else {
@@ -239,7 +239,7 @@ private fun SessionView(s: SessionRow, now: Long) {
             )
         }
         BasicText(
-            s.sentence ?: "No summary yet.",
+            inline(s.sentence ?: "No summary yet."),
             style = if (s.sentence != null) Type.body.copy(color = colours.muted) else Type.small,
             modifier = Modifier.padding(start = 16.dp),
         )

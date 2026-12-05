@@ -145,9 +145,9 @@ fun FocusScreen(model: AppModel, contentPadding: PaddingValues) {
             ) {
                 StatusMark(e.status)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BasicText(e.item.title, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BasicText(inline(e.item.title), style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (e.item.preview.isNotEmpty()) {
-                        BasicText(e.item.preview, style = Type.small.copy(color = Deck.colours.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        BasicText(inline(e.item.preview), style = Type.small.copy(color = Deck.colours.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     BasicText(placeOf(e.doc), style = Type.small)
                 }
@@ -225,7 +225,7 @@ private fun ItemScreen(
                 if (place != null) BasicText(place, style = Type.small)
             }
             BasicText(placeOf(e.doc), style = Type.small, modifier = Modifier.padding(start = 20.dp, top = 12.dp))
-            BasicText(e.item.title, style = Type.heading, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp))
+            BasicText(inline(e.item.title), style = Type.heading, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp))
             ItemView(e.item.item, e.inbox, actions)
             val words = when {
                 e.status == FocusStatus.Done -> "Done"
@@ -246,7 +246,7 @@ private fun ItemScreen(
             if (approvable.isNotEmpty() && !changed && e.status == FocusStatus.Needs) {
                 Pill("Approve", strong = true, floating = true, enabled = !busy, modifier = Modifier.width(120.dp), onClick = {
                     busy = true
-                    actions.approve(approvable, "$label: ${e.item.title}") { ok ->
+                    actions.approve(approvable, "$label: ${e.item.title.replace("`", "")}") { ok ->
                         busy = false
                         if (ok) {
                             approved(approvable)

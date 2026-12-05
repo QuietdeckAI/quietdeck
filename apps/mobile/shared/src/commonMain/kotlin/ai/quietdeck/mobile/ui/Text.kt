@@ -1,7 +1,12 @@
 package ai.quietdeck.mobile.ui
 
+import ai.quietdeck.mobile.core.ReportText
 import ai.quietdeck.mobile.core.Span
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -49,18 +54,34 @@ object Type {
     val label: TextStyle @Composable get() = TextStyle(color = Deck.colours.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = Fonts.sans)
 }
 
-/** A report's inline text as styled text: bold, italic, code and links (which open in the browser). */
+/**
+ * The tabs of the sessions the deck knows, so code that names one reads as a session, in the link colour (the web app's
+ * session-ref). A State, read only by the text that shows code, so a session list update recomposes nothing else.
+ */
+val LocalSessionNames = staticCompositionLocalOf<State<Set<String>>> { mutableStateOf(emptySet()) }
+
+/** An agent's own words outside a report (a reply, a question, a status, a summary) with their inline Markdown. */
+@Composable
+fun inline(text: String): AnnotatedString = spans(remember(text) { ReportText.inline(text) })
+
+/**
+ * A report's inline text as styled text: bold, italic, code and links (which open in the browser). Code gets a thin
+ * space each side inside its shading, the padding the web app's code has.
+ */
 @Composable
 fun spans(spans: List<Span>): AnnotatedString {
     val colours = Deck.colours
+    val sessions = if (spans.any { it is Span.Code }) LocalSessionNames.current.value else emptySet()
     return buildAnnotatedString {
         for (span in spans) {
             when (span) {
                 is Span.Plain -> append(span.text)
                 is Span.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
                 is Span.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(span.text) }
-                is Span.Code -> withStyle(SpanStyle(fontFamily = Fonts.mono, background = colours.paper3, fontSize = 14.sp)) {
-                    append(span.text)
+                is Span.Code -> {
+                    val session = span.text in sessions
+                    val look = SpanStyle(fontFamily = Fonts.mono, background = colours.paper3, fontSize = 14.sp)
+                    withStyle(if (session) look.copy(color = colours.accentText) else look) { append("\u2009${span.text}\u2009") }
                 }
                 is Span.Link -> withLink(
                     LinkAnnotation.Url(

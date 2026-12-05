@@ -65,18 +65,21 @@ object Focus {
         if (whole.length <= TITLE_MAX) return whole.trimEnd('.', ':') to about
         val sentence = Regex("^(.{20,}?[.?!])\\s+(\\S.*)$").find(whole)
         if (sentence != null && sentence.groupValues[1].length <= TITLE_MAX) {
-            return sentence.groupValues[1].trimEnd('.') to sentence.groupValues[2]
+            return closed(sentence.groupValues[1].trimEnd('.')) to sentence.groupValues[2]
         }
         val cut = whole.lastIndexOf(' ', 70)
-        return whole.take(if (cut > 30) cut else 70) + "…" to whole
+        return closed(whole.take(if (cut > 30) cut else 70)) + "…" to whole
     }
+
+    /** A title cut inside a code span closes it, so no lone backtick shows. */
+    private fun closed(title: String): String = if (title.count { it == '`' } % 2 == 1) "$title`" else title
 
     private fun plain(spans: List<Span>): String = spans.joinToString("") {
         when (it) {
             is Span.Plain -> it.text
             is Span.Bold -> it.text
             is Span.Italic -> it.text
-            is Span.Code -> it.text
+            is Span.Code -> "`${it.text}`"
             is Span.Link -> it.text
         }
     }.trim()

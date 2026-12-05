@@ -259,7 +259,7 @@ private fun Thread(answers: List<ReportAnswer>, agent: String?) {
     for (answer in answers) {
         val mine = answer.kind != "reply"
         BasicText(
-            "${if (mine) "You" else agent ?: "Agent"}: ${answer.value}",
+            inline("${if (mine) "You" else agent ?: "Agent"}: ${answer.value}"),
             style = Type.small.copy(color = if (mine) colours.muted else colours.ink, fontStyle = if (mine) FontStyle.Italic else FontStyle.Normal),
         )
     }
@@ -294,7 +294,7 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
         Row(verticalAlignment = Alignment.Top) {
             BasicText(if (done) "✓" else "→", style = Type.body.copy(color = if (done) colours.ok else colours.accentText), modifier = Modifier.width(20.dp))
             BasicText(
-                tag.about,
+                inline(tag.about),
                 style = Type.body.copy(color = if (done) colours.neutral else colours.ink),
                 modifier = Modifier.weight(1f),
             )
@@ -351,7 +351,7 @@ private fun AskView(tag: Tag.Ask, actions: Actions) {
     var draft by rememberSaveable(control) { mutableStateOf("") }
     val words = tag.options.isEmpty()
     Panel {
-        BasicText(tag.question, style = Type.body.copy(color = colours.ink))
+        BasicText(inline(tag.question), style = Type.body.copy(color = colours.ink))
         if (!words) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (option in tag.options) {

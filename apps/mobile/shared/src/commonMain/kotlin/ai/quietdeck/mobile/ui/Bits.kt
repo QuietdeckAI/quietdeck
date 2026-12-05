@@ -38,6 +38,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -216,13 +220,16 @@ fun ScrollsToTop(scroll: ScrollState) {
 
 /**
  * Pull to refresh that bounces only for the person's own pull: a refresh in the background (the event stream, a tab
- * opening) shows nothing here, only the small spinner beside the menu.
+ * opening) shows nothing here, only the small spinner beside the menu. The page moves down with the pull and stays
+ * below the spinner while it turns, as iOS's lists do, so the spinner never slides over a page that stays put.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Refreshable(loading: Boolean, refresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(loading) { if (!loading) pulled = false }
+    val state = rememberPullToRefreshState()
+    val threshold = with(LocalDensity.current) { PullToRefreshDefaults.PositionalThreshold.toPx() }
     PullToRefreshBox(
         isRefreshing = pulled && loading,
         onRefresh = {
@@ -230,6 +237,8 @@ fun Refreshable(loading: Boolean, refresh: () -> Unit, modifier: Modifier = Modi
             refresh()
         },
         modifier = modifier,
-        content = content,
-    )
+        state = state,
+    ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = state.distanceFraction * threshold }, content = content)
+    }
 }
