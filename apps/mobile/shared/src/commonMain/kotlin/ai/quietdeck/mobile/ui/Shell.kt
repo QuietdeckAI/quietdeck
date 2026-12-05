@@ -82,6 +82,8 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** A tab at the bottom: one of the deck's documents (the Inbox, Work…), or Status, Focus or Sessions. */
 sealed interface Tab {
@@ -169,6 +171,10 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
     val busy by model.busy.collectAsState()
     val outbox by model.outbox.collectAsState()
     val tabs = remember(documents.value) { Tab.of(documents.value) }
+    // Read only by text that shows code (LocalSessionNames), never here, so a session list update leaves the shell be.
+    val sessionNames = remember(model) {
+        model.sessions.map { s -> s.value.orEmpty().mapNotNull { it.tab }.toSet() }.distinctUntilChanged()
+    }.collectAsState(emptySet())
     val tab = tabs.firstOrNull { it.title == picked } ?: tabs.first()
     // Scroll-to-top taps, counted for each tab, so a tap reaches only the tab on screen.
     var toTop by remember { mutableStateOf(mapOf<String, Int>()) }
@@ -193,7 +199,7 @@ fun Shell(model: AppModel, deck: Screen.OnDeck, start: String = "Inbox", openSet
                 bottom = BAR_HEIGHT + barBottom + 16.dp,
             )
             KeptTabs(tabs, tab) { each ->
-                CompositionLocalProvider(LocalScrollToTop provides (toTop[each.title] ?: 0)) {
+                CompositionLocalProvider(LocalScrollToTop provides (toTop[each.title] ?: 0), LocalSessionNames provides sessionNames) {
                     when (each) {
                         is Tab.Doc -> ReportScreen(model, each.slug, padding)
                         Tab.Status -> StatusScreen(model, padding)

@@ -76,7 +76,7 @@ object Focus {
             is Span.Plain -> it.text
             is Span.Bold -> it.text
             is Span.Italic -> it.text
-            is Span.Code -> it.text
+            is Span.Code -> "`${it.text}`"
             is Span.Link -> it.text
         }
     }.trim()

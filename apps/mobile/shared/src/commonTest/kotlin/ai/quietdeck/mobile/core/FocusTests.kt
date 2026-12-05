@@ -27,4 +27,10 @@ class FocusTests {
         assertEquals(FocusStatus.Needs, Focus.status(items[1], inbox))
         assertEquals(FocusStatus.Done, Focus.status(items[1], answered))
     }
+
+    @Test
+    fun aTitleKeepsItsCodeForThePhoneToShowAsCode() {
+        val item = Focus.items("work", "- Forward the invoice to `dep updates` once it's paid. <Ask id=\"fwd\" options=\"Yes|No\">Forward it?</Ask>\n").single()
+        assertEquals("Forward the invoice to `dep updates` once it's paid", item.title)
+    }
 }
