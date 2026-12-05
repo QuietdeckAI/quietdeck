@@ -45,14 +45,17 @@ kotlin {
             implementation(libs.browser)
             implementation(libs.fragment)
             implementation(libs.ktor.client.okhttp)
+            // push/AgePq.kt opens push notifications.
+            implementation(libs.bouncycastle)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.bouncycastle)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }
-        // Files.java.kt: one java.io version of the phone's folder for both.
+        // Files.java.kt (one java.io version of the phone's folder) and push/AgePq.kt, for both.
         androidMain { kotlin.srcDir("src/javaShared/kotlin") }
         jvmMain { kotlin.srcDir("src/javaShared/kotlin") }
         jvmTest.dependencies {
