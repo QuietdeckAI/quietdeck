@@ -17,8 +17,10 @@ on:
 permissions:
   contents: read
 
+# The event is in the group: called from release.yml, this sees the caller's event (workflow_dispatch, or push for a
+# tag), and a dry run on main sharing main's push group replaced the push's waiting run, so 454ee16 never deployed.
 concurrency:
-  group: lint-${{ github.ref }}
+  group: lint-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

@@ -3,12 +3,13 @@
 # the app, the API spec and the API's sign-in check all answer. POSIX sh and curl only, so it runs as is in Argo CD's
 # PostSync job (the curl image) as well as on any machine that reaches the deck.
 #
-#   scripts/smoke <deck URL> [<commit>]   commit: the 7-character one the image was built from; waits up to
-#                                         $SMOKE_WAIT seconds (default 300) for the deck to serve it
+#   scripts/smoke <deck URL> [<commit>]   commit: the one the image was built from, short or full (the deck names
+#                                         its first 7 characters); waits up to $SMOKE_WAIT seconds (default 300) for
+#                                         the deck to serve it
 set -eu
 base=${1:?usage: scripts/smoke <deck URL> [<commit>]}
 base=${base%/}
-want=${2:-}
+want=$(printf %.7s "${2:-}") # a full hash waited out SMOKE_WAIT and failed with no hint
 wait=${SMOKE_WAIT:-300}
 fail() {
   echo "smoke: $*" >&2

@@ -11,7 +11,10 @@ export GRADLE_USER_HOME=$PWD/.gradle-home
 export ANDROID_USER_HOME=$PWD/.gradle-home/android
 gradle() { ./gradlew --console=plain --no-daemon "$@"; }
 case "${1:-test}" in
-  test) shift || true; gradle :shared:jvmTest :shared:testAndroidHostTest "$@" ;;
+  test) shift || true
+    gradle :shared:jvmTest :shared:testAndroidHostTest "$@"
+    scripts/check-test-count jvmTest commonTest jvmTest
+    scripts/check-test-count testAndroidHostTest commonTest ;;
   android) shift
     gradle :androidApp:assembleDebug "$@"
     mkdir -p out

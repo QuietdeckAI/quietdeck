@@ -18,8 +18,10 @@ permissions:
 
 # Pull requests cancel their older runs; main queues instead (one running, the newest push waiting), so a deploy is
 # never cut off halfway and runs finish in push order.
+# The event is in the group: called from release.yml, this sees the caller's event (workflow_dispatch, or push for a
+# tag), and a dry run on main sharing main's push group replaced the push's waiting run, so 454ee16 never deployed.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -97,7 +99,7 @@ jobs:
       - run: scripts/ci web
         working-directory: .
       - name: VisualCI upload
-        if: always() && env.VISUALCI_BUILD_ID != ''
+        if: ${{ !cancelled() && env.VISUALCI_BUILD_ID != '' }}
         working-directory: .
         continue-on-error: true
         env:
