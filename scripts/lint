@@ -64,7 +64,12 @@ run_dupes() {
   stale=$("${bin[@]}" -c .jscpd.json --silent --reporters console --baseline "$copy" --update-baseline "${paths[@]}" 2>&1 |
     sed -n 's/.* \([0-9]*\) removed.*/\1/p')
   rm -f "$copy"
-  if [ "${stale:-0}" -gt 0 ]; then
+  # Read from jscpd's summary line: if a later jscpd words it differently, fail rather than stop checking.
+  if [ -z "$stale" ]; then
+    echo "dupes: no \"N removed\" in jscpd's --update-baseline output: fix run_dupes for this jscpd" >&2
+    return 1
+  fi
+  if [ "$stale" -gt 0 ]; then
     echo "dupes: $stale duplicates in .jscpd-baseline.json are gone: rerun jscpd with --update-baseline and commit it" >&2
     return 1
   fi
