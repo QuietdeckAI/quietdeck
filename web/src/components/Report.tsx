@@ -45,7 +45,7 @@ import type { ReportAnswer } from "@/types/ReportAnswer";
 import type { ReportAnswerAdd } from "@/types/ReportAnswerAdd";
 
 /** A `<Default>`'s identity: its id, or else its cards. Changes and Approve All key on it. */
-export const defaultKey = (id: string | undefined, cards: string | undefined) => id ?? `cards:${cards ?? ""}`;
+const defaultKey = (id: string | undefined, cards: string | undefined) => id ?? `cards:${cards ?? ""}`;
 
 /** The cards each `<Default>` in the text names, keyed by defaultKey. */
 export function reportDefaults(markdown: string): { key: string; about: string; cards: number[] }[] {
@@ -89,7 +89,7 @@ function useRunningSessions() {
 }
 
 /** The session that writes the report, if it's running. */
-export function useReportAgent(by: SessionRef): SessionRow | undefined {
+function useReportAgent(by: SessionRef): SessionRow | undefined {
   const sessions = useRunningSessions().data ?? [];
   const inTab = sessions.filter((s) => s.node === by.node && s.tab === by.tab);
   // The same session if it's still there; else whatever runs in that tab now. A headless agent (solo) is listed as
@@ -160,7 +160,7 @@ function agentState(agent: SessionRow | undefined): AgentState {
 }
 
 /** Bottom left of the chat bar: the agent's dot and what it's doing. Green idle, yellow working. */
-export function AgentStatus({ by }: { by: SessionRef }) {
+function AgentStatus({ by }: { by: SessionRef }) {
   const state = agentState(useReportAgent(by));
   // Not "offline": a headless agent runs only for each batch of mail, and isn't offline in between (Nathan, 28 Nov
   // 2026). It's idle then; "Not running" is a session that has ended, and the machine itself can be out of reach.
@@ -1387,7 +1387,7 @@ const CHAT_OPTIONS = {
  * empty Needs-you part), so a report with only an archive part starts at "Archive" rather than "Inbox", a rule, then
  * "Archive". Any item, question or line of text there keeps it.
  */
-export function withoutEmptyTop(markdown: string): string {
+function withoutEmptyTop(markdown: string): string {
   const rule = /^(?:-{3,}|\*{3,}|_{3,})\s*$/m.exec(markdown);
   if (!rule) return markdown;
   const top = markdown.slice(0, rule.index);
@@ -1400,7 +1400,7 @@ export function withoutEmptyTop(markdown: string): string {
   return markdown.slice(rule.index);
 }
 
-export function onlyReportTags(markdown: string): string {
+function onlyReportTags(markdown: string): string {
   return markdown.replace(/<(?!\/?(?:Default|Ask|FyiClear|Ago)\b)/g, "&lt;");
 }
 
@@ -1408,7 +1408,7 @@ export function onlyReportTags(markdown: string): string {
  * Each top-level list item outside FYI gets `<Ago>` at the end of its first paragraph, with the time the deck noted for
  * it (`item_times`, in the order the items are written: a `- `, `* ` or `1. ` line flush left, as the deck counts them).
  */
-export function withItemTimes(markdown: string, times: string[] | undefined): string {
+function withItemTimes(markdown: string, times: string[] | undefined): string {
   if (!times?.length) return markdown;
   const lines = markdown.split("\n");
   let item = -1;
@@ -1447,24 +1447,19 @@ export function withItemTimes(markdown: string, times: string[] | undefined): st
 }
 
 /** The cards of the Inbox's Archive all panel (`<Default id="archive-all" cards="…">`), or none without one. */
-export function archiveAllCards(markdown: string): number[] {
+function archiveAllCards(markdown: string): number[] {
   const line = markdown.split("\n").find((l) => /<Default\b[^>]*\bid="archive-all"/.test(l));
   return line ? cardIds(line.match(/\bcards="([^"]*)"/)?.[1]) : [];
 }
 
 /** How long a done Archive part stays, its green check showing, before it goes: the check's 320 ms entrance, then a second. */
-export const ARCHIVE_GONE_AFTER_MS = 1320;
+const ARCHIVE_GONE_AFTER_MS = 1320;
 
 /**
  * Whether every one of these cards has been carried out after an approval: the deck says so (`finished`), or this
  * browser approved it and it's done or gone from the list. ApprovedMark's green check shows exactly then.
  */
-export function cardsDone(
-  ids: number[],
-  byId: Map<number, Card>,
-  approved?: Set<number>,
-  finished?: Set<number>,
-): boolean {
+function cardsDone(ids: number[], byId: Map<number, Card>, approved?: Set<number>, finished?: Set<number>): boolean {
   if (ids.length === 0) return false;
   return ids.every((id) => {
     if (finished?.has(id)) return true;
@@ -1480,7 +1475,7 @@ export function cardsDone(
  * through the undo window and while the archives run, shows its green check once they're done, and goes a second
  * later (Nathan, 2 Dec 2026); ReportBody times that.
  */
-export function withoutApprovedArchive(markdown: string, gone: boolean): string {
+function withoutApprovedArchive(markdown: string, gone: boolean): string {
   if (!gone) return markdown;
   const lines = markdown.split("\n");
   const end = lines.findIndex((l) => /<Default\b[^>]*\bid="archive-all"/.test(l));
@@ -1500,7 +1495,7 @@ export function withoutApprovedArchive(markdown: string, gone: boolean): string 
 }
 
 /** A Work document's FYI part ends with the deck's Archive all panel, while it has items. */
-export function withFyiPanel(markdown: string): string {
+function withFyiPanel(markdown: string): string {
   const lines = markdown.split("\n");
   const start = lines.findIndex((l) => /^#{1,2}\s+FYI\b/i.test(l.trim()));
   if (start < 0) return markdown;
@@ -1523,7 +1518,7 @@ export function withFyiPanel(markdown: string): string {
  * Splits out the entries about parked sessions: each top-level list item (with its indented lines) whose panel names
  * a parked session (`session="tab@node"`). The rest stays in place.
  */
-export function splitParked(markdown: string, parked: Set<string>): { main: string; parked: Map<string, string[]> } {
+function splitParked(markdown: string, parked: Set<string>): { main: string; parked: Map<string, string[]> } {
   const out = new Map<string, string[]>();
   if (parked.size === 0) return { main: markdown, parked: out };
   const lines = markdown.split("\n");

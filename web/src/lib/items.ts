@@ -79,7 +79,7 @@ const TITLE_MAX = 90;
  * label keeps its first sentence; failing both, it's cut at a word, and the body keeps the whole text so nothing is
  * lost.
  */
-export function shorten(md: string): { title: string; rest: string } {
+function shorten(md: string): { title: string; rest: string } {
   const text = md.trim();
   const whole = plain(text).replace(/[.:]\s*$/, "");
   if (whole.length <= TITLE_MAX) return { title: whole, rest: "" };

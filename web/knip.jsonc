@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // The Playwright specs and the service worker are loaded by name, not imported.
+  "entry": ["e2e/**/*.spec.ts", "public/sw.js"],
+  // Written by ts-rs from the Rust types: all of them, used or not.
+  "ignore": ["src/types/**"],
+  // Pinned here for scripts/ at the top of the repo (fmt-web, lint), which run them outside web's own scripts.
+  "ignoreDependencies": ["oxfmt", "oxlint", "jscpd"]
+}

@@ -42,7 +42,8 @@ fail, pinned in `web/package.json`), every lint suppression in the code gives it
 rationed per file in `.lint-suppressions` (`scripts/check-suppressions`; Rust's `#[allow]` says it in `reason = "…"`), no source file grows past
 800 lines (`scripts/check-file-length`; the longer ones in `.file-lengths` may only shrink, and
 lower their line there when they do), no new duplicated block of 10 lines or more
-(jscpd, `.jscpd.json`; today's are fingerprinted in `.jscpd-baseline.json`, and one removed leaves it too), and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
+(jscpd, `.jscpd.json`; today's are fingerprinted in `.jscpd-baseline.json`, and one removed leaves it too), no unused file, export or dependency (Knip in `web/`, `clients/typescript` and `site/`, each
+with its `knip.jsonc`; cargo-shear on the crates, where there's cargo), and CI's (also daily) adds cargo-deny (`deny.toml`: vulnerabilities, licences, sources; an
 ignore that no longer matches fails, and each says when to look again), pnpm and npm audit, and hadolint on the
 Dockerfiles (`.hadolint.yaml`). CI's image job scans the built deck with Trivy (fixable high and critical
 vulnerabilities, forbidden licences; exceptions in `.trivyignore.yaml`, each with a reason and an `expired_at` at most

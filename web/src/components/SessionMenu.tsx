@@ -52,7 +52,7 @@ export function useMarkSession() {
 }
 
 /** The session behind a `tab@node`: the running one with that tab on that node, else the latest seen. */
-export function useSessionAt(address: string): SessionRow | undefined {
+function useSessionAt(address: string): SessionRow | undefined {
   const all = useQuery({ queryKey: ["sessions", "running"], queryFn: () => api<SessionRow[]>("/api/sessions") });
   const at = splitAddress(address);
   if (!at) return undefined;

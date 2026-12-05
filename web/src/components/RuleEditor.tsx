@@ -6,7 +6,6 @@ import { fieldClass, Input, Textarea } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ActionType } from "@/types/ActionType";
-import type { Card } from "@/types/Card";
 import type { Rule } from "@/types/Rule";
 import type { RuleInput } from "@/types/RuleInput";
 import type { RulesView } from "@/types/RulesView";
@@ -32,38 +31,6 @@ export const ACTION_WORD: Record<ActionType, string> = {
 };
 
 const TARGETED: ActionType[] = ["forward", "resume", "new_session"];
-
-/** The session a card's forward, resume or new session goes to. */
-function cardTarget(card: Card): SessionRef | null {
-  for (const a of card.actions) {
-    if (a.type === "forward") return { node: a.to.node, tab: a.to.tab, session_id: null };
-    if (a.type === "resume" || a.type === "new_session") return { node: a.node, tab: a.tab, session_id: null };
-  }
-  return null;
-}
-
-/** A new rule from a card: fuzzy, with the card's sender domain known and its action types allowed. */
-export function ruleFromCard(card: Card): RuleInput {
-  const domain = card.sender?.address.split("@")[1]?.toLowerCase() ?? null;
-  const types = [...new Set(card.actions.map((a) => a.type))];
-  return {
-    mode: "fuzzy",
-    instruction: `Mail like "${card.subject}"${card.sender ? ` from ${card.sender.name ?? card.sender.address}` : ""}`,
-    criteria: {
-      account: card.account,
-      from_address: null,
-      from_domain: domain,
-      subject_contains: null,
-      list_id: card.list_id,
-    },
-    action_template: { types, target: cardTarget(card) },
-    session_ref: null,
-    project: null,
-    topic: null,
-    known_sender_domains: domain ? [domain] : [],
-    created_from_card_id: card.id,
-  };
-}
 
 export function ruleInput(r: Rule): RuleInput {
   return {
