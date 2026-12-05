@@ -4,6 +4,8 @@
 mod client;
 mod fleetlayer;
 mod print;
+#[cfg(test)]
+mod skill_check;
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -1097,12 +1099,6 @@ mod tests {
         assert_eq!(super::parse_id("c_812").unwrap(), 812);
         assert_eq!(super::parse_id("812").unwrap(), 812);
         assert!(super::parse_id("card").is_err());
-    }
-
-    #[test]
-    fn the_cli_parses() {
-        use clap::CommandFactory;
-        super::Cli::command().debug_assert();
     }
 }
 

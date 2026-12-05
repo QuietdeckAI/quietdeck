@@ -1,7 +1,7 @@
 # Source files longer than scripts/check-file-length's cap (800 lines), each at its length (sc-9617). A file may
 # not grow past its number; when it shrinks, lower its number to match in the same change, and take the line out
 # once it's under 800. Never raise a number here.
-1150 crates/quietdeck-cli/src/main.rs
+1146 crates/quietdeck-cli/src/main.rs
 903 crates/quietdeck-node/src/runner/gog.rs
 907 crates/quietdeck-node/src/runner/mail.rs
 1577 crates/quietdeck-node/src/runner/mod.rs
