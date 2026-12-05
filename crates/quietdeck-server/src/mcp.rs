@@ -462,15 +462,16 @@ impl Mcp {
     }
 }
 
+/// What every MCP client is told about the server, before any tool.
+const INSTRUCTIONS: &str = "Quietdeck: cards for the person to approve, the sessions directory, the cross-machine message \
+                            relay and the timeline. The same commands as the quietdeck CLI.";
+
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for Mcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(rmcp::model::Implementation::new("quietdeck", env!("CARGO_PKG_VERSION")))
-            .with_instructions(
-                "Quietdeck: cards for the person to approve, the sessions directory, the cross-machine message relay \
-             and the timeline. The same commands as the quietdeck CLI.",
-            )
+            .with_instructions(INSTRUCTIONS)
     }
 }
 
@@ -493,6 +494,28 @@ fn url_host(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// Every MCP client pays for the tool list in its context, in every session, before it does anything (sc-9617; the
+    /// idea of Talira's tool_budget test). Tokens are estimated at 4 characters each, on the JSON a client is sent.
+    #[test]
+    fn the_tool_list_stays_within_its_token_budget() {
+        // A ratchet: 10,842 on 5 Dec 2026, when it began. Lower it when a change shrinks the list; raise it only with a
+        // reason in the commit.
+        const BUDGET: usize = 11_000;
+        let tools = super::Mcp::tool_router().list_all();
+        let json = serde_json::to_string(&tools).unwrap();
+        let tokens = (json.len() + super::INSTRUCTIONS.len()) / 4;
+        let mut biggest: Vec<_> =
+            tools.iter().map(|t| (serde_json::to_string(t).unwrap().len() / 4, t.name.to_string())).collect();
+        biggest.sort_unstable_by(|a, b| b.cmp(a));
+        println!("{} tools, about {tokens} tokens (budget {BUDGET}); largest: {biggest:?}", tools.len());
+        assert!(
+            tokens <= BUDGET,
+            "the MCP tool list is about {tokens} tokens, over its budget of {BUDGET}: shorten descriptions or merge \
+             tools before raising it. Largest: {:?}",
+            &biggest[..biggest.len().min(5)]
+        );
+    }
+
     #[test]
     fn hosts_come_from_the_public_url() {
         assert_eq!(super::url_host("https://deck.example.ts.net").as_deref(), Some("deck.example.ts.net"));
