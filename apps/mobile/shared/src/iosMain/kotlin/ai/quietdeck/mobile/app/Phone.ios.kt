@@ -1,5 +1,6 @@
 package ai.quietdeck.mobile.app
 
+import ai.quietdeck.mobile.core.PushPlatform
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import platform.Foundation.NSUserDefaults
@@ -26,4 +27,7 @@ class IosPhone : Phone {
     override val files: Folder = Folder(applicationSupport() + "/quietdeck")
 
     override fun http(): HttpClient = HttpClient(Darwin) { deckDefaults() }
+
+    /** Pings, from iOS 26, once the Swift host has set up [IosPushBridge]. */
+    override val push: PushPlatform = IosPush(IosPush.group())
 }
