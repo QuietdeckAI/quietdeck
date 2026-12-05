@@ -184,6 +184,17 @@ class DeckClient(
         call(HttpMethod.Delete, "/phones/$id", null, Unit.serializer())
     }
 
+    /** Where this phone may register for pings, and whether it has (core/Push.kt). */
+    suspend fun pushOffer(): PushOffer = get("/phones/push")
+
+    suspend fun givePush(given: PushGiven) {
+        call(HttpMethod.Put, "/phones/push", DeckJson.encodeToString(PushGiven.serializer(), given), Unit.serializer())
+    }
+
+    suspend fun takeBackPush() {
+        call(HttpMethod.Delete, "/phones/push", null, Unit.serializer())
+    }
+
     /**
      * The deck's event stream (`GET /events`, server-sent events): what changed, one name at a time (`Changed`:
      * `cards`, `sessions`, `all`…). It ends when the connection does; the caller opens it again. A channelFlow: Ktor's

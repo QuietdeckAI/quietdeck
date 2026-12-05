@@ -7,11 +7,25 @@ options:
   bundleIdPrefix: ai.quietdeck
   deploymentTarget:
     iOS: "17.0"
+settings:
+  base:
+    # The App Group the app shares with its notification service: the push key's seed in the Keychain (sc-9545). App
+    # Group IDs are unique across all teams: a build under another team needs its own (APP_GROUP=… on the command line).
+    APP_GROUP: group.ai.quietdeck.app
 targets:
   Quietdeck:
     type: application
     platform: iOS
-    sources: [iosApp]
+    # The opener of pings (AgePq.swift) is the notification service's, shared: the app makes the key's recipient with it.
+    sources: [iosApp, NotificationService/AgePq.swift]
+    dependencies:
+      - target: Notifications
+    entitlements:
+      path: iosApp/Quietdeck.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP)]
+        # Pings as notifications (sc-9545). Development here; the App Store's export signs it as production.
+        aps-environment: development
     # Written by xcodegen, merged with the generated keys below. Compose stops at launch without full frame rates
     # allowed on ProMotion screens (CADisableMinimumFrameDurationOnPhone).
     info:
@@ -22,6 +36,7 @@ targets:
         NSLocalNetworkUsageDescription: Quietdeck connects to your deck, which may run on your own network.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        QuietdeckAppGroup: $(APP_GROUP)
     preBuildScripts:
       - name: Compile the shared Kotlin
         basedOnDependencyAnalysis: false
@@ -54,3 +69,32 @@ targets:
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
         OTHER_LDFLAGS: [-framework, Shared]
+  # Opens each ping before it's shown (sc-9545): the relay and Apple carry it sealed to the phone's key, kept by the app
+  # in the App Group's Keychain. Swift only (CryptoKit), no shared Kotlin.
+  Notifications:
+    type: app-extension
+    platform: iOS
+    sources: [NotificationService]
+    entitlements:
+      path: NotificationService/Notifications.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP)]
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: $(INFOPLIST_KEY_CFBundleDisplayName)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        QuietdeckAppGroup: $(APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.quietdeck.app.notifications
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Quietdeck
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
