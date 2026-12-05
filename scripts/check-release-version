@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# A release's tag names the version its binaries report (sc-9617): v<version>, optionally with a prerelease suffix
+# (v0.1.0-rc.1), where <version> is the workspace's in Cargo.toml (every crate's `version.workspace = true`). The
+# Release workflow runs it before building, so a tag pushed without bumping the version publishes nothing.
+#
+#   scripts/check-release-version <tag>
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+tag=${1:?usage: scripts/check-release-version <tag>}
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+[ -n "$version" ] || { echo "check-release-version: no version in Cargo.toml's [workspace.package]" >&2; exit 1; }
+case $tag in
+  "v$version" | "v$version"-*) ;;
+  *)
+    echo "check-release-version: tag $tag doesn't match Cargo.toml's version $version: bump it (and Cargo.lock) in a commit, then tag that" >&2
+    exit 1
+    ;;
+esac
+# Every crate takes the workspace's version, so the binaries' --version says the same.
+mismatched=$(grep -L 'version.workspace = true' crates/*/Cargo.toml || true)
+[ -z "$mismatched" ] || { echo "check-release-version: not on the workspace's version: $mismatched" >&2; exit 1; }
+echo "check-release-version: $tag is version $version"
