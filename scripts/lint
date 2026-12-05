@@ -3,7 +3,7 @@
 # Fleetlayer's scripts/lint (Apache-2.0, same owner), trimmed to Quietdeck's checks.
 #
 #   scripts/lint          all of them
-#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length
+#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length, dupes
 #
 # Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
 # cargo-deny needs cargo; where there's none (the agents VM) it's skipped with a note, and CI runs it.
@@ -36,8 +36,8 @@ run_docker() { hadolint deploy/Dockerfile apps/mobile/docker/Dockerfile; }
 # The TypeScript of the web app, the client and the site (oxlint, .oxlintrc.json; warnings fail too). web/'s pinned
 # oxlint, or the same version through pnpm dlx when web/node_modules isn't installed.
 run_js() {
-  local bin=web/node_modules/.bin/oxlint
-  if [ ! -x "$bin" ]; then
+  local bin=(web/node_modules/.bin/oxlint)
+  if [ ! -x "${bin[0]}" ]; then
     bin=(pnpm dlx "oxlint@$(sed -n 's/.*"oxlint": "\([^"]*\)".*/\1/p' web/package.json)")
   fi
   "${bin[@]}" --deny-warnings web/src web/e2e clients/typescript/src site/src
@@ -47,8 +47,30 @@ run_js() {
 run_suppressions() { scripts/check-suppressions; }
 # No source file over 800 lines; those longer when the cap came in may only shrink (.file-lengths).
 run_length() { scripts/check-file-length; }
+# Copy-paste (jscpd, .jscpd.json): no new duplicated block of 10 lines or more. The ones there when the check came in
+# are fingerprinted in .jscpd-baseline.json; one that goes away must leave it too (--update-baseline), so it can't
+# come back unnoticed. web/'s pinned jscpd, or the same version through pnpm dlx.
+run_dupes() {
+  local bin=(web/node_modules/.bin/jscpd)
+  local paths=(crates web/src web/e2e clients/typescript/src site/src apps/mobile/shared/src scripts)
+  if [ ! -x "${bin[0]}" ]; then
+    bin=(pnpm dlx "jscpd@$(sed -n 's/.*"jscpd": "\([^"]*\)".*/\1/p' web/package.json)")
+  fi
+  "${bin[@]}" -c .jscpd.json --silent --reporters console --baseline .jscpd-baseline.json --fail-on-new-clones=0 \
+    "${paths[@]}" || return 1
+  local copy stale
+  copy=$(mktemp)
+  cp .jscpd-baseline.json "$copy"
+  stale=$("${bin[@]}" -c .jscpd.json --silent --reporters console --baseline "$copy" --update-baseline "${paths[@]}" 2>&1 |
+    sed -n 's/.* \([0-9]*\) removed.*/\1/p')
+  rm -f "$copy"
+  if [ "${stale:-0}" -gt 0 ]; then
+    echo "dupes: $stale duplicates in .jscpd-baseline.json are gone: rerun jscpd with --update-baseline and commit it" >&2
+    return 1
+  fi
+}
 
-all=(actions zizmor typos secrets deny audit docker js suppressions length)
+all=(actions zizmor typos secrets deny audit docker js suppressions length dupes)
 [ $# -gt 0 ] || set -- "${all[@]}"
 failed=()
 for name in "$@"; do

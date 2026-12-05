@@ -1,0 +1,5 @@
+{
+  "minLines": 10,
+  "minTokens": 70,
+  "ignore": ["**/web/src/types/**", "**/schema.ts", "**/openapi.json", "**/node_modules/**", "**/dist/**"]
+}
