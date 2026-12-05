@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
 
 /** What the deck answered with, in words for the person: its status and its message. */
@@ -153,6 +154,22 @@ class DeckClient(val address: String, private val token: String?, private val ht
 
     suspend fun signOut() {
         call(HttpMethod.Post, "/auth/logout", null, AuthState.serializer())
+    }
+
+    /**
+     * The deck's settings, kept whole as JSON: the phone changes only the fields it shows and sends the rest back as
+     * they came, so a setting a newer deck has isn't lost.
+     */
+    suspend fun settings(): JsonObject = get("/settings")
+
+    suspend fun saveSettings(settings: JsonObject): JsonObject =
+        call(HttpMethod.Put, "/settings", DeckJson.encodeToString(JsonObject.serializer(), settings), JsonObject.serializer())
+
+    suspend fun phones(): List<PhoneInfo> = get("/phones")
+
+    /** Signs a phone out: its token stops working at once. */
+    suspend fun removePhone(id: Long) {
+        call(HttpMethod.Delete, "/phones/$id", null, Unit.serializer())
     }
 
     /**

@@ -26,6 +26,10 @@ data class PhoneTokenRequest(val code: String, val name: String, val code_verifi
 @Serializable
 data class PhoneToken(val token: String)
 
+/** A phone signed in to the deck (`GET /phones`), as Settings lists them: `this_device` is the one asking. */
+@Serializable
+data class PhoneInfo(val id: Long, val name: String, val created_at: String, val last_seen_at: String, val this_device: Boolean = false)
+
 @Serializable
 data class SessionRef(val node: String, val tab: String, val session_id: String? = null)
 

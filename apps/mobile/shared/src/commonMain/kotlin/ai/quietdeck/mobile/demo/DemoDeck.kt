@@ -29,6 +29,13 @@ import ai.quietdeck.mobile.core.Card
 import ai.quietdeck.mobile.core.DeckJson
 import ai.quietdeck.mobile.core.Fact
 import ai.quietdeck.mobile.core.Inbox
+import ai.quietdeck.mobile.core.PhoneInfo
+import io.ktor.http.HttpMethod
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
 import ai.quietdeck.mobile.core.Report
 import ai.quietdeck.mobile.core.ReportAnswer
 import ai.quietdeck.mobile.core.Sender
@@ -54,6 +61,21 @@ object DemoDeck {
         var nextAnswer = 100L
         var batches = 0
         var revised = false
+
+        // Settings as a deck has them, with one the phone doesn't show, which must come back untouched.
+        var settings: JsonObject = buildJsonObject {
+            put("undo_seconds", 5)
+            put("show_pending_count", true)
+            put("report", true)
+            putJsonArray("chat_shortcuts") { add("Just archive and nothing else") }
+        }
+        // Times counted back from now, so "last used" reads the same in every screenshot.
+        var phones = Clock.System.now().let { now ->
+            listOf(
+                PhoneInfo(1, "This iPhone", (now - (3 * 24 * 60).minutes).toString(), now.toString(), this_device = true),
+                PhoneInfo(2, "Pixel 9", (now - (15 * 24 * 60).minutes).toString(), (now - (2 * 24 * 60).minutes).toString()),
+            )
+        }
     }
 
     /** Both reports and every card as the agents changing them would leave them: one version newer each. */
@@ -86,7 +108,17 @@ object DemoDeck {
             fun <T> ok(serializer: KSerializer<T>, value: T) = respond(DeckJson.encodeToString(serializer, value), headers = json)
             fun body() = (request.body as? TextContent)?.text.orEmpty()
             settle(state)
-            when (path) {
+            when (if (path.startsWith("/phones/")) "/phones/{id}" else path) {
+                "/settings" -> {
+                    if (request.method == HttpMethod.Put) state.settings = DeckJson.decodeFromString(JsonObject.serializer(), body())
+                    ok(JsonObject.serializer(), state.settings)
+                }
+                "/phones" -> ok(ListSerializer(PhoneInfo.serializer()), state.phones)
+                "/phones/{id}" -> {
+                    val id = path.substringAfterLast('/').toLongOrNull()
+                    state.phones = state.phones.filter { it.id != id }
+                    respond("null", headers = json)
+                }
                 "/.well-known/quietdeck" -> ok(DeckIdentity.serializer(), DeckIdentity("quietdeck", "demo", "1.16.0"))
                 "/auth/state" -> ok(AuthState.serializer(), AuthState(signed_in = true))
                 "/auth/logout" -> ok(AuthState.serializer(), AuthState(signed_in = false))

@@ -30,13 +30,14 @@ class ScreensTest {
             }
         }
         shoot(File(out, "signin-dark.png"), dark = true, tab = null)
+        for (dark in listOf(false, true)) shoot(File(out, "settings-${if (dark) "dark" else "light"}.png"), dark, "Inbox", open = "settings")
     }
 
-    private fun shoot(file: File, dark: Boolean, tab: String?) {
+    private fun shoot(file: File, dark: Boolean, tab: String?, open: String? = null) {
         val model = AppModel(DemoPhone, CoroutineScope(SupervisorJob() + Dispatchers.Default), DemoDeck::http)
         if (tab != null) model.demo()
         ImageComposeScene(width = 1179, height = 2556, density = Density(3f)) {
-            DeckTheme(dark) { Root(model, start = tab ?: "Inbox") }
+            DeckTheme(dark) { Root(model, start = tab ?: "Inbox", open = open) }
         }.use { scene ->
             // The demo deck answers on other threads: render until what the screen asked for has come back.
             var time = 0L

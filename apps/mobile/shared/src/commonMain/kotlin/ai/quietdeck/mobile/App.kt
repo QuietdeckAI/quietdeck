@@ -10,6 +10,8 @@ import ai.quietdeck.mobile.ui.DeckTheme
 import ai.quietdeck.mobile.ui.Root
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,19 +20,22 @@ import kotlinx.coroutines.SupervisorJob
 /**
  * The whole app, the same on iOS and Android: each platform's host only puts it on screen, with its launch arguments
  * and the [Phone] it runs on. `-demo` opens on the made-up deck and keeps nothing on the phone; `-demoTheme light` or
- * `dark` picks the theme (otherwise it follows the phone); `-tab Status` opens on that tab (the screenshots).
+ * `dark` picks the theme (otherwise Settings' choice, or the phone's); `-tab Status` opens on that tab and `-open settings`
+ * on Settings (the screenshots).
  */
 @Composable
 fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
     val model = remember { Started.get(arguments, phone) }
     val theme = arguments.zipWithNext().firstOrNull { it.first == "-demoTheme" }?.second
-    val dark = when (theme) {
-        "light" -> false
-        "dark" -> true
+    val chosen by model.theme.collectAsState()
+    val dark = when (theme ?: chosen) {
+        AppModel.LIGHT -> false
+        AppModel.DARK -> true
         else -> isSystemInDarkTheme()
     }
     val tab = arguments.zipWithNext().firstOrNull { it.first == "-tab" }?.second ?: "Inbox"
-    DeckTheme(dark) { Root(model, tab) }
+    val open = arguments.zipWithNext().firstOrNull { it.first == "-open" }?.second
+    DeckTheme(dark) { Root(model, tab, open) }
 }
 
 object Product {

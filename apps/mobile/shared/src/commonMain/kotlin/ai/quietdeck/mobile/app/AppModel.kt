@@ -11,11 +11,15 @@ import ai.quietdeck.mobile.core.CardDecision
 import ai.quietdeck.mobile.core.Board
 import ai.quietdeck.mobile.core.Document
 import ai.quietdeck.mobile.core.Inbox
+import ai.quietdeck.mobile.core.PhoneInfo
 import ai.quietdeck.mobile.core.Report
 import ai.quietdeck.mobile.core.ReportAnswerAdd
 import ai.quietdeck.mobile.core.SessionRow
 import ai.quietdeck.mobile.core.Skipped
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import io.ktor.client.HttpClient
 import io.ktor.http.Url
 import kotlin.random.Random
@@ -81,6 +85,18 @@ class AppModel(
 
     private val _sessions = MutableStateFlow(Loaded<List<SessionRow>>())
     val sessions: StateFlow<Loaded<List<SessionRow>>> = _sessions.asStateFlow()
+
+    /** The deck's settings (Settings), whole: see [DeckClient.settings]. Asked for when Settings opens. */
+    private val _deckSettings = MutableStateFlow(Loaded<JsonObject>())
+    val deckSettings: StateFlow<Loaded<JsonObject>> = _deckSettings.asStateFlow()
+
+    /** The phones signed in to the deck, this one among them (Settings). */
+    private val _phones = MutableStateFlow(Loaded<List<PhoneInfo>>())
+    val phones: StateFlow<Loaded<List<PhoneInfo>>> = _phones.asStateFlow()
+
+    /** The theme chosen in Settings, kept on this phone: `system` (the phone's own), `light` or `dark`. */
+    private val _theme = MutableStateFlow(phone.settings.read(THEME) ?: SYSTEM)
+    val theme: StateFlow<String> = _theme.asStateFlow()
 
     /** A short note for the person, shown as a toast: what Approve All left alone, an answer that didn't send. */
     private val _toast = MutableStateFlow<Toast?>(null)
@@ -239,6 +255,62 @@ class AppModel(
 
     fun refreshSessions() =
         load("sessions", { _sessions.value }, { _sessions.value = it }, { cache?.write(SESSIONS, SESSION_LIST, it) }) { it.sessions() }
+
+    /** Settings opening: the deck's settings and its phones, fetched each time, since another device may change them. */
+    fun refreshSettings() {
+        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
+        load("phones", { _phones.value }, { _phones.value = it }, {}) { it.phones() }
+    }
+
+    fun setTheme(theme: String) {
+        phone.settings.write(THEME, theme.takeUnless { it == SYSTEM })
+        _theme.value = theme
+    }
+
+    /**
+     * The undo window of Approve All and a card's own Approve, on the deck (the web app's Settings, Approving). Shown at
+     * once; put back, with a note, if the deck refuses it.
+     */
+    fun setUndoSeconds(seconds: Int) {
+        val client = client ?: return
+        val was = _deckSettings.value.value ?: return
+        val next = JsonObject(was + (UNDO_SECONDS to JsonPrimitive(seconds)))
+        _deckSettings.value = _deckSettings.value.copy(value = next)
+        scope.launch {
+            try {
+                val saved = client.saveSettings(next)
+                if (this@AppModel.client === client) _deckSettings.value = Loaded(saved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DeckProblem) {
+                if (e.signedOut) return@launch signedOut()
+                if (this@AppModel.client !== client) return@launch
+                _deckSettings.value = _deckSettings.value.copy(value = was)
+                note("The undo window didn't change: ${e.message}")
+            }
+        }
+    }
+
+    /** Signs a phone out of the deck. This phone is signed out as Sign out does; another is taken off the list. */
+    fun removePhone(id: Long) {
+        val client = client ?: return
+        val phones = _phones.value.value ?: return
+        val gone = phones.firstOrNull { p -> p.id == id } ?: return
+        if (gone.this_device) return signOut()
+        scope.launch {
+            try {
+                client.removePhone(id)
+                if (this@AppModel.client !== client) return@launch
+                _phones.value = _phones.value.copy(value = _phones.value.value?.filter { p -> p.id != id })
+                note("Signed out: ${gone.name}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DeckProblem) {
+                if (e.signedOut) return@launch signedOut()
+                if (this@AppModel.client === client) note("${gone.name} is still signed in: ${e.message}")
+            }
+        }
+    }
 
     /** A screen showing `doc` asks for it once: the first time loads it, later times keep what's there. */
     fun want(doc: String) {
@@ -572,6 +644,9 @@ class AppModel(
     private fun changed(what: String) {
         if (what in REPORT_CHANGES) for (doc in _reports.value.keys) refreshReport(doc)
         if (what in setOf("documents", "all")) refreshDocuments()
+        if (what in setOf("settings", "all") && _deckSettings.value.value != null) {
+            load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
+        }
         if (what in setOf("sessions", "all")) {
             if (_board.value.value != null) refreshBoard()
             if (_sessions.value.value != null) refreshSessions()
@@ -610,6 +685,8 @@ class AppModel(
         _documents.value = Loaded()
         _board.value = Loaded()
         _sessions.value = Loaded()
+        _deckSettings.value = Loaded()
+        _phones.value = Loaded()
         _approving.value = false
         pendingJobs.values.forEach { it.cancel() }
         pendingJobs.clear()
@@ -623,6 +700,16 @@ class AppModel(
         const val DEMO_ADDRESS = "https://demo.quietdeck.invalid"
 
         const val INBOX = "inbox"
+
+        /** The theme, in the phone's settings; its values. */
+        const val THEME = "theme"
+        const val SYSTEM = "system"
+        const val LIGHT = "light"
+        const val DARK = "dark"
+
+        /** The deck setting for the undo window, and the choices the web app offers. */
+        const val UNDO_SECONDS = "undo_seconds"
+        val UNDO_CHOICES = listOf(0, 1, 2, 3, 5, 10, 15, 30, 60)
 
         private const val DOCUMENTS = "documents"
         private const val BOARD = "board"
@@ -642,3 +729,6 @@ class AppModel(
         val REPORT_CHANGES = setOf("cards", "timeline", "rules", "documents", "sessions", "all")
     }
 }
+
+/** The undo window the deck's settings say, in seconds (5 until they've come). */
+val JsonObject.undoSeconds: Int get() = (this[AppModel.UNDO_SECONDS] as? JsonPrimitive)?.intOrNull ?: 5
