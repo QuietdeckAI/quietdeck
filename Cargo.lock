@@ -2992,7 +2992,7 @@ dependencies = [
  "jiff 1.1.0",
  "jsonwebtoken",
  "mime_guess",
- "p256 0.14.0",
+ "p256 0.13.2",
  "quietdeck-types",
  "rand 0.10.4",
  "reqwest",
