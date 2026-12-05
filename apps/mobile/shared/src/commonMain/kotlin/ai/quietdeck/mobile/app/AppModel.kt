@@ -161,6 +161,24 @@ class AppModel(
     private var http: HttpClient? = null
     private var listening: Job? = null
 
+    /**
+     * Kinds of change the event stream reported that haven't been refreshed yet, and the job refreshing them: a burst
+     * of events (60 agents posting their status) becomes one pass, at most every [EVENT_GAP_MS], not a refetch of every
+     * report per event, which kept the main thread busy re-rendering (Nathan, 6 Dec 2026: "the main thread just keeps
+     * freezing very regularly").
+     */
+    private val stale = mutableSetOf<String>()
+    private var flushing: Job? = null
+
+    /** What's being fetched now, by key, and whether another fetch was asked for meanwhile (one runs after it). */
+    private val inFlight = mutableMapOf<String, Fetching>()
+
+    /** One fetch under way; `again`: asked for once more meanwhile. Its own object, so a fetch for a deck signed out of
+     * since can't clear the entry of the next deck's fetch with the same key. */
+    private class Fetching {
+        var again = false
+    }
+
     /** Opens on the deck the phone signed in to last, if it still has its token. */
     fun start() {
         val address = phone.settings.read(ADDRESS) ?: return
@@ -255,36 +273,40 @@ class AppModel(
      * Each document's report comes too, once the list of documents is in ([refreshDocuments]).
      */
     fun refresh() {
-        for (doc in _reports.value.keys + INBOX + documentSlugs()) refreshReport(doc)
-        refreshDocuments()
+        for (doc in _reports.value.keys + INBOX + documentSlugs()) refreshReport(doc, shown = false)
+        refreshDocuments(shown = false)
         // The undo window answers wait for is the deck's setting.
-        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
-        refreshBoard()
-        refreshSessions()
+        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = false) { it.settings() }
+        refreshBoard(shown = false)
+        refreshSessions(shown = false)
     }
 
     private fun documentSlugs() = _documents.value.value.orEmpty().map { it.slug }
 
-    fun refreshReport(doc: String) = load(
+    /** `shown`: the person asked (pull to refresh), so the list shows it's loading; a background refresh doesn't. */
+    fun refreshReport(doc: String, shown: Boolean = true) = load(
         doc,
         { _reports.value[doc] ?: Loaded() },
         { v -> _reports.value = _reports.value + (doc to v) },
         { cache?.write(Cache.REPORT + doc, Inbox.serializer(), it) },
+        shown = shown,
     ) { it.inbox(doc) }
 
     /** The deck's documents, then the report of each one not loaded yet, so every tab is ready before it's opened. */
-    fun refreshDocuments() = load(
+    fun refreshDocuments(shown: Boolean = true) = load(
         "documents",
         { _documents.value },
         { _documents.value = it },
         { cache?.write(DOCUMENTS, DOCUMENT_LIST, it) },
         then = { docs -> docs.forEach { want(it.slug) } },
+        shown = shown,
     ) { it.documents() }
 
-    fun refreshBoard() = load("board", { _board.value }, { _board.value = it }, { cache?.write(BOARD, Board.serializer(), it) }) { it.board() }
+    fun refreshBoard(shown: Boolean = true) =
+        load("board", { _board.value }, { _board.value = it }, { cache?.write(BOARD, Board.serializer(), it) }, shown = shown) { it.board() }
 
-    fun refreshSessions() =
-        load("sessions", { _sessions.value }, { _sessions.value = it }, { cache?.write(SESSIONS, SESSION_LIST, it) }) { it.sessions() }
+    fun refreshSessions(shown: Boolean = true) =
+        load("sessions", { _sessions.value }, { _sessions.value = it }, { cache?.write(SESSIONS, SESSION_LIST, it) }, shown = shown) { it.sessions() }
 
     /** Settings opening: the deck's settings and its phones, fetched each time, since another device may change them. */
     fun refreshSettings() {
@@ -361,10 +383,20 @@ class AppModel(
         set: (Loaded<T>) -> Unit,
         keep: (T) -> Unit,
         then: (T) -> Unit = {},
+        shown: Boolean = true,
         fetch: suspend (DeckClient) -> T,
     ) {
         val client = client ?: return
-        set(now().copy(loading = true))
+        // A list shows it's loading when the person asked, or when it has nothing to show yet; a background refresh
+        // changes nothing on screen until something new arrives.
+        val showing = shown || now().value == null
+        if (showing && !now().loading) set(now().copy(loading = true))
+        // One fetch per key at a time: asked again meanwhile, it runs once more after this one (its answer is newer).
+        inFlight[what]?.let {
+            it.again = true
+            return
+        }
+        val mine = Fetching().also { inFlight[what] = it }
         _loads.update { it + 1 }
         scope.launch {
             val next = try {
@@ -376,15 +408,20 @@ class AppModel(
                 Loaded(now().value, e.message)
             } finally {
                 _loads.update { it - 1 }
+                if (inFlight[what] === mine) inFlight.remove(what)
             }
             // Signed out or moved to another deck meanwhile: what came back is for the old one.
-            if (this@AppModel.client === client) {
-                set(next)
-                val value = next.value.takeIf { next.problem == null } ?: return@launch
-                then(value)
-                // The phone's copy, written off the main thread, unless the phone signed out or moved deck meanwhile.
-                withContext(work) { writing.withLock { if (this@AppModel.client === client) keep(value) } }
-            }
+            if (this@AppModel.client !== client) return@launch
+            // The same as on screen (most refreshes): nothing is set, so nothing recomposes. Compared off the main thread.
+            val current = now()
+            val same = withContext(work) { next.value == current.value && next.problem == current.problem }
+            if (!same) set(next) else if (current.loading) set(current.copy(loading = false))
+            if (mine.again) load(what, now, set, keep, then, shown = false, fetch)
+            val value = next.value.takeIf { next.problem == null } ?: return@launch
+            then(value)
+            if (same) return@launch
+            // The phone's copy, written off the main thread, unless the phone signed out or moved deck meanwhile.
+            withContext(work) { writing.withLock { if (this@AppModel.client === client) keep(value) } }
         }
     }
 
@@ -682,15 +719,30 @@ class AppModel(
     }
 
     /** What each kind of change makes stale (web/src/lib/events.ts's STALE). */
-    private fun changed(what: String) {
-        if (what in REPORT_CHANGES) for (doc in _reports.value.keys) refreshReport(doc)
-        if (what in setOf("documents", "all")) refreshDocuments()
-        if (what in setOf("settings", "all")) {
-            load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}) { it.settings() }
+    internal fun changed(what: String) {
+        stale += what
+        if (flushing?.isActive == true) return
+        flushing = scope.launch {
+            delay(EVENT_SETTLE_MS)
+            while (stale.isNotEmpty()) {
+                val kinds = stale.toSet()
+                stale.clear()
+                refreshFor(kinds)
+                // Events meanwhile wait for the next pass.
+                delay(EVENT_GAP_MS)
+            }
         }
-        if (what in setOf("sessions", "all")) {
-            refreshBoard()
-            refreshSessions()
+    }
+
+    private fun refreshFor(kinds: Set<String>) {
+        if (kinds.any { it in REPORT_CHANGES }) for (doc in _reports.value.keys) refreshReport(doc, shown = false)
+        if (kinds.any { it in setOf("documents", "all") }) refreshDocuments(shown = false)
+        if (kinds.any { it in setOf("settings", "all") }) {
+            load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = false) { it.settings() }
+        }
+        if (kinds.any { it in setOf("sessions", "all") }) {
+            refreshBoard(shown = false)
+            refreshSessions(shown = false)
         }
     }
 
@@ -716,6 +768,10 @@ class AppModel(
     private fun close() {
         listening?.cancel()
         listening = null
+        flushing?.cancel()
+        flushing = null
+        stale.clear()
+        inFlight.clear()
         draining?.cancel()
         draining = null
         _outbox.value = emptyList()
@@ -770,6 +826,9 @@ class AppModel(
         const val STICKY = Long.MAX_VALUE
 
         /** What changes a report (web/src/lib/events.ts's STALE). */
+        /** A burst of events settles this long before its refresh, and passes are at least [EVENT_GAP_MS] apart. */
+        const val EVENT_SETTLE_MS = 300L
+        const val EVENT_GAP_MS = 2_000L
         val REPORT_CHANGES = setOf("cards", "timeline", "rules", "documents", "sessions", "all")
     }
 }
