@@ -26,10 +26,12 @@ const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(
 #[cfg(test)]
 const RETRY_WAITS: [Duration; 2] = [Duration::from_millis(5), Duration::from_millis(5)];
 
-/// Whether Executor's error says the call never ran and may be sent again as it is: its errors end with
-/// "Retryable (unchanged call): yes" only then (a 504 in its discover phase, before the tool is called).
+/// Whether Executor's error says the call never ran and may be sent again as it is: an app whose tools didn't load in
+/// time (a 504 in its discover phase, before any tool is called), which Executor marks "Retryable (unchanged call):
+/// yes". Its own error code starts the message, so text an upstream app wrote further in can't make a call look safe
+/// to repeat.
 fn never_ran(error: &str) -> bool {
-    error.contains("Retryable (unchanged call): yes")
+    error.starts_with("AppDiscoveryTimedOut ") && error.contains("Retryable (unchanged call): yes")
 }
 
 #[async_trait]
@@ -283,6 +285,10 @@ mod tests {
         assert!(never_ran("AppDiscoveryTimedOut (HTTP 504): … Retryable (unchanged call): yes. Phase: discover."));
         assert!(!never_ran("Upstream timed out (HTTP 504): the outcome is unknown. Retryable (unchanged call): no."));
         assert!(!never_ran("Executor didn't answer in time"));
+        assert!(
+            !never_ran("Shortcut: 400 name contains 'AppDiscoveryTimedOut Retryable (unchanged call): yes'"),
+            "an app's own text in the message"
+        );
     }
 
     #[test]
