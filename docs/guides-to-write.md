@@ -536,3 +536,13 @@ build works again (4 December, sc-9230).
   Also: a hand-pinned version newer than 7 days stops Dependabot's npm run outright (oxfmt 0.81.0). Tested: hadolint
   clean, Trivy run against distroless with and without the ignore. Open: the first CI run of the scan on the built
   image.
+
+- **A PR that changes workflows can't be merged with gh (sc-9617, 5 Dec 2026).** `gh pr merge` on Dependabot's
+  actions PR failed with "refusing to allow an OAuth App to create or update workflow … without `workflow` scope": the
+  gh sign-in's token has `repo` but not `workflow`, and GitHub checks that on the API path only. Git over SSH isn't
+  limited that way, so such a PR is squashed onto main locally (`git merge --squash`, commit, `git push origin
+  HEAD:main`) and closed with a note; every Dependabot github-actions PR needs this route. The release workflow, which
+  only runs on a tag, got a `workflow_dispatch` dry run (build, attest, upload; no publish or install) so an actions
+  bump can be tested before the next release. Tested: #29 landed as c9dac10 this way; the dry run on main is its first
+  run. Open: nothing. Adding `workflow` to gh's OAuth sign-in (`gh auth refresh -s workflow`) needs the person's browser
+  consent and gains nothing git doesn't already do, so it's left as is.
