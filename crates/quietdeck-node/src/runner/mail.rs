@@ -18,6 +18,8 @@ use super::tools::{Tools, render};
 
 /// Pages read per account per check: a long sleep catches up over a few checks.
 const MAX_PAGES: usize = 10;
+/// How many counted message IDs are kept ([`MailState::counted`]): more than a day of mail on the busiest account.
+const COUNTED_MAX: usize = 2000;
 
 /// How long new spam with nothing else new waits before it wakes the agent on its own.
 pub const SPAM_ALONE_WAITS: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
@@ -100,6 +102,10 @@ pub struct MailState {
     /// New mail that didn't fit in a wake-up, oldest first: it goes in the next ones, a full wake-up at a time.
     #[serde(default)]
     pub mail_backlog: Vec<Waiting>,
+    /// The messages already counted as new, as "account\tmessage ID", newest last, at most [`COUNTED_MAX`]: Gmail's
+    /// history can name a message again in a later check, and it's new only once (sc-8853).
+    #[serde(default)]
+    pub counted: std::collections::VecDeque<String>,
     /// The last complete inbox listing per account (`mail_watch.inbox`), with the threads that arrived since. Kept in
     /// memory only: after a restart the first listing is the new baseline.
     #[serde(skip)]
@@ -148,6 +154,21 @@ impl MailState {
                 continue;
             }
             *self.channels.entry(format!("{}\t{}", c.source, c.channel_name)).or_default() += u64::from(c.count);
+        }
+    }
+
+    /// Whether this message was counted as new by an earlier check.
+    fn was_counted(&self, account: &str, id: &str) -> bool {
+        self.counted.iter().any(|c| c.split_once('\t') == Some((account, id)))
+    }
+
+    /// Remember these messages as counted, forgetting the oldest beyond [`COUNTED_MAX`].
+    fn remember_counted(&mut self, mail: &[NewMail]) {
+        for m in mail {
+            self.counted.push_back(format!("{}\t{}", m.account, m.id));
+        }
+        while self.counted.len() > COUNTED_MAX {
+            self.counted.pop_front();
         }
     }
 
@@ -437,12 +458,14 @@ pub async fn check(cfg: &RunnerConfig, watch: &MailWatchConfig, tools: &dyn Tool
                                         .and_then(Value::as_array)
                                         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
                                         .unwrap_or_else(|| vec!["INBOX".to_string()]);
-                                    found.push(NewMail {
+                                    let mail = NewMail {
                                         account: id.clone(),
                                         id: mid.to_string(),
                                         thread_id: m.get("threadId").and_then(Value::as_str).map(str::to_string),
                                         labels,
-                                    });
+                                    };
+                                    state.remember_counted(std::slice::from_ref(&mail));
+                                    found.push(mail);
                                 }
                             }
                             Err(e) => tracing::warn!(account = %id, error = %e, "listing the inbox's newest mail"),
@@ -508,6 +531,7 @@ pub async fn check(cfg: &RunnerConfig, watch: &MailWatchConfig, tools: &dyn Tool
                                 && !labels.contains(&"DRAFT")
                                 && let Some(mid) = msg.get("id").and_then(Value::as_str)
                                 && !seen.iter().any(|m| m.id == mid)
+                                && !state.was_counted(id, mid)
                             {
                                 seen.push(NewMail {
                                     account: id.clone(),
@@ -556,9 +580,11 @@ pub async fn check(cfg: &RunnerConfig, watch: &MailWatchConfig, tools: &dyn Tool
             continue;
         }
         if latest != start {
-            tracing::info!(account = %id, from = %start, to = %latest, new = seen.len(), "mail history moved on");
+            let ids: Vec<&str> = seen.iter().map(|m| m.id.as_str()).collect();
+            tracing::info!(account = %id, from = %start, to = %latest, new = seen.len(), ids = ?ids, "mail history moved on");
         }
         state.history.insert(id.clone(), latest);
+        state.remember_counted(&seen);
         if let Some(listing) = state.inbox.get_mut(id) {
             // New mail joins the last listing, so it's noticed when it leaves before the next one.
             for m in seen.iter().filter(|m| m.labels.iter().any(|l| l == "INBOX")) {
@@ -696,6 +722,40 @@ mod tests {
         assert!(text.contains("The new mail follows") && text.ends_with("</email>"), "{text}");
         s.clear_pending();
         assert!(s.mail_text.is_empty());
+    }
+
+    /// sc-8853: Gmail's history went on reporting a message after the check that counted it (on 2 Dec the personal
+    /// account logged new=1 four times in four minutes after the one mail at 09:04:24, and the triage agent was woken
+    /// with "New mail: 1 Personal" for nothing). A message is new once, however many checks Gmail names it in, and
+    /// across a restart (the IDs are kept with the history IDs).
+    #[tokio::test]
+    async fn a_message_gmail_reports_again_is_counted_once() {
+        let mut cfg: RunnerConfig =
+            yaml_serde::from_str("agent: { tab: t }\nmail: gog\naccounts:\n  personal: { address: me@example.com }\n")
+                .unwrap();
+        cfg.apply_presets();
+        let watch = cfg.mail_watch.clone().unwrap();
+        let added = |from: &str| {
+            Ok(json!({"historyId": from, "history": [{"messagesAdded": [{"message":
+                {"id": "m1", "threadId": "t1", "labelIds": ["INBOX", "UNREAD"]}}]}]}))
+        };
+        let mut q: BTreeMap<String, std::collections::VecDeque<Result<Value, String>>> = BTreeMap::new();
+        q.insert("history".into(), [added("2"), added("3"), added("4")].into());
+        q.insert(
+            "inbox".into(),
+            [Ok(json!({"threads": []})), Ok(json!({"threads": []})), Ok(json!({"threads": []}))].into(),
+        );
+        let tools = Scripted(std::sync::Mutex::new(q));
+        let mut state = MailState::default();
+        state.history.insert("personal".into(), "1".into());
+        let first = check(&cfg, &watch, &tools, &mut state).await.new;
+        assert_eq!(first.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["m1"]);
+        let again = check(&cfg, &watch, &tools, &mut state).await.new;
+        assert!(again.is_empty(), "m1 was counted by the check before: {again:?}");
+        // Saved and loaded again, as a restart does: still known.
+        let mut reloaded: MailState = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+        assert!(check(&cfg, &watch, &tools, &mut reloaded).await.new.is_empty());
+        assert_eq!(reloaded.history.get("personal").map(String::as_str), Some("4"), "the history still moves on");
     }
 
     #[tokio::test]
