@@ -1,8 +1,9 @@
 //! Putting a delivery in front of a session, the way `docs/claude-code-messaging.md` describes:
 //! - a Claude Code session with a messaging socket gets one `user` frame on it, with an envelope that names the
 //!   sender (`from-name`) and claims no permission mode;
-//! - a Codex session, or a Claude Code session with no socket, gets the message through the orchestrator (herdr:
-//!   `herdr agent prompt`).
+//! - a Codex session, or a Claude Code session with no socket, gets the message through the orchestrator: as a
+//!   same-node message through Fleetlayer's node where it runs (tmux boxes included), else herdr (`herdr agent
+//!   prompt`): orchestrator/fleetlayer.rs.
 //!
 //! The only failure the node reports as "offline" is a session that isn't running. Nothing is queued or retried.
 

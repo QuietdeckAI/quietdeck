@@ -3,9 +3,11 @@
 //!
 //! Where this machine runs a Fleetlayer node, the sessions come from its registry (`node/sessions` on its local
 //! socket): the same session IDs (the harness's own: Claude Code's or Codex's), tabs and addresses herdr reports,
-//! since Fleetlayer's herdr plugin passes them through. Everything else, opening, closing, interrupting and typing
-//! into a session, goes to the orchestrator inside (herdr) exactly as before, so no delivery changes path here: the
-//! deck's words and the runner's never reach an agent through Fleetlayer by this route.
+//! since Fleetlayer's herdr plugin passes them through. Interrupting a session (the deck's Stop) goes to Fleetlayer's
+//! node too (`node/session_interrupt`), which reaches it through whichever session manager runs it: herdr, or tmux on
+//! the boxes without herdr (sc-9346), and so does the deliverer's fallback, typing the deck's words into a session
+//! with no messaging socket (`deliver`, as a same-node message: see there). Opening and closing a session go to the
+//! orchestrator inside (herdr) exactly as before.
 //!
 //! Without Fleetlayer's node (not installed, or stopped), the orchestrator inside answers for the sessions too.
 
@@ -24,6 +26,11 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use super::{EventStream, OpenTab, Opened, Orchestrator, StreamError};
 
 const ASK_WITHIN: Duration = Duration::from_secs(5);
+/// Fleetlayer's message send on this node's own socket, and how long it takes to deliver (its CLI's limit).
+const MESSAGE_SEND: &str = "_fleetlayer.dev/message/send";
+const SEND_WITHIN: Duration = Duration::from_secs(15);
+/// Fleetlayer's CLI gives an interrupt a minute; the deck's Stop waits less.
+const INTERRUPT_WITHIN: Duration = Duration::from_secs(20);
 
 pub struct Fleetlayer {
     pub socket: PathBuf,
@@ -36,30 +43,60 @@ impl Fleetlayer {
         Fleetlayer { socket: crate::fleetlayer::node_socket(), inner }
     }
 
-    /// Fleetlayer's running sessions on this node, or None when its node doesn't answer.
-    async fn registry(&self) -> Option<anyhow::Result<Vec<SessionInfo>>> {
+    /// One JSON-RPC call to Fleetlayer's node on its local socket, or None when its node doesn't answer. An error is
+    /// Fleetlayer's own code and message.
+    async fn call(&self, method: &str, params: Value, within: Duration) -> Option<Result<Value, Refused>> {
         let stream = tokio::net::UnixStream::connect(&self.socket).await.ok()?;
+        let request = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
         let ask = async move {
             let (r, mut w) = stream.into_split();
-            w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"node/sessions\",\"params\":{}}\n").await?;
+            w.write_all(format!("{request}\n").as_bytes()).await.map_err(Refused::io)?;
             let mut lines = BufReader::new(r).lines();
-            while let Some(line) = lines.next_line().await? {
+            while let Some(line) = lines.next_line().await.map_err(Refused::io)? {
                 let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
                 if msg.get("id") != Some(&json!(1)) || msg.get("method").is_some() {
                     continue;
                 }
                 if let Some(e) = msg.get("error") {
-                    anyhow::bail!("Fleetlayer's node/sessions: {}", e["message"].as_str().unwrap_or("failed"));
+                    let message = e["message"].as_str().unwrap_or("failed").to_string();
+                    return Err(Refused { code: e["code"].as_i64(), message });
                 }
-                let listed: Listed = serde_json::from_value(msg["result"].clone())?;
-                return Ok(listed.sessions.into_iter().filter_map(Listed::info).collect());
+                return Ok(msg["result"].clone());
             }
-            anyhow::bail!("Fleetlayer's node hung up before answering")
+            Err(Refused { code: None, message: "Fleetlayer's node hung up before answering".into() })
         };
-        Some(match tokio::time::timeout(ASK_WITHIN, ask).await {
+        Some(match tokio::time::timeout(within, ask).await {
             Ok(r) => r,
-            Err(_) => Err(anyhow::anyhow!("Fleetlayer's node didn't list its sessions within 5 seconds")),
+            Err(_) => Err(Refused {
+                code: None,
+                message: format!("Fleetlayer's node didn't answer {method} within {} seconds", within.as_secs()),
+            }),
         })
+    }
+
+    /// Fleetlayer's running sessions on this node, or None when its node doesn't answer.
+    async fn registry(&self) -> Option<anyhow::Result<Vec<SessionInfo>>> {
+        let answer = self.call("node/sessions", json!({}), ASK_WITHIN).await?;
+        Some(match answer {
+            Ok(result) => serde_json::from_value::<Listed>(result)
+                .map(|listed| listed.sessions.into_iter().filter_map(Listed::info).collect())
+                .map_err(Into::into),
+            Err(e) if e.code.is_none() => Err(anyhow::anyhow!("{}", e.message)),
+            Err(e) => Err(anyhow::anyhow!("Fleetlayer's node/sessions: {}", e.message)),
+        })
+    }
+}
+
+/// A JSON-RPC error from Fleetlayer's node (its code and message), or a failure to hear its answer (no code).
+#[derive(Debug)]
+struct Refused {
+    code: Option<i64>,
+    message: String,
+}
+
+impl Refused {
+    fn io(e: std::io::Error) -> Refused {
+        Refused { code: None, message: format!("Fleetlayer's node: {e}") }
     }
 }
 
@@ -167,12 +204,40 @@ impl Orchestrator for Fleetlayer {
         self.inner.close_tab(tab_id).await
     }
 
+    /// The deck's Stop: through Fleetlayer's node where it answers (any session manager it runs, tmux included), else
+    /// the orchestrator inside.
     async fn interrupt(&self, session_id: &str) -> Result<(), String> {
-        self.inner.interrupt(session_id).await
+        let params = json!({"to": session_id, "why": "the deck's Stop"});
+        match self.call("node/session_interrupt", params, INTERRUPT_WITHIN).await {
+            Some(answer) => answer.map(|_| ()).map_err(|e| e.message),
+            None => self.inner.interrupt(session_id).await,
+        }
     }
 
+    /// Typing the deck's words into a session that has no messaging socket (a Codex session; the deliverer's fallback):
+    /// through Fleetlayer's node where it answers and lists the session at that address, as a message from "Quietdeck"
+    /// to a session on this same node. Delivered on the node itself, never through the control plane, it carries no
+    /// outside-data mark, even on a node in Fleetlayer's untrusted group (the fleetlayer coordinator, from its code, 5
+    /// Dec 2026). Only this node's own socket is ever asked, for its own sessions. Else the orchestrator inside types it.
     async fn deliver(&self, address: &str, text: &str) -> Result<Delivered, String> {
-        self.inner.deliver(address, text).await
+        let listed = match self.registry().await {
+            Some(Ok(listed)) => listed,
+            _ => return self.inner.deliver(address, text).await,
+        };
+        let Some(session) = listed.into_iter().find(|s| s.address.as_deref() == Some(address)) else {
+            return self.inner.deliver(address, text).await;
+        };
+        let params = json!({"to": session.session_id, "text": text, "from": "Quietdeck", "untrusted": false});
+        match self.call(MESSAGE_SEND, params, SEND_WITHIN).await {
+            Some(Ok(_)) => Ok(Delivered::Orchestrator),
+            Some(Err(e)) => Err(match e.code {
+                Some(crate::fleetlayer::code::NOT_HERE | crate::fleetlayer::code::NO_SUCH) => {
+                    format!("{} {}", crate::deliver::OFFLINE_PREFIX, e.message)
+                }
+                _ => e.message,
+            }),
+            None => self.inner.deliver(address, text).await,
+        }
     }
 
     fn own_messages(&self) -> Vec<String> {
@@ -237,19 +302,44 @@ mod tests {
 
     /// A fake Fleetlayer node answering `node/sessions` with `sessions`, and failing the test on anything else.
     fn node(socket: &std::path::Path, sessions: Value) {
+        node_interrupting(socket, sessions, Arc::default());
+    }
+
+    /// The same, also taking `node/session_interrupt` and message sends (each kept in `calls` as its method and
+    /// params): refused for a session named `refuse`, and a send to `gone` answers that there's no such session.
+    fn node_interrupting(socket: &std::path::Path, sessions: Value, calls: Arc<std::sync::Mutex<Vec<Value>>>) {
         let listener = tokio::net::UnixListener::bind(socket).unwrap();
         tokio::spawn(async move {
             loop {
                 let (stream, _) = listener.accept().await.unwrap();
                 let sessions = sessions.clone();
+                let calls = calls.clone();
                 tokio::spawn(async move {
                     let (r, mut w) = stream.into_split();
                     let mut lines = BufReader::new(r).lines();
                     while let Ok(Some(line)) = lines.next_line().await {
                         let req: Value = serde_json::from_str(&line).unwrap();
-                        assert_eq!(req["method"], "node/sessions", "only the list goes to Fleetlayer");
-                        let answer = json!({"jsonrpc": "2.0", "id": req["id"],
-                                            "result": {"node": "agents", "sessions": sessions}});
+                        let answer = match req["method"].as_str() {
+                            Some("node/sessions") => json!({"jsonrpc": "2.0", "id": req["id"],
+                                                            "result": {"node": "agents", "sessions": sessions}}),
+                            Some("node/session_interrupt") if req["params"]["to"] == "refuse" => {
+                                json!({"jsonrpc": "2.0", "id": req["id"],
+                                       "error": {"code": -32011, "message": "refuse is still starting"}})
+                            }
+                            Some("node/session_interrupt") => {
+                                calls.lock().unwrap().push(json!({"method": req["method"], "params": req["params"]}));
+                                json!({"jsonrpc": "2.0", "id": req["id"], "result": {"acted": "interrupted"}})
+                            }
+                            Some(MESSAGE_SEND) if req["params"]["to"] == "gone" => {
+                                json!({"jsonrpc": "2.0", "id": req["id"],
+                                       "error": {"code": -32014, "message": "no session gone on agents"}})
+                            }
+                            Some(MESSAGE_SEND) => {
+                                calls.lock().unwrap().push(json!({"method": req["method"], "params": req["params"]}));
+                                json!({"jsonrpc": "2.0", "id": req["id"], "result": {"via": "harness_channel"}})
+                            }
+                            other => panic!("only the list, interrupts and sends go to Fleetlayer, not {other:?}"),
+                        };
                         w.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
                     }
                 });
@@ -313,17 +403,77 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn typing_into_a_session_never_goes_through_fleetlayer() {
+    async fn the_decks_words_go_to_a_session_on_this_node_as_a_message_from_quietdeck() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("node.sock");
-        node(&socket, listed());
+        let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
+        node_interrupting(&socket, listed(), calls.clone());
         let delivered = Arc::new(AtomicUsize::new(0));
         let fl = Fleetlayer { socket, inner: Box::new(Inner { delivered: delivered.clone() }) };
-        // A wake-up the deliverer falls back to typing: the inner orchestrator types it, and the fake node fails the
-        // test if anything but node/sessions reaches it.
+        // A wake-up the deliverer falls back to typing, to the Codex session at w1:p9: sent on this node's own socket
+        // to that session by its ID (a same-node send, which Fleetlayer delivers unmarked), and never typed by herdr.
         let text = quietdeck_types::relay::DeliveryKind::Wakeup.render("New mail: 1 Personal.");
-        assert_eq!(fl.deliver("w1:pJ", &text).await, Ok(Delivered::Orchestrator));
+        assert_eq!(fl.deliver("w1:p9", &text).await, Ok(Delivered::Orchestrator));
+        let seen = calls.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            vec![json!({"method": MESSAGE_SEND,
+                        "params": {"to": "019a4f0c-codex", "text": text, "from": "Quietdeck", "untrusted": false}})]
+        );
+        assert_eq!(delivered.load(Ordering::SeqCst), 0);
+        // An address Fleetlayer doesn't list (a session only herdr knows): herdr types it, as before.
+        assert_eq!(fl.deliver("w1:p1", &text).await, Ok(Delivered::Orchestrator));
         assert_eq!(delivered.load(Ordering::SeqCst), 1);
         assert!(matches!(fl.subscribe().await, Err(StreamError::Refused(_))), "herdr down, Fleetlayer up: poll it");
+    }
+
+    #[tokio::test]
+    async fn a_session_fleetlayer_cant_find_is_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("node.sock");
+        let gone = json!([{"sessionId": "gone", "meta": {"harness": "codex", "address": "w1:p4", "named": true,
+                                                         "tab": "gone", "running": true}, "ended": null}]);
+        node(&socket, gone);
+        let fl = Fleetlayer { socket, inner: Box::new(Inner::default()) };
+        let err = fl.deliver("w1:p4", "hello").await.unwrap_err();
+        assert!(err.starts_with(crate::deliver::OFFLINE_PREFIX), "{err}");
+    }
+
+    #[tokio::test]
+    async fn without_fleetlayers_node_herdr_types_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let delivered = Arc::new(AtomicUsize::new(0));
+        let fl = Fleetlayer {
+            socket: dir.path().join("none.sock"),
+            inner: Box::new(Inner { delivered: delivered.clone() }),
+        };
+        assert_eq!(fl.deliver("w1:p1", "hello").await, Ok(Delivered::Orchestrator));
+        assert_eq!(delivered.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_decks_stop_goes_through_fleetlayer_where_its_node_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("node.sock");
+        let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
+        node_interrupting(&socket, listed(), calls.clone());
+        let fl = Fleetlayer { socket, inner: Box::new(Inner::default()) };
+        fl.interrupt("019a4f0c-codex").await.unwrap();
+        let seen = calls.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            vec![
+                json!({"method": "node/session_interrupt", "params": {"to": "019a4f0c-codex", "why": "the deck's Stop"}})
+            ]
+        );
+        // Refused by Fleetlayer: its reason, not a silent herdr retry.
+        assert_eq!(fl.interrupt("refuse").await, Err("refuse is still starting".to_string()));
+    }
+
+    #[tokio::test]
+    async fn without_fleetlayers_node_herdr_stops_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let fl = Fleetlayer { socket: dir.path().join("none.sock"), inner: Box::new(Inner::default()) };
+        assert_eq!(fl.interrupt("from-herdr").await, Ok(()));
     }
 }
