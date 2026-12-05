@@ -1,0 +1,5 @@
+# Search engines: everything may be indexed, and the sitemap lists every page (scripts/check-seo.mjs checks this line).
+User-agent: *
+Allow: /
+
+Sitemap: https://quietdeck.ai/sitemap-index.xml

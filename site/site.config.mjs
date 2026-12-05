@@ -10,6 +10,9 @@ export const docsBase = "docs";
 export const site = {
   url: "https://quietdeck.ai",
   title: "Quietdeck",
+  // The meta description of the homepage and of every page without its own (search results show about 160 characters).
+  description:
+    "An Inbox, Work and Status your AI agents keep up to date: every email sorted into decisions, and what each agent is doing. Nothing happens until you approve it.",
   summary:
     "Quietdeck gives you three pages your AI agents keep up to date: an Inbox that sorts every email into decisions and things to archive, Work with what your agents are waiting on you for, and Status with what each agent is doing and how close it is to shipped. Nothing happens until you approve it. Start with Quietdeck solo on your own computer, with your Gmail and Claude Code. Open source (Apache 2.0), self-hosted.",
   // Working files that stay in the repo only. An entry ending in "/" leaves out a whole folder.

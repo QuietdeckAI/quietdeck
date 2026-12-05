@@ -7,7 +7,8 @@
     "dev": "ASTRO_TELEMETRY_DISABLED=1 node scripts/sync-docs.mjs && astro dev",
     "build": "ASTRO_TELEMETRY_DISABLED=1 node scripts/sync-docs.mjs && astro build",
     "preview": "astro preview",
-    "check": "node scripts/check-links.mjs"
+    "check": "node scripts/check-links.mjs",
+    "check:seo": "node scripts/check-seo.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.2",

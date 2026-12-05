@@ -17,7 +17,9 @@ export default defineConfig({
   integrations: [
     starlight({
       title: site.title,
-      description: site.summary,
+      description: site.description,
+      // Unique titles for the API reference's generated pages (src/routeData.ts).
+      routeMiddleware: "./src/routeData.ts",
       logo: { src: "./src/assets/mark.svg", replacesTitle: false },
       favicon: "/favicon.svg",
       // Privacy-friendly analytics by Plausible, on every docs page (the homepage has the same snippet in index.astro).

@@ -16,6 +16,10 @@ licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/
   skill_commands.rs: for the quietdeck command and every Markdown file in the repo, and counting a command only where
   one starts.
 
+site/scripts/check-seo.mjs is adapted from cigen's docs/scripts/check-seo.mjs (https://github.com/DocSpring/cigen),
+Copyright (c) 2025 DocSpring, Inc., licensed under the MIT License: changed for quietdeck.ai's address, npm and its one
+link-preview image.
+
 The phone app (apps/mobile) is modelled on Fleetlayer's (apps/mobile there), Copyright 2026 Nathan Broadbent, Apache
 License 2.0. Adapted from it, each changed for Quietdeck's names, IDs and screens: the Gradle build
 (settings.gradle.kts, build.gradle.kts, gradle.properties, gradle/libs.versions.toml, shared/ and androidApp/ build
