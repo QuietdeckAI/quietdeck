@@ -16,7 +16,8 @@ build.gradle.kts, gradle.properties, gradle/libs.versions.toml, shared/ and andr
 docker/Dockerfile, scripts/kmp.sh, iosApp/project.yml and the iOS and Android hosts, the `kmp` command of
 scripts/on-dev, .github/workflows/mobile.yml, and in shared/: the symbols' drawing helpers, the sessions and gauge
 symbols, Symbol and Spinner (ui/Symbols.kt), the floating glass tab bar (ui/Shell.kt), and the phone's folder
-(app/Files.kt and its iOS and javaShared versions, from Disk.kt); the outbox follows the pattern of its Sender.
+(app/Files.kt and its iOS and javaShared versions, from Disk.kt); the outbox follows the pattern of its Sender. Copied
+from it, with only the package name changed: the push opener (push/AgePq.kt in javaShared) and its test (AgePqTests.kt).
 
 The phone app depends on, unmodified: Kotlin and its standard library, kotlinx.coroutines and kotlinx.serialization
 (https://github.com/JetBrains/kotlin, https://github.com/Kotlin), Compose Multiplatform
@@ -24,7 +25,8 @@ The phone app depends on, unmodified: Kotlin and its standard library, kotlinx.c
 (https://github.com/square/okhttp, https://github.com/square/okio) and kotlinx-io (https://github.com/Kotlin/kotlinx-io),
 and the AndroidX libraries it and the Android host use (https://android.googlesource.com/platform/frameworks/support),
 all under the Apache License 2.0, and SLF4J's API (https://github.com/qos-ch/slf4j, MIT License, Copyright (c) 2004-2022
-QOS.ch Sarl), which Ktor depends on. Its Gradle wrapper (apps/mobile/gradlew, gradle/wrapper) is Gradle's
+QOS.ch Sarl), which Ktor depends on, and on Android the Bouncy Castle Crypto APIs (https://www.bouncycastle.org,
+bcprov-jdk18on, MIT License, Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.), to open push notifications. Its Gradle wrapper (apps/mobile/gradlew, gradle/wrapper) is Gradle's
 (https://github.com/gradle/gradle, Apache License 2.0).
 
 The phone app bundles, unmodified, the fonts the web app uses (apps/mobile/shared/src/commonMain/composeResources/font):
