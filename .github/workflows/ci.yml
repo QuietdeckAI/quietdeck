@@ -267,7 +267,7 @@ jobs:
               exit 1
             fi
             git -C infra commit -q -am "Quietdeck $short to production: $subject" \
-              -m "QuietdeckAI/quietdeck@$GITHUB_SHA ($DIGEST), deployed by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Argo CD backs up the database (PreSync), rolls the deck and checks /healthz (PostSync). Roll back by reverting this commit."
+              -m "QuietdeckAI/quietdeck@$GITHUB_SHA ($DIGEST), deployed by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Argo CD backs up the database (PreSync), rolls the deck and runs scripts/smoke at this commit (PostSync). Roll back by reverting this commit."
             if git -C infra push -q origin HEAD:main; then
               echo "Deployed QuietdeckAI/quietdeck@$GITHUB_SHA as $DIGEST"
               exit 0

@@ -129,7 +129,9 @@ A push to `main` deploys the deck once CI passes, with no hand-off (`.github/wor
    migration that drops or renames (the old deck still uses the database during the roll) unless a commit message
    since the deployed one says `[allow-destructive-migration]`.
 3. Argo CD syncs it: a PreSync Job backs up the database (an online `VACUUM INTO`, as in "Data volume"), the
-   Deployment rolls, and a PostSync Job checks `/healthz`. A failed Job fails the sync and alerts.
+   Deployment rolls, and a PostSync Job runs `scripts/smoke` at the deployed commit (fetched from GitHub at the commit
+   in the image's tag): the deck serves that commit, and its app, an asset, the API spec and the API's sign-in check
+   answer. A failed Job fails the sync and alerts.
 
 Roll back by reverting the deploy commit in the host's repository. Without `INFRA_DEPLOY_KEY` the job only warns, and
 deploys are by hand: `scripts/build-images --wait <commit>` builds the images on docspring-dev for the host to pin.
