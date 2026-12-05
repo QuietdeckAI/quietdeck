@@ -676,7 +676,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path();
         let script = p.join("gog");
-        std::fs::write(
+        crate::test_scripts::write_script(
             &script,
             format!(
                 r#"#!/usr/bin/env bash
@@ -690,8 +690,6 @@ esac
             ),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let gog =
             Gog { bin: script.to_string_lossy().into_owned(), ids_only: std::sync::atomic::AtomicBool::new(true) };
         let a = json!({"account": "me@example.com"});
@@ -706,7 +704,7 @@ esac
     /// `<op>.exit`, where the op is the arguments after the global flags joined by `_`.
     fn fake_gog(dir: &std::path::Path) -> Gog {
         let script = dir.join("gog");
-        std::fs::write(
+        crate::test_scripts::write_script(
             &script,
             format!(
                 r#"#!/usr/bin/env bash
@@ -726,8 +724,6 @@ exit $(cat "$dir/$op.exit" 2>/dev/null || echo 0)
             ),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         Gog { bin: script.to_string_lossy().into_owned(), ids_only: std::sync::atomic::AtomicBool::new(true) }
     }
 

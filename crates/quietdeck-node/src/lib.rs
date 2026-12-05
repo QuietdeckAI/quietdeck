@@ -11,6 +11,8 @@ pub mod orchestrator;
 pub mod prompts;
 pub mod runner;
 pub mod service;
+#[cfg(test)]
+mod test_scripts;
 pub mod transcript;
 pub mod transcripts;
 pub mod viewer;
