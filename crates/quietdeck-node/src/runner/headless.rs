@@ -504,7 +504,7 @@ mod tests {
     /// A stand-in claude: logs its arguments and stdin, and prints a result with a session ID, or fails to resume.
     fn fake_claude(dir: &std::path::Path) -> String {
         let script = dir.join("claude");
-        std::fs::write(
+        crate::test_scripts::write_script(
             &script,
             format!(
                 r#"#!/usr/bin/env bash
@@ -521,8 +521,6 @@ echo '{{"type":"result","is_error":false,"result":"ok","session_id":"s-new"}}'
             ),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         script.to_string_lossy().into_owned()
     }
 
@@ -560,7 +558,7 @@ echo '{{"type":"result","is_error":false,"result":"ok","session_id":"s-new"}}'
     async fn each_turn_gets_a_private_scratch_folder_that_goes_with_it() {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("claude");
-        std::fs::write(
+        crate::test_scripts::write_script(
             &script,
             format!(
                 r#"#!/usr/bin/env bash
@@ -574,8 +572,6 @@ echo '{{"type":"result","is_error":false,"result":"ok","session_id":"s-1"}}'
             ),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut c = cfg(&script.to_string_lossy());
         let agent_dir = dir.path().join("agent");
         c.cwd = Some(agent_dir.to_string_lossy().into_owned());
@@ -592,6 +588,7 @@ echo '{{"type":"result","is_error":false,"result":"ok","session_id":"s-1"}}'
         assert!(tmpdir.starts_with(agent_dir.join("tmp")), "TMPDIR is under the agent's folder: {}", tmpdir.display());
         assert_eq!(std::fs::read_to_string(dir.path().join("mode")).unwrap().trim(), "700");
         assert!(!tmpdir.exists(), "gone after the turn, with what the agent left in it");
+        use std::os::unix::fs::PermissionsExt;
         let parent = std::fs::metadata(agent_dir.join("tmp")).unwrap().permissions().mode() & 0o777;
         assert_eq!(parent, 0o700);
     }

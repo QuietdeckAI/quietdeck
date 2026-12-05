@@ -1230,11 +1230,10 @@ gmail_filters:
 
 /// A stand-in for the Fleetlayer CLI: `lease list --json` prints `list.json` from its folder.
 fn fake_fleetlayer(dir: &std::path::Path, list: &Value) -> super::config::FleetlayerLeasesConfig {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::write(dir.join("list.json"), list.to_string()).unwrap();
     let script = dir.join("fleetlayer");
-    std::fs::write(&script, format!("#!/bin/sh\ncat '{}'\n", dir.join("list.json").display())).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_scripts::write_script(&script, format!("#!/bin/sh\ncat '{}'\n", dir.join("list.json").display()))
+        .unwrap();
     super::config::FleetlayerLeasesConfig {
         every: "1m".into(),
         command: script.display().to_string(),
