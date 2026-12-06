@@ -28,22 +28,29 @@ import org.jetbrains.compose.resources.Font
 
 /** The web app's fonts (app.css): Newsreader for headings, Geist for text, Geist Mono for times and IDs. */
 object Fonts {
-    // Each family is made once per set of loaded fonts: a fresh FontFamily on every read made a frame that styles text
-    // (a countdown, a fade) look its fonts up again (Instruments, 6 Dec 2026).
-    val display: FontFamily @Composable get() = family(
+    // Loaded once, at the theme's root (DeckTheme), and read from there: each read used to look its fonts up again, a
+    // few milliseconds a frame while anything that styles text animated (Instruments, 6 Dec 2026).
+    val display: FontFamily @Composable get() = LocalFonts.current.display
+    val sans: FontFamily @Composable get() = LocalFonts.current.sans
+    val mono: FontFamily @Composable get() = LocalFonts.current.mono
+}
+
+/** The app's three font families, made once. */
+class FontFamilies(val display: FontFamily, val sans: FontFamily, val mono: FontFamily)
+
+val LocalFonts = staticCompositionLocalOf { FontFamilies(FontFamily.Serif, FontFamily.SansSerif, FontFamily.Monospace) }
+
+/** The web app's fonts, loaded once for the whole app. */
+@Composable
+fun rememberFonts(): FontFamilies {
+    val display = listOf(
         Font(Res.font.newsreader, FontWeight.Normal),
         Font(Res.font.newsreader, FontWeight.Medium),
         Font(Res.font.newsreader, FontWeight.SemiBold),
     )
-    val sans: FontFamily @Composable get() = family(
-        Font(Res.font.geist, FontWeight.Normal),
-        Font(Res.font.geist, FontWeight.Medium),
-        Font(Res.font.geist, FontWeight.SemiBold),
-    )
-    val mono: FontFamily @Composable get() = family(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
-
-    @Composable
-    private fun family(vararg fonts: androidx.compose.ui.text.font.Font): FontFamily = remember(*fonts) { FontFamily(*fonts) }
+    val sans = listOf(Font(Res.font.geist, FontWeight.Normal), Font(Res.font.geist, FontWeight.Medium), Font(Res.font.geist, FontWeight.SemiBold))
+    val mono = listOf(Font(Res.font.geist_mono, FontWeight.Normal), Font(Res.font.geist_mono, FontWeight.SemiBold))
+    return remember(display, sans, mono) { FontFamilies(FontFamily(display), FontFamily(sans), FontFamily(mono)) }
 }
 
 /** The deck's type, at phone sizes: the web app's text-base is 15px, its headings are Newsreader at 500. */

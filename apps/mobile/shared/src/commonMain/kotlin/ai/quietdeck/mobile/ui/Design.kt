@@ -71,5 +71,9 @@ object Deck {
 
 @Composable
 fun DeckTheme(dark: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalPalette provides if (dark) DarkPalette else LightPalette, content = content)
+    CompositionLocalProvider(
+        LocalPalette provides if (dark) DarkPalette else LightPalette,
+        LocalFonts provides rememberFonts(),
+        content = content,
+    )
 }
