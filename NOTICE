@@ -28,7 +28,10 @@ License 2.0. Adapted from it, each changed for Quietdeck's names, IDs and screen
 files), kmp-versions.env, docker/Dockerfile, scripts/kmp.sh, iosApp/project.yml and the iOS and Android hosts, the `kmp`
 command of scripts/on-dev, .github/workflows/mobile.yml, and in shared/: the symbols' drawing helpers, the sessions and
 gauge symbols, Symbol and Spinner (ui/Symbols.kt), the floating glass tab bar (ui/Shell.kt), and the phone's folder
-(app/Files.kt and its iOS and javaShared versions, from Disk.kt); the outbox follows the pattern of its Sender. Copied
+(app/Files.kt and its iOS and javaShared versions, from Disk.kt); the outbox follows the pattern of its Sender; push
+(core/Push.kt and app/Push.ios.kt, for one deck in place of several fleets and over Ktor; iosApp's
+NotificationService.swift, for one key; and the app delegate in QuietdeckApp.swift). Copied unchanged but for a header
+line: iosApp/NotificationService/AgePq.swift. Copied
 from it, with only the package name changed (and, in Navigation.kt, a comment and its top-tap wrapper): the push opener
 (push/AgePq.kt in javaShared) and its test (AgePqTests.kt), and the navigation stack Settings slides in on
 (ui/Navigation.kt).

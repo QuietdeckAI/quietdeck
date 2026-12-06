@@ -22,7 +22,6 @@ import ai.quietdeck.mobile.core.Skipped
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.intOrNull
 import io.ktor.client.HttpClient
 import io.ktor.http.Url
 import kotlin.random.Random
@@ -161,6 +160,9 @@ class AppModel(
     /** What's being fetched now, by key ([Fetching]). */
     private val inFlight = mutableMapOf<String, Fetching>()
 
+    /** Pings as notifications, registered while signed in (app/Pushing.kt). */
+    private val pushing = Pushing(phone, scope)
+
     /** Opens on the deck the phone signed in to last, if it still has its token. */
     fun start() {
         val address = phone.settings.read(ADDRESS) ?: return
@@ -235,7 +237,6 @@ class AppModel(
         val demo = (screen.value as? Screen.OnDeck)?.demo == true
         close()
         if (!demo) {
-            phone.secrets.write(TOKEN, null)
             forget()
             scope.launch {
                 try {
@@ -667,6 +668,7 @@ class AppModel(
         refresh()
         drain()
         if (!demo) listening = scope.launch { listen(client) }
+        if (!demo) pushing.refresh(client)
     }
 
     /** The event stream, opened again after it drops (1, 2, 4… up to 30 seconds), with a refresh each time it's back. */
@@ -713,7 +715,6 @@ class AppModel(
 
     private fun signedOut() {
         close()
-        phone.secrets.write(TOKEN, null)
         forget()
         _screen.value = Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty(), "This phone was signed out of the deck. Sign in again.")
     }
@@ -721,8 +722,10 @@ class AppModel(
     /** Stops talking to the deck and keeps what's on the phone, as the app closing does (tests). */
     internal fun closeForTests() = close()
 
-    /** Signed out: nothing the deck showed stays on the phone, and the outbox can't be sent any more. */
+    /** Signed out: the token and nothing the deck showed stay on the phone, the outbox can't be sent, no more pings. */
     private fun forget() {
+        phone.secrets.write(TOKEN, null)
+        pushing.forget()
         Cache.clear(phone.files)
         phone.files.remove(OutboxFile.FILE)
         // A copy being written off the main thread as the phone signed out can land after that: clear again once it has
@@ -733,6 +736,7 @@ class AppModel(
     private fun close() {
         listening?.cancel()
         listening = null
+        pushing.stop()
         events.cancel()
         inFlight.clear()
         draining?.cancel()
@@ -789,6 +793,3 @@ class AppModel(
         const val STICKY = Long.MAX_VALUE
     }
 }
-
-/** The undo window the deck's settings say, in seconds (3 until they've come, as the web app has it). */
-val JsonObject?.undoSeconds: Int get() = (this?.get(AppModel.UNDO_SECONDS) as? JsonPrimitive)?.intOrNull ?: AppModel.UNDO_SECONDS_BEFORE
