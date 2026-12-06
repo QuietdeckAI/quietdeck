@@ -953,7 +953,7 @@ impl Runner {
             return;
         }
         state.lease_checked_at = Some(now);
-        state.lease_error = leases::reconcile(self, fl, &mut state.lease_filters).await.err();
+        state.lease_error = leases::reconcile(self, fl, state).await.err();
         if let Some(e) = &state.lease_error {
             tracing::warn!(error = %e, "runner: making the Gmail filters match Fleetlayer's leases");
         }
