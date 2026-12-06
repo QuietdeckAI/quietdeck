@@ -2,12 +2,19 @@
 //! the held leases and makes its filters match their payloads ([`reconcile`]), creating each filter (with the
 //! holder's label, out of the inbox and unread, matching inbox mail moved under it) and deleting the ones no held
 //! lease covers. Leases themselves are Fleetlayer's (its leases plugin); the deck has none.
+//!
+//! The runner is the kind's applier (sc-10267): it tells Fleetlayer which accounts it takes (`lease values`), so a
+//! lease naming another is refused before anyone approves it, and whether it made each held lease's filter (`lease
+//! applied`). A lease it can't apply (an account it doesn't have, a filter Gmail refused) ends with the reason, and its
+//! holder is told; a lease that asks for the impossible is the holder's problem, not the runner's health. Reporting is
+//! best effort: a Fleetlayer with no applier set for the kind (or an older one) answers no, which is only logged.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Runner;
 use super::config::{FleetlayerLeasesConfig, GmailFiltersConfig};
+use super::mail::MailState;
 use super::tools;
 
 /// Make the filter (with its label, out of the inbox and unread) and move matching inbox mail under it: the filter's
@@ -79,13 +86,27 @@ pub struct LeaseFilter {
     pub label: String,
 }
 
-/// A payload some held lease asks for, with its first holder (`<tab>@<node>`).
+/// A payload some held lease asks for, with its first holder (`<tab>@<node>`), and the leases that ask for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Held {
     pub account: String,
     pub query: String,
     pub key: String,
     pub holder: String,
+    /// Every held lease asking for this payload.
+    pub ids: Vec<u64>,
+    /// Those not yet reported applied (no `appliedAt`).
+    pub unapplied: Vec<u64>,
+}
+
+/// What the runner has told Fleetlayer as the kind's applier, so each is said once: kept in memory only, so a
+/// restarted runner says it again.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Reports {
+    /// The accounts last reported for the `account` field.
+    pub values: Option<Vec<String>>,
+    /// Leases already reported (applied or not), whatever Fleetlayer answered.
+    pub told: std::collections::BTreeSet<u64>,
 }
 
 /// The payloads the held leases of `kind` ask for, once each, from `fleetlayer lease list --json`
@@ -111,7 +132,11 @@ pub fn held(list: &Value, kind: &str) -> Option<Vec<Held>> {
         let (Some(account), Some(query)) = (l["payload"]["account"].as_str(), l["payload"]["query"].as_str()) else {
             continue;
         };
-        if out.iter().any(|h| h.account == account && h.query == query) {
+        let id = l["id"].as_u64();
+        let unapplied = id.filter(|_| l["appliedAt"].is_null());
+        if let Some(h) = out.iter_mut().find(|h| h.account == account && h.query == query) {
+            h.ids.extend(id);
+            h.unapplied.extend(unapplied);
             continue;
         }
         out.push(Held {
@@ -119,6 +144,8 @@ pub fn held(list: &Value, kind: &str) -> Option<Vec<Held>> {
             query: query.to_string(),
             key: l["payloadKey"].as_str().unwrap_or_default().to_string(),
             holder: l["holder"].as_str().unwrap_or("-").to_string(),
+            ids: id.into_iter().collect(),
+            unapplied: unapplied.into_iter().collect(),
         });
     }
     Some(out)
@@ -139,19 +166,33 @@ pub fn holder_label(holder: &str) -> String {
 }
 
 /// List the held leases and make the filters match: create what's missing, remove what no held lease covers. Each
-/// change is kept in `made` as it happens, so a failure part-way leaves it true. The problems, if any, together.
-pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, made: &mut Vec<LeaseFilter>) -> Result<(), String> {
+/// change is kept in `lease_filters` as it happens, so a failure part-way leaves it true. The runner's own problems,
+/// if any, together; a lease it can't apply only ends, with the reason.
+pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, state: &mut MailState) -> Result<(), String> {
+    let (made, told) = (&mut state.lease_filters, &mut state.lease_reports);
     let cfg = r.cfg.gmail_filters.as_ref().ok_or("runner.gmail_filters isn't set in node.yaml")?;
-    let list = lease_list(fl).await?;
+    let accounts: Vec<String> = r.cfg.accounts.keys().cloned().collect();
+    if told.values.as_ref() != Some(&accounts) {
+        let mut args = vec!["values".to_string(), fl.kind.clone(), "account".to_string()];
+        args.extend(accounts.iter().cloned());
+        report(fl, &args).await;
+        told.values = Some(accounts.clone());
+    }
+    let list = fleetlayer(fl, &["list"]).await?;
+    let list: Value = serde_json::from_slice(&list).map_err(|e| format!("{} lease list --json: {e}", fl.command))?;
     let held = held(&list, &fl.kind)
         .ok_or_else(|| format!("Fleetlayer's leases list no {} kind: the filters stay as they are", fl.kind))?;
+    // Forget what was said about leases that have ended.
+    told.told.retain(|id| held.iter().any(|h| h.ids.contains(id)));
     let (missing, stale) = plan(&held, made);
     let (missing, stale): (Vec<Held>, Vec<LeaseFilter>) =
         (missing.into_iter().cloned().collect(), stale.into_iter().cloned().collect());
     let mut problems = vec![];
     for h in missing {
         let Some(acct) = r.account_ctx(&h.account) else {
-            problems.push(format!("account {} (lease of {}) isn't in the runner's config", h.account, h.holder));
+            let why = format!("the mail filter service has no account {} (it has {})", h.account, accounts.join(", "));
+            tracing::warn!(holder = %h.holder, query = %h.query, "lease not applied: {why}");
+            applied(fl, told, &h.ids, Some(&why)).await;
             continue;
         };
         let label = holder_label(&h.holder);
@@ -160,7 +201,17 @@ pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, made: &mut Vec<L
                 tracing::info!(account = %h.account, query = %h.query, holder = %h.holder, moved, "lease filter made");
                 made.push(LeaseFilter { account: h.account, query: h.query, key: h.key, filter_id, label });
             }
-            Err(e) => problems.push(format!("making the filter for {} ({}): {e}", h.query, h.account)),
+            Err(e) => {
+                let why = format!("making its Gmail filter failed: {e}");
+                applied(fl, told, &h.ids, Some(&why)).await;
+                problems.push(format!("making the filter for {} ({}): {e}", h.query, h.account));
+            }
+        }
+    }
+    // Every held lease whose filter exists now and that Fleetlayer doesn't know is applied.
+    for h in &held {
+        if made.iter().any(|m| m.account == h.account && m.query == h.query) {
+            applied(fl, told, &h.unapplied, None).await;
         }
     }
     for m in stale {
@@ -179,19 +230,44 @@ pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, made: &mut Vec<L
     if problems.is_empty() { Ok(()) } else { Err(problems.join("; ")) }
 }
 
-/// `fleetlayer lease list --json`, within 30 seconds.
-async fn lease_list(fl: &FleetlayerLeasesConfig) -> Result<Value, String> {
+/// Tell Fleetlayer whether these leases were applied (`why`: they couldn't be), once each.
+async fn applied(fl: &FleetlayerLeasesConfig, told: &mut Reports, ids: &[u64], why: Option<&str>) {
+    for id in ids {
+        if !told.told.insert(*id) {
+            continue;
+        }
+        let mut args = vec!["applied".to_string(), id.to_string()];
+        if let Some(why) = why {
+            args.push(format!("--failed={}", why.chars().take(300).collect::<String>()));
+        }
+        report(fl, &args).await;
+    }
+}
+
+/// A report to Fleetlayer as the kind's applier. It fails when no applier is set for the kind or the Fleetlayer is
+/// older: that's logged, never the runner's health.
+async fn report(fl: &FleetlayerLeasesConfig, args: &[String]) {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match fleetlayer(fl, &args).await {
+        Ok(_) => tracing::debug!(args = ?args, "runner: told Fleetlayer about its leases"),
+        Err(e) => tracing::info!(error = %e, "runner: Fleetlayer didn't take the lease report"),
+    }
+}
+
+/// `fleetlayer lease <args> --json`, within 30 seconds: what it printed.
+async fn fleetlayer(fl: &FleetlayerLeasesConfig, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut cmd = tokio::process::Command::new(&fl.command);
-    cmd.args(["lease", "list", "--json"]).kill_on_drop(true);
+    cmd.arg("lease").args(args).arg("--json").kill_on_drop(true);
+    let what = format!("{} lease {}", fl.command, args.first().copied().unwrap_or_default());
     let out = tokio::time::timeout(std::time::Duration::from_secs(30), cmd.output())
         .await
-        .map_err(|_| format!("{} lease list took over 30 seconds", fl.command))?
+        .map_err(|_| format!("{what} took over 30 seconds"))?
         .map_err(|e| format!("running {}: {e}", fl.command))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("{} lease list failed: {}", fl.command, err.trim()));
+        return Err(format!("{what} failed: {}", err.trim()));
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("{} lease list --json: {e}", fl.command))
+    Ok(out.stdout)
 }
 
 /// The lease label's ID, made first when it doesn't exist.

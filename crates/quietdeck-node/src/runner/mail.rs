@@ -24,7 +24,9 @@ const COUNTED_MAX: usize = 2000;
 /// How long new spam with nothing else new waits before it wakes the agent on its own.
 pub const SPAM_ALONE_WAITS: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
 
+/// Every field defaults, so an older state file still loads.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MailState {
     /// The last history ID read, per account.
     pub history: BTreeMap<String, String>,
@@ -34,77 +36,58 @@ pub struct MailState {
     /// known.
     pub pending: BTreeMap<String, Option<u64>>,
     /// When the watch started, per account: mail from before then is the agent's own first round.
-    #[serde(default)]
     pub since: BTreeMap<String, Timestamp>,
-    #[serde(default)]
     pub checked_at: Option<Timestamp>,
     /// The last check in which every account was read.
-    #[serde(default)]
     pub ok_at: Option<Timestamp>,
     /// What went wrong in the last check, per account, when something did.
-    #[serde(default)]
     pub error: Option<String>,
-    #[serde(default)]
     pub woke_at: Option<Timestamp>,
     /// New chat messages since the last wake-up (Matrix and the like), per room as "source\troom name". The deck
     /// keeps the messages; this is only the count for the wake-up.
-    #[serde(default)]
     pub channels: BTreeMap<String, u64>,
     /// Items the deck let through while the person reads the Inbox, each with why, not yet told to the agent.
-    #[serde(default)]
     pub urgent: Vec<String>,
     /// Messages in a `wake_overnight` room that arrived while the person sleeps, not yet told to the agent.
-    #[serde(default)]
     pub overnight: Vec<String>,
     /// Items delivered straight to the session that owns them since the last wake-up (a webhook's alerts), per
     /// "source\troom\towner": counted for the report's summary, never a wake-up of their own.
-    #[serde(default)]
     pub handled: BTreeMap<String, u64>,
     /// Mail the person sent since the last wake-up, a line each ("DocSpring: 'Re: Ads' to rep@x.com (thread 1a2b)").
     /// It wakes the agent like new mail, but says it's sent, so the agent passes the sent version on to the sessions
     /// involved instead of hunting the inbox for it (Nathan, 25 Nov).
-    #[serde(default)]
     pub sent: Vec<String>,
     /// New messages Gmail filed as spam since the last wake-up, per account. The agent reads them for real mail the
     /// filter got wrong; the rest stays in spam, phishing included: it's already where it belongs, so no warning
     /// (Nathan, 27 Nov).
-    #[serde(default)]
     pub spam: BTreeMap<String, u64>,
     /// When the first of `spam` arrived: spam alone waits up to [`SPAM_ALONE_WAITS`] for company.
-    #[serde(default)]
     pub spam_since: Option<Timestamp>,
     /// Support conversations (Intercom) waiting on a reply since the last wake-up, by ID, oldest first.
-    #[serde(default)]
     pub intercom: Vec<String>,
     /// Where the support inbox's watch reads from next: the newest `updated_at` it has seen, in seconds.
-    #[serde(default)]
     pub intercom_since: Option<i64>,
     /// When the support inbox was last listed, for its own interval.
-    #[serde(default)]
     pub intercom_checked_at: Option<Timestamp>,
     /// What went wrong listing the support inbox, when something did.
-    #[serde(default)]
     pub intercom_error: Option<String>,
     /// The Gmail filters the runner made for Fleetlayer's leases (`gmail_filters.fleetlayer`): the only filters it
     /// ever removes.
-    #[serde(default)]
     pub lease_filters: Vec<super::leases::LeaseFilter>,
     /// When the leases were last listed, for their own interval.
-    #[serde(default)]
     pub lease_checked_at: Option<Timestamp>,
     /// What went wrong making the filters match the leases, when something did.
-    #[serde(default)]
     pub lease_error: Option<String>,
+    /// What the runner has told Fleetlayer about its leases, as the kind's applier (in memory only).
+    #[serde(skip)]
+    pub lease_reports: super::leases::Reports,
     /// The new mail itself, one block per message, for an agent with no mail tools (`mail_watch.message_text`), until
     /// the next wake-up carries it.
-    #[serde(default)]
     pub mail_text: Vec<String>,
     /// New mail that didn't fit in a wake-up, oldest first: it goes in the next ones, a full wake-up at a time.
-    #[serde(default)]
     pub mail_backlog: Vec<Waiting>,
     /// The messages already counted as new, as "account\tmessage ID", newest last, at most [`COUNTED_MAX`]: Gmail's
     /// history can name a message again in a later check, and it's new only once (sc-8853).
-    #[serde(default)]
     pub counted: std::collections::VecDeque<String>,
     /// The last complete inbox listing per account (`mail_watch.inbox`), with the threads that arrived since. Kept in
     /// memory only: after a restart the first listing is the new baseline.
