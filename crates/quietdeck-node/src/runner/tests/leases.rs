@@ -125,31 +125,64 @@ async fn a_lease_for_an_account_the_runner_lacks_ends_with_why_and_the_runner_st
         told(dir.path())[1],
         "lease applied 20025 --failed=the mail filter service has no account work (it has personal) --json"
     );
-
-    // With no applier set for the kind, Fleetlayer refuses both reports: that's logged, and still no problem.
-    std::fs::write(dir.path().join("refuse"), "").unwrap();
-    let mut state = MailState::default();
-    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap();
-    assert_eq!(told(dir.path()).len(), 4);
 }
 
 #[tokio::test]
-async fn a_filter_gmail_refuses_ends_its_lease_and_is_the_runners_problem_for_that_check() {
-    let (url, _calls) = executor(gmail(true)).await;
+async fn reports_fleetlayer_refuses_are_tried_again_later_until_it_takes_them() {
+    let (url, _calls) = executor(gmail(false)).await;
+    let dir = tempfile::tempdir().unwrap();
+    let runner = runner(&url, dir.path());
+    let held = json!({"kinds": [{"name": "gmail-filter", "held": [{"id": 20025, "holder": "cigen@agents",
+        "payloadKey": "k1", "payload": {"account": "work", "query": "from:builds@circleci.com"}}]}]});
+    let fl = fake_fleetlayer(dir.path(), &held);
+    let mut state = MailState::default();
+
+    // Deployed before homeserver names the runner the kind's applier: Fleetlayer refuses, and that's no problem.
+    std::fs::write(dir.path().join("refuse"), "").unwrap();
+    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap();
+    assert_eq!(told(dir.path()), ["lease values gmail-filter account personal --json"], "the rest waits");
+    assert_eq!(state.lease_reports.values, None, "refused: not remembered");
+    assert!(state.lease_reports.told.is_empty());
+
+    // The applier is set; within the back-off nothing is tried, so the log doesn't fill up.
+    std::fs::remove_file(dir.path().join("refuse")).unwrap();
+    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap();
+    assert_eq!(told(dir.path()).len(), 1);
+
+    // Once it has passed, both reports go and are taken, and are said once.
+    state.lease_reports.refused_at = Some(jiff::Timestamp::now() - crate::runner::leases::RETRY);
+    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap();
+    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap();
+    assert_eq!(told(dir.path()).len(), 3);
+    assert_eq!(
+        told(dir.path())[2],
+        "lease applied 20025 --failed=the mail filter service has no account work (it has personal) --json"
+    );
+    assert_eq!(state.lease_reports.values, Some(vec!["personal".to_string()]));
+    assert_eq!(state.lease_reports.refused_at, None);
+}
+
+#[tokio::test]
+async fn a_filter_gmail_refuses_keeps_its_lease_and_is_the_runners_problem_until_it_works() {
+    let (url, calls) = executor(gmail(true)).await;
     let dir = tempfile::tempdir().unwrap();
     let runner = runner(&url, dir.path());
     let held = json!({"kinds": [{"name": "gmail-filter", "held": [{"id": 5, "holder": "api@laptop",
-        "payloadKey": "k1", "payload": {"account": "personal", "query": "from:(("}}]}]});
+        "payloadKey": "k1", "payload": {"account": "personal", "query": "from:ci.example.com"}}]}]});
     let fl = fake_fleetlayer(dir.path(), &held);
     let mut state = MailState::default();
 
     let err = crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap_err();
     assert!(err.contains("Filter criteria is invalid"), "{err}");
-    let last = told(dir.path()).last().unwrap().clone();
-    assert!(last.starts_with("lease applied 5 --failed=making its Gmail filter failed: "), "{last}");
+    // Maybe a passing error: the lease isn't ended, only the accounts were said.
+    assert_eq!(told(dir.path()), ["lease values gmail-filter account personal --json"]);
 
-    // Fleetlayer ended it: the next check has nothing to make, and nothing wrong.
-    std::fs::write(dir.path().join("list.json"), json!({"kinds": [{"name": "gmail-filter", "held": []}]}).to_string())
-        .unwrap();
-    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap();
+    // The next check tries again.
+    let creates = |c: &Arc<StdMutex<Vec<(String, Value)>>>| {
+        c.lock().unwrap().iter().filter(|(p, _)| p == "gm.filters.create").count()
+    };
+    assert_eq!(creates(&calls), 1);
+    crate::runner::leases::reconcile(&runner, &fl, &mut state).await.unwrap_err();
+    assert_eq!(creates(&calls), 2);
+    assert_eq!(told(dir.path()).len(), 1);
 }

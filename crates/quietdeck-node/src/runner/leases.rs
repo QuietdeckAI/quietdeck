@@ -5,9 +5,10 @@
 //!
 //! The runner is the kind's applier (sc-10267): it tells Fleetlayer which accounts it takes (`lease values`), so a
 //! lease naming another is refused before anyone approves it, and whether it made each held lease's filter (`lease
-//! applied`). A lease it can't apply (an account it doesn't have, a filter Gmail refused) ends with the reason, and its
-//! holder is told; a lease that asks for the impossible is the holder's problem, not the runner's health. Reporting is
-//! best effort: a Fleetlayer with no applier set for the kind (or an older one) answers no, which is only logged.
+//! applied`). A lease for an account it doesn't have ends with the reason, and its holder is told: it asks for the
+//! impossible, which is the holder's problem, not the runner's health. A filter Gmail refuses stays the runner's
+//! problem and is tried again next check (the error may pass), with the lease held. A Fleetlayer with no applier set
+//! for the kind (or an older one) refuses the reports: that's logged, and they're tried again every [`RETRY`].
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -99,14 +100,26 @@ pub struct Held {
     pub unapplied: Vec<u64>,
 }
 
-/// What the runner has told Fleetlayer as the kind's applier, so each is said once: kept in memory only, so a
-/// restarted runner says it again.
+/// How long after Fleetlayer refuses a report the runner tries its reports again.
+pub const RETRY: jiff::SignedDuration = jiff::SignedDuration::from_mins(10);
+
+/// What Fleetlayer has accepted from the runner as the kind's applier, so each is said once: kept in memory only, so
+/// a restarted runner says it again.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Reports {
-    /// The accounts last reported for the `account` field.
+    /// The accounts last accepted for the `account` field.
     pub values: Option<Vec<String>>,
-    /// Leases already reported (applied or not), whatever Fleetlayer answered.
+    /// Leases whose report (applied or not) Fleetlayer accepted.
     pub told: std::collections::BTreeSet<u64>,
+    /// When Fleetlayer last refused a report: none is tried again until [`RETRY`] has passed.
+    pub refused_at: Option<jiff::Timestamp>,
+}
+
+impl Reports {
+    /// Whether to try reports now: none refused, or the last refusal is [`RETRY`] old.
+    fn due(&self) -> bool {
+        self.refused_at.is_none_or(|at| jiff::Timestamp::now().duration_since(at) >= RETRY)
+    }
 }
 
 /// The payloads the held leases of `kind` ask for, once each, from `fleetlayer lease list --json`
@@ -171,12 +184,14 @@ pub fn holder_label(holder: &str) -> String {
 pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, state: &mut MailState) -> Result<(), String> {
     let (made, told) = (&mut state.lease_filters, &mut state.lease_reports);
     let cfg = r.cfg.gmail_filters.as_ref().ok_or("runner.gmail_filters isn't set in node.yaml")?;
+    // A BTreeMap: in order, so only a real change is said again.
     let accounts: Vec<String> = r.cfg.accounts.keys().cloned().collect();
-    if told.values.as_ref() != Some(&accounts) {
+    if told.values.as_ref() != Some(&accounts) && told.due() {
         let mut args = vec!["values".to_string(), fl.kind.clone(), "account".to_string()];
         args.extend(accounts.iter().cloned());
-        report(fl, &args).await;
-        told.values = Some(accounts.clone());
+        if report(fl, told, &args).await {
+            told.values = Some(accounts.clone());
+        }
     }
     let list = fleetlayer(fl, &["list"]).await?;
     let list: Value = serde_json::from_slice(&list).map_err(|e| format!("{} lease list --json: {e}", fl.command))?;
@@ -191,7 +206,6 @@ pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, state: &mut Mail
     for h in missing {
         let Some(acct) = r.account_ctx(&h.account) else {
             let why = format!("the mail filter service has no account {} (it has {})", h.account, accounts.join(", "));
-            tracing::warn!(holder = %h.holder, query = %h.query, "lease not applied: {why}");
             applied(fl, told, &h.ids, Some(&why)).await;
             continue;
         };
@@ -201,11 +215,9 @@ pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, state: &mut Mail
                 tracing::info!(account = %h.account, query = %h.query, holder = %h.holder, moved, "lease filter made");
                 made.push(LeaseFilter { account: h.account, query: h.query, key: h.key, filter_id, label });
             }
-            Err(e) => {
-                let why = format!("making its Gmail filter failed: {e}");
-                applied(fl, told, &h.ids, Some(&why)).await;
-                problems.push(format!("making the filter for {} ({}): {e}", h.query, h.account));
-            }
+            // Maybe a passing error (a 5xx, a rate limit, a token to refresh): the lease stays held, and the next
+            // check tries again.
+            Err(e) => problems.push(format!("making the filter for {} ({}): {e}", h.query, h.account)),
         }
     }
     // Every held lease whose filter exists now and that Fleetlayer doesn't know is applied.
@@ -230,27 +242,38 @@ pub async fn reconcile(r: &Runner, fl: &FleetlayerLeasesConfig, state: &mut Mail
     if problems.is_empty() { Ok(()) } else { Err(problems.join("; ")) }
 }
 
-/// Tell Fleetlayer whether these leases were applied (`why`: they couldn't be), once each.
+/// Tell Fleetlayer whether these leases were applied (`why`: they couldn't be), once each it accepts.
 async fn applied(fl: &FleetlayerLeasesConfig, told: &mut Reports, ids: &[u64], why: Option<&str>) {
     for id in ids {
-        if !told.told.insert(*id) {
+        if told.told.contains(id) || !told.due() {
             continue;
         }
         let mut args = vec!["applied".to_string(), id.to_string()];
         if let Some(why) = why {
+            tracing::warn!(lease = id, "lease not applied: {why}");
             args.push(format!("--failed={}", why.chars().take(300).collect::<String>()));
         }
-        report(fl, &args).await;
+        if report(fl, told, &args).await {
+            told.told.insert(*id);
+        }
     }
 }
 
-/// A report to Fleetlayer as the kind's applier. It fails when no applier is set for the kind or the Fleetlayer is
-/// older: that's logged, never the runner's health.
-async fn report(fl: &FleetlayerLeasesConfig, args: &[String]) {
+/// A report to Fleetlayer as the kind's applier: whether it was accepted. It's refused when no applier is set for
+/// the kind or the Fleetlayer is older: that's logged and tried again after [`RETRY`], never the runner's health.
+async fn report(fl: &FleetlayerLeasesConfig, told: &mut Reports, args: &[String]) -> bool {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match fleetlayer(fl, &args).await {
-        Ok(_) => tracing::debug!(args = ?args, "runner: told Fleetlayer about its leases"),
-        Err(e) => tracing::info!(error = %e, "runner: Fleetlayer didn't take the lease report"),
+        Ok(_) => {
+            tracing::debug!(args = ?args, "runner: told Fleetlayer about its leases");
+            told.refused_at = None;
+            true
+        }
+        Err(e) => {
+            tracing::info!(error = %e, "runner: Fleetlayer didn't take the lease report; trying again in 10 minutes");
+            told.refused_at = Some(jiff::Timestamp::now());
+            false
+        }
     }
 }
 
