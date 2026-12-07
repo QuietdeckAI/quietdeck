@@ -131,6 +131,10 @@ class AppModel(
     /** Something being fetched from the deck in the background: the small spinner beside the menu. */
     val busy: StateFlow<Boolean> = _loads.map { it > 0 }.stateIn(scope, SharingStarted.Eagerly, false)
 
+    /** How many fetches have ended, answered or not: the screenshots wait for the first (App.kt's `drawn`). */
+    private val _answers = MutableStateFlow(0)
+    val answers: StateFlow<Int> = _answers.asStateFlow()
+
     private val _pending = MutableStateFlow<Map<String, Pending>>(emptyMap())
     val pending: StateFlow<Map<String, Pending>> = _pending.asStateFlow()
     private val pendingJobs = mutableMapOf<String, Job>()
@@ -389,6 +393,7 @@ class AppModel(
                 Loaded(now().value, e.message)
             } finally {
                 _loads.update { it - 1 }
+                _answers.update { it + 1 }
                 if (inFlight[what] === mine) inFlight.remove(what)
             }
             // Signed out or moved to another deck meanwhile: what came back is for the old one.
