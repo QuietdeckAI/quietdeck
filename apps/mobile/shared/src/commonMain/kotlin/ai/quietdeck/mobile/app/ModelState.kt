@@ -8,6 +8,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** An answer waiting out its undo window, on the report of document `doc`. */
 data class Pending(val doc: String, val answer: ReportAnswerAdd, val queued: Boolean = false)
@@ -65,6 +68,36 @@ internal class EventBatches(private val scope: CoroutineScope, private val pass:
         const val GAP_MS = 2_000L
     }
 }
+
+/**
+ * Saves of something the phone also reads, such as the deck's settings: a read that began while one ran, or during
+ * which one began, may have read what the deck had before it, and landing after the save's own answer it would put the
+ * old value back on screen (sc-10691: the undo window went back to 5 seconds after it was set to 15, in a test that
+ * then waited for 15 until it timed out). Used from the main thread only.
+ */
+internal class Saves {
+    private var running = 0
+    private var begun = 0
+
+    fun begin() {
+        begun++
+        running++
+    }
+
+    fun end() {
+        running--
+    }
+
+    /** What `fetch` reads, or, when a save overlapped it, what's `shown` (the save's): the read may predate the save. */
+    suspend fun <T> read(fetch: suspend () -> T, shown: () -> T?): T {
+        val mark = if (running > 0) -1 else begun
+        val read = fetch()
+        return if (mark == begun && running == 0) read else shown() ?: read
+    }
+}
+
+/** The undo window the deck's settings say, in seconds (3 until they've come, as the web app has it). */
+val JsonObject?.undoSeconds: Int get() = (this?.get(AppModel.UNDO_SECONDS) as? JsonPrimitive)?.intOrNull ?: AppModel.UNDO_SECONDS_BEFORE
 
 /** No answer from the deck (no connection, the deck restarting): what was sent goes in the outbox. */
 internal fun retryable(e: DeckProblem) = e.status == 0 || e.status in setOf(502, 503, 504)

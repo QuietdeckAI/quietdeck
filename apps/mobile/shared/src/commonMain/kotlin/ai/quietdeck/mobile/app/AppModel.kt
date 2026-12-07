@@ -22,7 +22,6 @@ import ai.quietdeck.mobile.core.Skipped
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.intOrNull
 import io.ktor.client.HttpClient
 import io.ktor.http.Url
 import kotlin.random.Random
@@ -72,6 +71,7 @@ class AppModel(
 ) {
     /** One cache write at a time: two refreshes of one report would otherwise write the same file at once. */
     private val writing = Mutex()
+    private val settingsSaves = Saves()
 
     private val _screen = MutableStateFlow<Screen>(Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty()))
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -313,17 +313,18 @@ class AppModel(
         val was = _deckSettings.value.value ?: return
         val next = JsonObject(was + (UNDO_SECONDS to JsonPrimitive(seconds)))
         _deckSettings.value = _deckSettings.value.copy(value = next)
+        settingsSaves.begin()
         scope.launch {
             try {
                 val saved = client.saveSettings(next)
                 if (this@AppModel.client === client) _deckSettings.value = Loaded(saved)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: DeckProblem) {
                 if (e.signedOut) return@launch signedOut()
                 if (this@AppModel.client !== client) return@launch
                 _deckSettings.value = _deckSettings.value.copy(value = was)
                 note("The undo window didn't change: ${e.message}")
+            } finally {
+                settingsSaves.end()
             }
         }
     }
@@ -700,8 +701,9 @@ class AppModel(
         }
     }
 
-    private fun deckSettings(shown: Boolean = true) =
-        load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = shown) { it.settings() }
+    private fun deckSettings(shown: Boolean = true) = load("settings", { _deckSettings.value }, { _deckSettings.value = it }, {}, shown = shown) {
+        settingsSaves.read({ it.settings() }) { _deckSettings.value.value }
+    }
 
     /** What each kind of change makes stale (web/src/lib/events.ts's STALE). */
     internal fun changed(what: String) = events.add(what)
@@ -794,6 +796,3 @@ class AppModel(
         const val STICKY = Long.MAX_VALUE
     }
 }
-
-/** The undo window the deck's settings say, in seconds (3 until they've come, as the web app has it). */
-val JsonObject?.undoSeconds: Int get() = (this?.get(AppModel.UNDO_SECONDS) as? JsonPrimitive)?.intOrNull ?: AppModel.UNDO_SECONDS_BEFORE
