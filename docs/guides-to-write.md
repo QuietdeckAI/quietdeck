@@ -232,10 +232,23 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   five sessions watching CI used up the account's 5,000 calls an hour, and every session's gh calls failed (HTTP 403)
   for about 35 minutes. Pass `--interval 60`, and check `gh api rate_limit` when gh starts refusing. Now: this entry,
   and the quietdeck tab's memory (27 November).
-- **"No route to host" right after installing a new binary on macOS.** A launchd service started from a new path logs
-  `No route to host (os error 65)` for its first few seconds, then connects. That's macOS settling its local network
-  permission for that binary, not a network fault. The node retries, so nothing needs doing. Seen on the Mac's
-  Quietdeck and Fleetlayer nodes (27 November). Now: this entry.
+- **"No route to host" right after installing a new binary on macOS.** A program macOS hasn't seen gets `No route to
+  host (os error 65)` for every LAN address until someone allows it under System Settings > Privacy & Security > Local
+  Network. An unsigned build from source is a new program every time (the linker's ad hoc signature is the code's
+  hash): on 5 December the Mac's node, built at ebcf5b6, stayed off the deck until Nathan approved it. The 27 November
+  entry here called it a few harmless seconds, which held only while macOS allowed it without asking. A running process
+  also keeps the denial after the switch is turned on, until it restarts (`launchctl kickstart -k
+  gui/$(id -u)/com.quietdeck.node`). The fix: `scripts/install-node-from-source` signs both binaries with one identity
+  and fixed identifiers (`ai.quietdeck.node`, `ai.quietdeck.cli`), a self-signed certificate in a keychain of its own,
+  so codesign never prompts, or `$QUIETDECK_CODESIGN_IDENTITY`. macOS then keeps the permission by that identifier.
+  Tested on the Mac on 7 December (sc-9916): the first signed build asked once and Nathan clicked Allow; a second build
+  with the same signature connected 0.13 s after it started, with no prompt. Local network privacy also finds a
+  program by its Mach-O UUID, which the linker derives from the code: on 5 December a signed build of code an unsigned
+  build already had shared that build's UUID, and macOS kept treating it as the old program. So the script links the
+  macOS node with `-Wl,-random_uuid`, a fresh UUID each build. Footguns: `security import` needs the older PKCS#12
+  algorithms (`openssl pkcs12 -legacy`), and codesign prompts for the key without `set-key-partition-list`.
+  Fleetlayer's node does the same with its Developer ID. Now: `scripts/install-node-from-source`, this entry and
+  PR #75.
 - **Syncing notes, skills and instructions between machines.** Now: `docs/drafts/sync-how-to.md`.
 - **Account usage and rotation.** Now: `docs/drafts/account-usage-and-rotation.md`.
 - **Building your own frontend on the published API.** The deck's API is published as an OpenAPI 3.1 spec,
