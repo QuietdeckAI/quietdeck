@@ -9,6 +9,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fleetlayer/tab-badge": "github:fleetlayer/fleetlayer#833323e7dd0a523bd944eba4041ce83127040292&path:crates/fleetlayer-tab-badge",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
     "@fontsource-variable/newsreader": "5.3.0",
