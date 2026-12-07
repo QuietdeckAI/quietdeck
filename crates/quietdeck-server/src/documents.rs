@@ -165,16 +165,45 @@ pub async fn edit(state: &AppState, id: i64, req: DocumentEdit) -> AppResult<Doc
         (false, Some(_)) => (req.writer_node.clone(), req.writer_tab.clone()),
         (false, None) => (doc.writer_node.clone(), doc.writer_tab.clone()),
     };
+    let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE documents SET name = ?, tab = ?, writer_node = ?, writer_tab = ?, position = ? WHERE id = ?")
         .bind(req.name.as_deref().map(str::trim).unwrap_or(&doc.name))
         .bind(req.tab.as_deref().map(str::trim).unwrap_or(&doc.tab))
-        .bind(writer_node)
-        .bind(writer_tab)
+        .bind(&writer_node)
+        .bind(&writer_tab)
         .bind(req.position.unwrap_or(doc.position))
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await
         .map_err(|e| unique(e, "that agent writes another document already"))?;
+    // A writer's cards are the ones it posted, so a new writer (the overseer moving to a node of its own) takes over
+    // the old one's open cards and the document's report: else Work's cards would drop to the Inbox, and the new
+    // writer couldn't clear them.
+    if let (Some(old_node), Some(old_tab), Some(node), Some(tab)) =
+        (&doc.writer_node, &doc.writer_tab, &writer_node, &writer_tab)
+        && (old_node, old_tab) != (node, tab)
+    {
+        sqlx::query(
+            "UPDATE cards SET posted_node = ?, posted_tab = ?, posted_session_id = NULL \
+             WHERE posted_node = ? AND posted_tab = ? AND state NOT IN ('done', 'handled_elsewhere', 'automatic')",
+        )
+        .bind(node)
+        .bind(tab)
+        .bind(old_node)
+        .bind(old_tab)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE reports SET posted_node = ?, posted_tab = ?, posted_session_id = NULL \
+             WHERE document_id = ? AND closed_at IS NULL",
+        )
+        .bind(node)
+        .bind(tab)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
     state.changed(Changed::Documents);
     get(&state.db, id).await
 }
@@ -306,6 +335,66 @@ mod tests {
         assert_eq!(edited.writer_node, None);
         remove(&state, w.id).await.unwrap();
         add(&state, work()).await.expect("a removed slug can be used again");
+    }
+
+    #[tokio::test]
+    async fn a_new_writer_takes_over_the_old_ones_cards_so_they_stay_on_its_document() {
+        let state = AppState::for_tests().await;
+        let w = add(&state, work()).await.unwrap();
+        let card = |posted: &'static str, card_state: &'static str| {
+            let db = state.db.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>(
+                    "INSERT INTO cards (posted_node, posted_tab, account, thread_key, section, state, input, \
+                     prepared_at, created_at, updated_at) VALUES (?, 'overseer', 'session', ?, 'act', ?, '{}', 0, 0, 0) \
+                     RETURNING id",
+                )
+                .bind(posted)
+                .bind(format!("{posted}-{card_state}"))
+                .bind(card_state)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+            }
+        };
+        let open = card("agents", "open").await;
+        let done = card("agents", "done").await;
+        for (doc, node, tab) in [(w.id, "agents", "overseer"), (INBOX_ID, "agents", "email triage")] {
+            sqlx::query(
+                "INSERT INTO reports (markdown, posted_node, posted_tab, created_at, updated_at, document_id) \
+                 VALUES ('# Report', ?, ?, 0, 0, ?)",
+            )
+            .bind(node)
+            .bind(tab)
+            .bind(doc)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        }
+        // The overseer moves to a node of its own (7 Dec 2026).
+        let to = DocumentEdit {
+            writer_node: Some("agents-overseer".into()),
+            writer_tab: Some("overseer".into()),
+            ..Default::default()
+        };
+        let w = edit(&state, w.id, to).await.unwrap();
+        let posted = |id: i64| {
+            sqlx::query_scalar::<_, String>("SELECT posted_node FROM cards WHERE id = ?").bind(id).fetch_one(&state.db)
+        };
+        assert_eq!(posted(open).await.unwrap(), "agents-overseer");
+        assert_eq!(posted(done).await.unwrap(), "agents", "a finished card keeps who posted it");
+        let report: String = sqlx::query_scalar("SELECT posted_node FROM reports WHERE document_id = ?")
+            .bind(w.id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(report, "agents-overseer", "answers on Work reach the new writer");
+        // Not the Inbox's: it can be marked done with the card still open.
+        let inbox = get(&state.db, INBOX_ID).await.unwrap();
+        crate::reports::done(&state, &inbox).await.unwrap();
+        // Work's, for its new writer to clear.
+        let err = crate::reports::done(&state, &w).await.unwrap_err().to_string();
+        assert!(err.contains(&format!("c_{open}")), "{err}");
     }
 
     #[tokio::test]
