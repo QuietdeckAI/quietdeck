@@ -18,6 +18,9 @@ use crate::db::{Db, now_ms, ts};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
+mod fyi;
+pub use fyi::fyi_clear;
+
 #[derive(sqlx::FromRow)]
 struct ReportRow {
     id: i64,
@@ -356,41 +359,6 @@ pub async fn document_of(db: &Db, report_id: i64) -> AppResult<Option<Document>>
 /// The Inbox document.
 pub async fn inbox(db: &Db) -> AppResult<Document> {
     crate::documents::get(db, INBOX_ID).await
-}
-
-/// A Work document's "Archive all" on its FYI part (and Approve All there): the FYI items go, as a new version, and the
-/// agent sees it on its next `report show`. Answers 0 when there was nothing to clear.
-pub async fn fyi_clear(state: &AppState, doc: &Document) -> AppResult<Option<Report>> {
-    if doc.kind != DocumentKind::Work {
-        return Err(AppError::BadRequest(format!("the {} document has no FYI part to clear", doc.name)));
-    }
-    let Some(r) = open_row(&state.db, doc.id).await? else { return Ok(None) };
-    let Some(cleared) = quietdeck_types::report::fyi_cleared(&r.markdown) else { return Ok(None) };
-    let now = now_ms();
-    let mut tx = crate::db::write_tx(&state.db).await?;
-    let done = sqlx::query(
-        "UPDATE reports SET markdown = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?",
-    )
-    .bind(&cleared)
-    .bind(now)
-    .bind(r.id)
-    .bind(r.version)
-    .execute(&mut *tx)
-    .await?;
-    if done.rows_affected() == 0 {
-        return Err(AppError::Conflict("the document changed: read it again, then clear".into()));
-    }
-    sqlx::query("INSERT INTO report_changes (report_id, version, summary, cards, at) VALUES (?, ?, ?, '[]', ?)")
-        .bind(r.id)
-        .bind(r.version + 1)
-        .bind("Cleared the FYI list")
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
-    track_items(&mut tx, doc.id, &cleared, now).await?;
-    tx.commit().await?;
-    state.changed(Changed::Cards);
-    current(&state.db, doc.id).await
 }
 
 /// The Inbox shows only what still waits: a card that's finished (carried out, automatic, handled in Gmail) comes

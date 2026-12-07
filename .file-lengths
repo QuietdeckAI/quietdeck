@@ -11,7 +11,7 @@
 968 crates/quietdeck-server/src/openapi.rs
 822 crates/quietdeck-server/src/ops.rs
 882 crates/quietdeck-server/src/passkeys.rs
-2347 crates/quietdeck-server/src/reports.rs
+2315 crates/quietdeck-server/src/reports.rs
 1557 crates/quietdeck-server/src/store/decisions.rs
 923 crates/quietdeck-server/src/store/sessions.rs
 860 crates/quietdeck-types/src/report.rs
