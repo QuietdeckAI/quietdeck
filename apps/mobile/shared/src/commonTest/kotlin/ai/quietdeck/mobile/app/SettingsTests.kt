@@ -60,6 +60,19 @@ class SettingsTests {
     }
 
     @Test
+    fun aReadThatASaveOverlappedKeepsWhatTheSaveShows() = runTest {
+        // The race behind a flaky run of the test above (sc-10691): the deck's settings, read again just after the
+        // undo window was set, answered with the old window after the save had answered, and put 5 seconds back.
+        val saves = Saves()
+        assertEquals("read", saves.read({ "read" }) { "shown" }, "no save: the read stands")
+        assertEquals("shown", saves.read({ saves.begin(); "before the save" }) { "shown" }, "a save began during the read")
+        saves.end()
+        saves.begin()
+        assertEquals("shown", saves.read({ saves.end(); "before the save" }) { "shown" }, "began while a save ran")
+        assertEquals("read", saves.read({ "read" }) { null }, "nothing shown yet: the read")
+    }
+
+    @Test
     fun anAnswerWaitsTheDecksUndoWindow() = runTest {
         // Before the deck's settings have come: the web app's 3 seconds.
         assertEquals(3, (null as JsonObject?).undoSeconds)
