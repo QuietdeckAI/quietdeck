@@ -621,3 +621,10 @@ build works again (4 December, sc-9230).
   shell. Tested: the JVM and Android host suites (a long line read in one pass, a report read once per text, Approving
   lasting until the undo window is on screen). Now: apps/mobile/shared/.../core/ReportText.kt and app/Parsed.kt.
   Open: Instruments traces on the iOS simulator before and after the change (fleetlayer mobile).
+- **Sharing a small browser module between projects without publishing it to npm (7 Dec 2026).** The tab badge (the
+  count on the tab's icon) moved to Fleetlayer as `@fleetlayer/tab-badge` (crates/fleetlayer-tab-badge there), so
+  both projects draw it from one copy. Solved: the web app takes it as a pnpm git dependency on that folder, pinned to
+  a commit (`github:fleetlayer/fleetlayer#<sha>&path:crates/fleetlayer-tab-badge`); a Rust service serves the same
+  file through `include_str!`. Footguns: Dependabot doesn't bump a git dependency (bump the commit by hand when the
+  module changes), and pnpm fetches the whole repository's tarball for it. Tested: the old component and the module
+  give byte-identical PNGs in Chromium for 1, 7, 12, 42, 88, 99 and 99+. Now: web/package.json, the module's README.
