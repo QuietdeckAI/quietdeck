@@ -277,7 +277,7 @@ internal fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
     val colours = Deck.colours
     val indent = (item.depth * 16).dp
     Row(Modifier.fillMaxWidth().padding(start = 20.dp + indent, end = 20.dp, top = 7.dp, bottom = 7.dp)) {
-        BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
+        if (!item.bare) BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (item.text.isNotEmpty()) BasicText(spans(item.text), style = Type.body)
             for (tag in item.tags) {
