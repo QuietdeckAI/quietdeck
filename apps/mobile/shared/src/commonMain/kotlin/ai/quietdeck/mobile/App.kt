@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The whole app, the same on iOS and Android: each platform's host only puts it on screen, with its launch arguments
@@ -47,11 +48,21 @@ fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
     if (shotReady != null) LaunchedEffect(shotReady) { drawn(model, Folder(shotReady)) }
 }
 
-/** The screen is ready to photograph: it has drawn, nothing is loading, and the activity spinner has faded out. */
+/**
+ * The screen is ready to photograph: it has drawn, the deck has answered at least once (a signed-in screen asks at
+ * once; sign-in never does, so that wait gives up), and nothing has loaded for a second and a half, which also lets the
+ * activity spinner fade out. One check of `busy` wasn't enough: a load that began during the wait after it left its
+ * spinner in two pictures of three (sc-10691), and `busy` is false before the first load begins.
+ */
 private suspend fun drawn(model: AppModel, folder: Folder) {
     repeat(2) { withFrameNanos {} }
-    model.busy.first { !it }
-    delay(1_000)
+    withTimeoutOrNull(5_000) { model.answers.first { it > 0 } }
+    // At most 20 seconds of this: a picture with a spinner beats none.
+    withTimeoutOrNull(20_000) {
+        do {
+            model.busy.first { !it }
+        } while (withTimeoutOrNull(1_500) { model.busy.first { it } } != null)
+    }
     repeat(2) { withFrameNanos {} }
     folder.write("shot-ready", ByteArray(0))
 }

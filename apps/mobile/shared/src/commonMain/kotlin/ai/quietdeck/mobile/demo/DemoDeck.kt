@@ -212,8 +212,12 @@ object DemoDeck {
         Document(2, "work", "Work", "Work", "work", 1),
     )
 
-    /** A time `minutes` ago, so the board and sessions look current whenever the demo opens. */
-    private fun ago(minutes: Int) = (Clock.System.now() - minutes.minutes).toString()
+    /**
+     * A time `minutes` and a half ago, so the board and sessions look current whenever the demo opens. The half minute
+     * keeps "21 min" the same in every picture: the screen's clock ticks every 30 seconds, so it can be behind this one
+     * (an exact 21 minutes showed as 20 in some screenshots, sc-10691).
+     */
+    private fun ago(minutes: Int) = (Clock.System.now() - minutes.minutes - 30.seconds).toString()
 
     fun board() = Board(
         rows = listOf(
