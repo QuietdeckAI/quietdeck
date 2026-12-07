@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +41,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,6 +108,16 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
     val working = inbox != null && reportCards.any { it !in singles && inbox.cardsById[it]?.state in Focus.WORKING }
     val list = rememberLazyListState()
     ScrollsToTop(list)
+    // A report opens at its top, said outright the first time its items are there: left to the list, the Inbox has
+    // opened at its end (VisualCI's ios/inbox, twice), whatever was laid out a frame before the items.
+    val shown = inbox != null && report != null && !report.finished && read != null
+    var opened by remember(doc) { mutableStateOf(false) }
+    if (shown && !opened) {
+        SideEffect {
+            opened = true
+            list.requestScrollToItem(0)
+        }
+    }
     val direction = LocalLayoutDirection.current
     val showBar = inbox != null && report != null && !report.finished
     // The floating Approve All sits above the tab bar; the list scrolls clear of it.
@@ -116,7 +126,8 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
         start = contentPadding.calculateStartPadding(direction),
         end = contentPadding.calculateEndPadding(direction),
         top = contentPadding.calculateTopPadding(),
-        bottom = bottom + if (showBar) 62.dp else 0.dp,
+        // 24 dp of air under the last item: padding, not an item of its own for the list to hold on to.
+        bottom = bottom + 24.dp + if (showBar) 62.dp else 0.dp,
     )
     Box(Modifier.fillMaxSize()) {
         Refreshable(loading = loaded.loading, refresh = { model.refreshReport(doc) }, modifier = Modifier.fillMaxSize()) {
@@ -127,14 +138,12 @@ fun ReportScreen(model: AppModel, doc: String, contentPadding: PaddingValues) {
                     report == null && inbox != null -> item(key = "quiet") { Quiet("No report yet.") }
                     report != null && report.finished -> item(key = "quiet") { Quiet("All done.") }
                 }
-                // Nothing until the model has read the report: an "end" item alone first would stay where it was as
-                // the blocks arrived above it (a lazy list keeps its first visible key), opening the list scrolled down.
-                if (inbox != null && report != null && !report.finished && read != null) {
+                // Nothing until the model has read the report, so the items arrive together.
+                if (shown) {
                     val actions = Actions(model, doc, report, pending) { singles = singles + it }
                     itemsIndexed(blocks, key = { index, _ -> "b$index" }) { index, block ->
                         BlockView(block, first = index == 0, inbox = inbox, actions = actions)
                     }
-                    item(key = "end") { Spacer(Modifier.height(24.dp)) }
                 }
             }
             val held = inbox?.approving?.cards.orEmpty()
@@ -277,7 +286,7 @@ internal fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
     val colours = Deck.colours
     val indent = (item.depth * 16).dp
     Row(Modifier.fillMaxWidth().padding(start = 20.dp + indent, end = 20.dp, top = 7.dp, bottom = 7.dp)) {
-        BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
+        if (!item.bare) BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (item.text.isNotEmpty()) BasicText(spans(item.text), style = Type.body)
             for (tag in item.tags) {

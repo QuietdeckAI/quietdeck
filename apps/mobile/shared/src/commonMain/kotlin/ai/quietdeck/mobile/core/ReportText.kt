@@ -10,8 +10,11 @@ sealed interface Block {
 
     data class Paragraph(val text: List<Span>) : Block
 
-    /** A list item, at `depth` (0 for the top level), with its text and the report's tags written in it. */
-    data class Item(val depth: Int, val ordered: Int?, val text: List<Span>, val tags: List<Tag>) : Block
+    /**
+     * A list item, at `depth` (0 for the top level), with its text and the report's tags written in it. `bare`: a
+     * paragraph that holds tags (an "Archive all" default under a list), shown with no bullet.
+     */
+    data class Item(val depth: Int, val ordered: Int?, val text: List<Span>, val tags: List<Tag>, val bare: Boolean = false) : Block
 
     data object Rule : Block
 }
@@ -60,7 +63,11 @@ object ReportText {
         val blocks = mutableListOf<Block>()
         val paragraph = StringBuilder()
         fun flush() {
-            if (paragraph.isNotBlank()) blocks += Block.Paragraph(inline(paragraph.toString().trim()))
+            if (paragraph.isNotBlank()) {
+                // A tag standing in a paragraph of its own works as it does in an item; it was shown as its source.
+                val (text, tags) = tags(paragraph.toString())
+                blocks += if (tags.isEmpty()) Block.Paragraph(inline(text)) else Block.Item(0, null, inline(text), tags, bare = true)
+            }
             paragraph.clear()
         }
         var current: Pair<String, Int>? = null // an item's raw text so far, and its line's indent

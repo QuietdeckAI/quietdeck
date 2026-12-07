@@ -79,4 +79,18 @@ class ReportTextTests {
             spans.drop(1),
         )
     }
+
+    @Test
+    fun aDefaultInAParagraphOfItsOwnIsATagNotItsSource() {
+        // Nathan, 7 Dec 2026: the Inbox showed <Default id="archive-all" …> as text under its list.
+        val md = "- Calendar: meet Judy.\n- Sign-in links.\n\n<Default id=\"archive-all\" cards=\"c_2083,c_2085\n,c_2086\">Archive all</Default>\n\nA plain line."
+        val blocks = ReportText.parse(md)
+        assertEquals(4, blocks.size)
+        val item = assertIs<Block.Item>(blocks[2])
+        assertEquals(true, item.bare)
+        assertEquals(emptyList(), item.text)
+        assertEquals(listOf<Tag>(Tag.Default("archive-all", listOf(2083, 2085, 2086), "Archive all")), item.tags)
+        assertEquals(false, assertIs<Block.Item>(blocks[0]).bare)
+        assertIs<Block.Paragraph>(blocks[3])
+    }
 }
