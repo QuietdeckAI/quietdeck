@@ -8,6 +8,7 @@ import ai.quietdeck.mobile.core.Approving
 import ai.quietdeck.mobile.core.Block
 import ai.quietdeck.mobile.core.Board
 import ai.quietdeck.mobile.core.DeckIdentity
+import ai.quietdeck.mobile.core.DeckInfo
 import ai.quietdeck.mobile.core.BoardRow
 import ai.quietdeck.mobile.core.Document
 import ai.quietdeck.mobile.core.ReportAnswerAdd
@@ -130,6 +131,7 @@ object DemoDeck {
                 "/documents" -> ok(ListSerializer(Document.serializer()), documents)
                 "/board" -> ok(Board.serializer(), board())
                 "/sessions" -> ok(ListSerializer(SessionRow.serializer()), sessions())
+                "/info" -> ok(DeckInfo.serializer(), DeckInfo("https://fleet.example.com"))
                 "/report/approve" -> {
                     val req = DeckJson.decodeFromString(ApproveReport.serializer(), body())
                     // Work is status only, with nothing to approve: Approve All is the Inbox's.
@@ -272,12 +274,12 @@ object DemoDeck {
             markdown = """
                 # Decisions
                 1. **billing asks whether to refund Harbour Lights' December charge in full (${'$'}400).**
-                   On the Questions page: q_12.
+                   <Question id="q_12"/>
                    <Session name="billing@server"/>
 
                 # Needs you
                 1. **website has the new pricing page's PR waiting for your review.** CI is green.
-                   On the Questions page: q_13.
+                   <Question id="q_13"/>
                    <Session name="website@server"/>
 
                 ## Today's tasks

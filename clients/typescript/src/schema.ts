@@ -2705,6 +2705,11 @@ export interface components {
             caller: components["schemas"]["Caller"];
             /** @description The release running: the commit it was built from (scripts/build-images passes it), or None for a local build. */
             commit?: string | null;
+            /**
+             * @description Fleetlayer's dashboard (`https://dashboard.example.com`, QUIETDECK_FLEETLAYER_DASHBOARD_URL), where Work's
+             *     `<Question id="q_…"/>` lines link to its Questions page. Absent when it isn't set: the line is plain text then.
+             */
+            fleetlayer_dashboard_url?: string | null;
             settings: components["schemas"]["Settings"];
             /**
              * @description Quietdeck solo: the deck on the person's own machine. The Inbox then polls `/api/solo/health` and warns when

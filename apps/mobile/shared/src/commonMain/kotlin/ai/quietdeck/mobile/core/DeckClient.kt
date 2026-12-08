@@ -142,6 +142,8 @@ class DeckClient(
 
     suspend fun documents(): List<Document> = get("/documents")
 
+    suspend fun info(): DeckInfo = get("/info")
+
     suspend fun board(): Board = get("/board")
 
     suspend fun sessions(): List<SessionRow> = get("/sessions")

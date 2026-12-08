@@ -196,6 +196,42 @@ fn deck_url(c: &SoloConfig) -> String {
 }
 
 /// The deck's own idea of its address. Passkeys need a host name rather than an IP address, and the gate takes both.
+/// The deck's settings for solo: on loopback at the configured port, local only, with none of Fleetlayer's.
+fn solo_env(
+    c: &SoloConfig,
+    data: &std::path::Path,
+    config: Option<std::path::PathBuf>,
+) -> quietdeck_server::config::Env {
+    quietdeck_server::config::Env {
+        public_url: public_url(c),
+        fleetlayer_url: None,
+        fleetlayer_dashboard_url: None,
+        fleetlayer_token: None,
+        fleetlayer_send_token: None,
+        fleetlayer_delegate_token: None,
+        fleetlayer_approve_token: None,
+        fleetlayer_signin_url: None,
+        fleetlayer_room_channels: None,
+        fleetlayer_handled_channels: None,
+        alert_heartbeat_channel: None,
+        alert_heartbeat_url: None,
+        alert_heartbeat_token: None,
+        fleetlayer_tenant: None,
+        fleetlayer_presence: None,
+        fleetlayer_signin_client: None,
+        fleetlayer_signin_secret_file: None,
+        fleetlayer_signin_owner: None,
+        vapid_public_key: None,
+        vapid_private_key: None,
+        vapid_subject: None,
+        data: quietdeck_server::config::DataEnv { data_dir: data.to_path_buf(), config },
+        listen: format!("127.0.0.1:{}", c.port),
+        dev_trust_local: false,
+        local_only: true,
+        ui_dir: None,
+    }
+}
+
 fn public_url(c: &SoloConfig) -> String {
     format!("http://localhost:{}", c.port)
 }
@@ -276,33 +312,7 @@ async fn run(c: SoloConfig) -> anyhow::Result<()> {
         db.close().await;
     }
     let node = node_config(&c, &token_file)?;
-    let env = quietdeck_server::config::Env {
-        public_url: public_url(&c),
-        fleetlayer_url: None,
-        fleetlayer_token: None,
-        fleetlayer_send_token: None,
-        fleetlayer_delegate_token: None,
-        fleetlayer_approve_token: None,
-        fleetlayer_signin_url: None,
-        fleetlayer_room_channels: None,
-        fleetlayer_handled_channels: None,
-        alert_heartbeat_channel: None,
-        alert_heartbeat_url: None,
-        alert_heartbeat_token: None,
-        fleetlayer_tenant: None,
-        fleetlayer_presence: None,
-        fleetlayer_signin_client: None,
-        fleetlayer_signin_secret_file: None,
-        fleetlayer_signin_owner: None,
-        vapid_public_key: None,
-        vapid_private_key: None,
-        vapid_subject: None,
-        data: quietdeck_server::config::DataEnv { data_dir: data.clone(), config: Some(deck_yaml) },
-        listen: format!("127.0.0.1:{}", c.port),
-        dev_trust_local: false,
-        local_only: true,
-        ui_dir: None,
-    };
+    let env = solo_env(&c, &data, Some(deck_yaml));
     tracing::info!(url = %deck_url(&c), "Quietdeck solo: open the Inbox with `quietdeck-solo open`");
     let opts = quietdeck_node::RunOptions { watch_orchestrator: false };
     tokio::try_join!(quietdeck_server::serve(env), quietdeck_node::run(node, opts))?;
@@ -669,33 +679,7 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&token_file).unwrap(), first, "the saved token is kept");
             db.close().await;
         }
-        let env = quietdeck_server::config::Env {
-            public_url: public_url(&c),
-            fleetlayer_url: None,
-            fleetlayer_token: None,
-            fleetlayer_send_token: None,
-            fleetlayer_delegate_token: None,
-            fleetlayer_approve_token: None,
-            fleetlayer_signin_url: None,
-            fleetlayer_room_channels: None,
-            fleetlayer_handled_channels: None,
-            alert_heartbeat_channel: None,
-            alert_heartbeat_url: None,
-            alert_heartbeat_token: None,
-            fleetlayer_tenant: None,
-            fleetlayer_presence: None,
-            fleetlayer_signin_client: None,
-            fleetlayer_signin_secret_file: None,
-            fleetlayer_signin_owner: None,
-            vapid_public_key: None,
-            vapid_private_key: None,
-            vapid_subject: None,
-            data: quietdeck_server::config::DataEnv { data_dir: data.clone(), config: None },
-            listen: format!("127.0.0.1:{port}"),
-            dev_trust_local: false,
-            local_only: true,
-            ui_dir: None,
-        };
+        let env = solo_env(&c, &data, None);
         let deck = tokio::spawn(quietdeck_server::serve(env));
         let base = deck_url(&c);
         let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();

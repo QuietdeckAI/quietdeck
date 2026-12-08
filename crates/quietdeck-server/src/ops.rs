@@ -34,6 +34,7 @@ pub async fn info(state: &AppState, caller: Caller) -> AppResult<DeckInfo> {
         settings: crate::api::load_settings(&state.db).await?,
         solo: state.solo,
         actions: crate::runner::solo_actions(state).await?,
+        fleetlayer_dashboard_url: state.fleetlayer_dashboard_url.clone(),
     })
 }
 
@@ -378,8 +379,7 @@ async fn approve_all_on(state: &AppState, req: ApproveAll, snapshot: Option<i64>
     garde::Validate::validate(&req).map_err(bad)?;
     let settings = crate::api::load_settings(&state.db).await?;
     let a = decisions::approve_all(&state.db, &req, settings.undo_seconds).await?;
-    // History keeps the Inbox document as it was at this moment (Approve All only, not one default's Approve).
-    // Approve All doesn't fail over it.
+    // History keeps the document as it is now (Approve All only, not one default's Approve), never failing over it.
     if let Some(doc_id) = snapshot
         && !a.cards.is_empty()
         && req.single != Some(true)

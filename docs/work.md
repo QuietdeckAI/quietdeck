@@ -23,7 +23,7 @@ You name tabs and documents yourself, and nest documents under a tab: Work could
 
 Work is status only: it has nothing to press or approve. When an agent needs your answer, it asks with `fleetlayer ask`,
 and the question waits on [Fleetlayer](https://fleetlayer.ai)'s **Questions** page, where you answer it. The entry on
-Work says what it's about and names the question (`q_204`). Your answer goes straight to the session that asked, and
+Work says what it's about, with a link: **Answer on the Questions page →** (the question's id is in its tooltip). Your answer goes straight to the session that asked, and
 the overseer takes the entry off once that session has acted on it.
 
 ## Blocked on a prompt
@@ -36,7 +36,7 @@ Your answer is typed into the session.
 
 Under that, the overseer writes **Needs you**:
 
-- **A question** an agent is asking you, with its id on the Questions page.
+- **A question** an agent is asking you, with its link to the Questions page.
 - **A finished session** waiting to be wrapped up.
 - **Work waiting for your review:** a pull request, a draft.
 - **Your tasks** due soon, or already started.

@@ -1318,7 +1318,7 @@ mod tests {
             .is_err()
         );
         // Work is status only: entries with their session lines, and an FYI part.
-        let md = "# Needs you\n\n1. **`enterprise` finished.** On the Questions page: q_3.\n   \
+        let md = "# Needs you\n\n1. **`enterprise` finished.** <Question id=\"q_3\"/>\n   \
                   <Session name=\"enterprise@mac\"/>\n\n## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n";
         let w = super::set(
             &state,

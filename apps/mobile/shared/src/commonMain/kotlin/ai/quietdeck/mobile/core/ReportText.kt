@@ -13,7 +13,8 @@ sealed interface Block {
     /**
      * A list item, at `depth` (0 for the top level), with its text and the report's tags written in it. `bare`: a
      * paragraph that holds tags (an "Archive all" default under a list), shown with no bullet. `session`: the
-     * `tab@node` its `<Session name="…"/>` line names (a Work entry about one session), shown as the session's name.
+     * `tab@node` its `<Session name="…"/>` line names (a Work entry about one session), shown as "on <machine>".
+     * `question`: the id its `<Question id="q_…"/>` line names, shown as a link to Fleetlayer's Questions page.
      */
     data class Item(
         val depth: Int,
@@ -22,6 +23,7 @@ sealed interface Block {
         val tags: List<Tag>,
         val bare: Boolean = false,
         val session: String? = null,
+        val question: String? = null,
     ) : Block
 
     data object Rule : Block
@@ -55,6 +57,7 @@ sealed interface Tag {
 object ReportText {
     private val tagPattern = Regex("""<(Default|Ask)\b([^>]*)>([\s\S]*?)</\1>""")
     private val sessionPattern = Regex("""<Session\b([^>]*?)/?>(?:\s*</Session>)?""")
+    private val questionPattern = Regex("""<Question\b([^>]*?)/?>(?:\s*</Question>)?""")
     private val attrPattern = Regex("""(\w+)(?:="([^"]*)")?""")
     // Compiled once: Kotlin/Native's Regex is slow to build, and a report is read on every change the deck sends.
     private val headingLine = Regex("^(#{1,6})\\s+(.*)$")
@@ -72,8 +75,8 @@ object ReportText {
         val blocks = mutableListOf<Block>()
         val paragraph = StringBuilder()
         fun flush() {
-            // A session line outside an item has nothing to name, so it goes.
-            val raw = session(paragraph.toString()).first
+            // A session or question line outside an item has nothing to name, so it goes.
+            val raw = question(session(paragraph.toString()).first).first
             if (raw.isNotBlank()) {
                 // A tag standing in a paragraph of its own works as it does in an item; it was shown as its source.
                 val (text, tags) = tags(raw)
@@ -85,9 +88,10 @@ object ReportText {
         var currentOrdered: Int? = null
         fun flushItem() {
             val (withSession, indent) = current ?: return
-            val (raw, session) = session(withSession)
+            val (withQuestion, session) = session(withSession)
+            val (raw, question) = question(withQuestion)
             val (text, tags) = tags(raw)
-            blocks += Block.Item(depth = indent / 2, ordered = currentOrdered, text = inline(text.trim()), tags = tags, session = session)
+            blocks += Block.Item(indent / 2, currentOrdered, inline(text.trim()), tags, session = session, question = question)
             current = null
         }
         for (line in joinTags(markdown).lines()) {
@@ -137,13 +141,18 @@ object ReportText {
         tagPattern.replace(markdown) { it.value.replace(lineBreak, " ") }
 
     /** Takes `<Session name="tab@node"/>` lines out of an item's text: the text without them, and the first name. */
-    fun session(raw: String): Pair<String, String?> {
-        var name: String? = null
-        val text = sessionPattern.replace(raw) { m ->
-            if (name == null) name = attributes(m.groupValues[1])["name"]?.trim()?.takeIf { '@' in it }
+    fun session(raw: String): Pair<String, String?> = takeLines(raw, sessionPattern, "name") { '@' in it }
+
+    /** Takes `<Question id="q_…"/>` lines out of an item's text: the text without them, and the first id. */
+    fun question(raw: String): Pair<String, String?> = takeLines(raw, questionPattern, "id") { it.isNotEmpty() }
+
+    private fun takeLines(raw: String, pattern: Regex, attr: String, valid: (String) -> Boolean): Pair<String, String?> {
+        var value: String? = null
+        val text = pattern.replace(raw) { m ->
+            if (value == null) value = attributes(m.groupValues[1])[attr]?.trim()?.takeIf(valid)
             ""
         }
-        return text to name
+        return text to value
     }
 
     /** Takes the report's tags out of an item's text. */

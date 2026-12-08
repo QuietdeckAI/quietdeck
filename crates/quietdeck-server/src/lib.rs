@@ -121,6 +121,11 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         stopping: stop_rx.clone(),
         runner_health: Arc::default(),
         solo: local_only.is_some(),
+        fleetlayer_dashboard_url: env
+            .fleetlayer_dashboard_url
+            .as_deref()
+            .map(|u| u.trim().trim_end_matches('/').to_string())
+            .filter(|u| !u.is_empty()),
     };
     if env.dev_trust_local {
         tracing::warn!("QUIETDECK_DEV_TRUST_LOCAL is on: every browser request counts as the signed-in owner");

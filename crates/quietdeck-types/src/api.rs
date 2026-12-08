@@ -154,6 +154,11 @@ pub struct DeckInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub actions: Option<Vec<crate::ActionType>>,
+    /// Fleetlayer's dashboard (`https://dashboard.example.com`, QUIETDECK_FLEETLAYER_DASHBOARD_URL), where Work's
+    /// `<Question id="q_…"/>` lines link to its Questions page. Absent when it isn't set: the line is plain text then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fleetlayer_dashboard_url: Option<String>,
 }
 
 /// `GET /api/auth/state`: what the sign-in screen shows.
@@ -398,4 +403,33 @@ pub struct PushDevice {
 pub struct PushEndpoint {
     #[garde(length(min = 1, max = 2000))]
     pub endpoint: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Older CLIs read DeckInfo: the dashboard's address is left out when it isn't set, and one without it still reads.
+    #[test]
+    fn the_dashboard_address_is_left_out_unless_set() {
+        let info = DeckInfo {
+            version: "1".into(),
+            commit: None,
+            built_at: None,
+            started_at: jiff::Timestamp::UNIX_EPOCH,
+            caller: Caller::Owner { device: "phone".into() },
+            accounts: vec![],
+            boards: vec![],
+            settings: Settings::default(),
+            solo: false,
+            actions: None,
+            fleetlayer_dashboard_url: None,
+        };
+        let without = serde_json::to_value(&info).unwrap();
+        assert!(without.get("fleetlayer_dashboard_url").is_none(), "{without}");
+        let with = DeckInfo { fleetlayer_dashboard_url: Some("https://dash.example.com".into()), ..info.clone() };
+        let json = serde_json::to_value(&with).unwrap();
+        assert_eq!(json["fleetlayer_dashboard_url"], "https://dash.example.com");
+        assert_eq!(serde_json::from_value::<DeckInfo>(without).unwrap(), info);
+    }
 }

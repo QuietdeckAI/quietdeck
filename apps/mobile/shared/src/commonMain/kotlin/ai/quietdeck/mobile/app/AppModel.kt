@@ -1,6 +1,7 @@
 package ai.quietdeck.mobile.app
 
 import ai.quietdeck.mobile.core.DeckClient
+import ai.quietdeck.mobile.core.DeckInfo
 import ai.quietdeck.mobile.core.DeckProblem
 import ai.quietdeck.mobile.core.patiently
 import ai.quietdeck.mobile.core.sha256
@@ -98,6 +99,10 @@ class AppModel(
     /** The deck's settings (Settings), whole: see [DeckClient.settings]. Asked for when Settings opens. */
     private val _deckSettings = MutableStateFlow(Loaded<JsonObject>())
     val deckSettings: StateFlow<Loaded<JsonObject>> = _deckSettings.asStateFlow()
+
+    /** The deck's info: Fleetlayer's dashboard, for Work's links to its Questions page. */
+    private val _info = MutableStateFlow(Loaded<DeckInfo>())
+    val info: StateFlow<Loaded<DeckInfo>> = _info.asStateFlow()
 
     /** The phones signed in to the deck, this one among them (Settings). */
     private val _phones = MutableStateFlow(Loaded<List<PhoneInfo>>())
@@ -264,6 +269,7 @@ class AppModel(
         deckSettings(shown = false) // the undo window answers wait for is the deck's setting
         refreshBoard(shown = false)
         refreshSessions(shown = false)
+        load("info", { _info.value }, { _info.value = it }, {}, shown = false) { it.info() }
     }
 
     private fun documentSlugs() = _documents.value.value.orEmpty().map { it.slug }
@@ -756,6 +762,7 @@ class AppModel(
         _board.value = Loaded()
         _sessions.value = Loaded()
         _deckSettings.value = Loaded()
+        _info.value = Loaded()
         _phones.value = Loaded()
         _approving.value = false
         pendingJobs.values.forEach { it.cancel() }
@@ -768,9 +775,7 @@ class AppModel(
         const val ADDRESS = "deck"
         const val TOKEN = "token"
         const val DEMO_ADDRESS = "https://demo.quietdeck.invalid"
-
         const val INBOX = "inbox"
-
         /** The theme, in the phone's settings; its values. */
         const val THEME = "theme"
         const val SYSTEM = "system"
@@ -780,7 +785,6 @@ class AppModel(
         /** The deck setting for the undo window, and the choices the web app offers. */
         const val UNDO_SECONDS = "undo_seconds"
         val UNDO_CHOICES = listOf(0, 1, 2, 3, 5, 10, 15, 30, 60)
-
         private const val DOCUMENTS = "documents"
         private const val BOARD = "board"
         private const val SESSIONS = "sessions"
@@ -788,10 +792,8 @@ class AppModel(
         private val SESSION_LIST = ListSerializer(SessionRow.serializer())
 
         private val BASE64URL = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
-
         /** The undo window until the deck's settings have come: the web app's (web/src/components/Report.tsx). */
         const val UNDO_SECONDS_BEFORE = 3
-
         /** A toast that stays until it's tapped. */
         const val STICKY = Long.MAX_VALUE
     }

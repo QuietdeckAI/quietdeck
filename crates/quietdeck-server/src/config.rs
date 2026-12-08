@@ -16,6 +16,10 @@ pub struct Env {
     /// Fleetlayer's control plane, for the summaries its plugin writes on machines that use it.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_URL")]
     pub fleetlayer_url: Option<String>,
+    /// Fleetlayer's dashboard (`https://dashboard.example.com`), where Work's question lines link to its Questions page.
+    /// Unset, they're plain text.
+    #[arg(long, env = "QUIETDECK_FLEETLAYER_DASHBOARD_URL")]
+    pub fleetlayer_dashboard_url: Option<String>,
     /// A read-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-deck --scope read`).
     #[arg(long, env = "QUIETDECK_FLEETLAYER_TOKEN", hide_env_values = true)]
     pub fleetlayer_token: Option<String>,

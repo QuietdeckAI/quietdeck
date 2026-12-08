@@ -42,8 +42,8 @@ quietdeck-server documents-add --slug work --name Work --tab Work --kind work --
 ## 4. Questions go through Fleetlayer
 
 Work is status only. When the overseer or a session needs your answer (a choice, a review, a wrap-up's stories, closing a
-session), it asks with `fleetlayer ask`, and you answer on Fleetlayer's **Questions** page. The entry on Work names the
-question and ends with the session's line, `<Session name="tab@machine"/>`, which the deck shows as "on machine"
+session), it asks with `fleetlayer ask`, and you answer on Fleetlayer's **Questions** page. The entry on Work ends with
+the question's line, `<Question id="q_…"/>`, a link to answer it there, and the session's line, `<Session name="tab@machine"/>`, which the deck shows as "on machine"
 with the session's menu. The overseer posts no cards, so the runner needs nothing more for it.
 
 ## 5. Blocked prompts

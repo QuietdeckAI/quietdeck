@@ -16,7 +16,7 @@ import { DraftRefusal, refusedClose } from "@/components/DraftRefusal";
 import { useInfo } from "@/components/AccountTabs";
 import { EmailMenu } from "@/components/EmailMenu";
 import { useMarkSession } from "@/components/SessionMenu";
-import { Session, SessionName, sessionNames, withSessionTags } from "@/components/ReportSession";
+import { Question, Session, SessionName, sessionNames, withSessionTags } from "@/components/ReportSession";
 import { useSessionMarks } from "@/lib/documents";
 import type { Document } from "@/types/Document";
 import type { SessionMark } from "@/types/SessionMark";
@@ -1323,7 +1323,7 @@ function Ago({ at }: { at?: string }) {
 
 const OPTIONS = {
   forceBlock: true,
-  overrides: { Default, Ask, Session, FyiClear, Ago, a: Link, code: Code },
+  overrides: { Default, Ask, Session, Question, FyiClear, Ago, a: Link, code: Code },
 };
 
 const SNAPSHOT_OPTIONS = {
@@ -1332,6 +1332,7 @@ const SNAPSHOT_OPTIONS = {
     Default: SnapshotDefault,
     Ask: SnapshotAsk,
     Session: SessionName,
+    Question,
     FyiClear: () => null,
     Ago: () => null,
     a: Link,
@@ -1369,7 +1370,7 @@ function withoutEmptyTop(markdown: string): string {
 }
 
 function onlyReportTags(markdown: string): string {
-  return markdown.replace(/<(?!\/?(?:Default|Ask|Session|FyiClear|Ago)\b)/g, "&lt;");
+  return markdown.replace(/<(?!\/?(?:Default|Ask|Session|Question|FyiClear|Ago)\b)/g, "&lt;");
 }
 
 /**
@@ -1482,10 +1483,7 @@ function withFyiPanel(markdown: string): string {
   return [...lines.slice(0, end), "", "<FyiClear></FyiClear>", "", ...lines.slice(end)].join("\n");
 }
 
-/**
- * Splits out the entries about parked sessions: each top-level list item (with its indented lines) whose
- * `<Session name="tab@node"/>` line names a parked session. The rest stays in place.
- */
+/** Splits out each top-level entry (with its indented lines) whose `<Session name="tab@node"/>` names a parked session. */
 function splitParked(markdown: string, parked: Set<string>): { main: string; parked: Map<string, string[]> } {
   const out = new Map<string, string[]>();
   if (parked.size === 0) return { main: markdown, parked: out };

@@ -633,7 +633,7 @@ mod tests {
         .unwrap();
         let overseer =
             quietdeck_types::action::SessionRef { node: "laptop".into(), tab: "overseer".into(), session_id: None };
-        let md = "1. **`security`** asks to send batch 5.\n   On the Questions page: q_5.\n   \
+        let md = "1. **`security`** asks to send batch 5.\n   <Question id=\"q_5\"/>\n   \
                   <Session name=\"security@laptop\"/>\n";
         let set = quietdeck_types::report::ReportSet { markdown: md.into(), base: None, new: false, change: None };
         crate::reports::set(&state, &overseer, &doc, set).await.unwrap();

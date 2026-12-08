@@ -35,6 +35,7 @@ export const info: DeckInfo = {
   boards: [],
   settings,
   solo: false,
+  fleetlayer_dashboard_url: "https://fleet.example.com",
 };
 
 export const documents: Document[] = [
@@ -156,21 +157,21 @@ const inboxMarkdown = `# Needs you
 const workMarkdown = `# Decisions
 
 1. **billing has a PR waiting for your review:** #482, the new PDF renderer. CI is green.
-   On the Questions page: q_203.
+   <Question id="q_203"/>
    <Session name="billing@laptop"/>
 2. **mobile asks which push provider to use.** It suggests the platform's own, since nothing else needs a third
    party.
-   On the Questions page: q_204.
+   <Question id="q_204"/>
    <Session name="mobile@agents"/>
 3. **search finished and wrapped up.** p95 went from 420 ms to 95 ms. It proposes two stories, then closing.
-   On the Questions page: q_205.
+   <Question id="q_205"/>
    <Session name="search@agents"/>
 
 # Needs you
 
 1. **onboarding is blocked: it needs the email provider's sending key.** Create it in the provider's dashboard
    and paste it into the password manager item \`email-provider-sending-key\`.
-   On the Questions page: q_202.
+   <Question id="q_202"/>
    <Session name="onboarding@agents"/>
 
 ## Today's tasks

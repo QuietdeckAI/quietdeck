@@ -36,24 +36,27 @@ class ReportTextTests {
     }
 
     @Test
-    fun aSessionLineNamesItsSessionAndIsNeverShownAsText() {
+    fun sessionAndQuestionLinesNameTheirsAndAreNeverShownAsText() {
         val blocks = ReportText.parse(
             """
             # Decisions
-            1. **`mobile` asks:** which push provider?
-               On the Questions page: q_204.
+            1. **mobile asks:** which push provider?
+               <Question id="q_204"/>
                <Session name="mobile@agents"/>
             2. **No session here.**
 
             <Session name="stray@agents"/>
+            <Question id="q_9"/>
             """.trimIndent(),
         )
         assertEquals(3, blocks.size)
         val item = assertIs<Block.Item>(blocks[1])
         assertEquals("mobile@agents", item.session)
-        assertEquals(emptyList(), item.tags, "a session line isn't a control: Focus leaves the entry out")
-        assertFalse(item.text.any { "Session" in it.text }, "${item.text}")
+        assertEquals("q_204", item.question)
+        assertEquals(emptyList(), item.tags, "neither line is a control: Focus leaves the entry out")
+        assertFalse(item.text.any { "Session" in it.text || "Question" in it.text }, "${item.text}")
         assertNull(assertIs<Block.Item>(blocks[2]).session)
+        assertNull(assertIs<Block.Item>(blocks[2]).question)
     }
 
     @Test

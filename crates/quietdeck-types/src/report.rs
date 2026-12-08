@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn session_lines_name_the_sessions_entries_are_about() {
-        let md = "1. **`mobile` asks:** which provider?\n   On the Questions page: q_4.\n   <Session name=\"mobile@agents\"/>\n\
+        let md = "1. **`mobile` asks:** which provider?\n   <Question id=\"q_4\"/>\n   <Session name=\"mobile@agents\"/>\n\
                   2. **`ds infra`:** a plan.\n    <Session name=\" ds infra@nathans-mac \" />\n\
                   3. again\n   <Session name=\"mobile@agents\"></Session>\n<Sessions name=\"x@y\"/> <Session name=\"no node\"/>";
         assert_eq!(session_names(md), ["mobile@agents", "ds infra@nathans-mac"]);
