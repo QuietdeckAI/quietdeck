@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useAccount } from "@/components/AccountTabs";
+import { useAccount, useInfo } from "@/components/AccountTabs";
 import { ApproveAllBar } from "@/components/ApproveAllBar";
 import { notify } from "@/lib/notes";
 import {
@@ -13,6 +13,7 @@ import {
   unansweredAsks,
 } from "@/components/Report";
 import { ReportMeta, ReportToasts, UpdatedAt } from "@/components/ReportMeta";
+import { SampleBar, SamplesDone, TrySamples } from "@/components/Samples";
 import { SoloHealthStack } from "@/components/SoloHealth";
 import { BlockedPrompts } from "@/components/BlockedPrompts";
 import { FleetRequests } from "@/components/FleetRequests";
@@ -123,18 +124,22 @@ function StillWater({ moon }: { moon?: boolean }) {
   );
 }
 
-/** The Inbox's empty state: "No report yet." over a moon before the first report, "All done." over a setting sun
- * after a round is cleared. */
+/** The Inbox's empty state: "No report yet." over a moon before the first report, with sample mail to try it with, and
+ * "All done." over a setting sun after a round is cleared. */
 function NoReport({ cleared, doc }: { cleared?: boolean; doc?: Document }) {
   const work = doc?.kind === "work";
+  const reportOn = useInfo().data?.settings.report !== false;
+  const first = !cleared && !work && (doc === undefined || Number(doc.id) === 1) && reportOn;
   return (
     <div className="text-center">
       <p className="font-display text-2xl text-neutral">
         {cleared ? "All done." : work ? `Nothing from ${doc?.writer_tab ?? "the agent"} yet.` : "No report yet."}
       </p>
+      {first && <p className="mt-3 text-muted">Your morning report shows up here once Quietdeck can read your mail.</p>}
       <div className="mt-8">
         <StillWater moon={!cleared} />
       </div>
+      {first && <TrySamples />}
     </div>
   );
 }
@@ -437,6 +442,16 @@ function ReportScreen({
     }
     setChanges({});
   };
+  const approveAll = (
+    <ApproveAllBar
+      inbox={scoped}
+      request={request}
+      report={{ id: Number(report.id), version: Number(report.version) }}
+      beforeApprove={beforeApprove}
+      onPending={setSending}
+      inline
+    />
+  );
   return (
     // Fills the rest of the screen under the header (App's column), and the report's part grows to fill it: with
     // little on the page (the empty state) the bar still sits exactly at the bottom, as it does when the report is
@@ -445,7 +460,8 @@ function ReportScreen({
       {/* overflow-clip: the busy darkening reaches a little past the report, inside this padding, and mustn't add
           scroll to the page. */}
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-clip px-4 pt-6 pb-4">
-        <ReportMeta report={report} />
+        {/* A made-up report has no date worth showing. */}
+        {!report.sample && <ReportMeta report={report} />}
         {work && (
           <div className="mt-4">
             <FleetRequests />
@@ -479,28 +495,25 @@ function ReportScreen({
               </div>
             )}
             <NoReport cleared doc={doc} />
+            {report.sample && <SamplesDone />}
           </div>
         )}
         {!work && inbox.timeline.length > 0 && <Automatic inbox={inbox} />}
       </main>
-      <ReportChatBox
-        doc={doc && Number(doc.id) !== 1 ? doc.slug : undefined}
-        by={report.posted_by}
-        running={scoped.running}
-        corner={<UpdatedAt at={report.updated_at} stacked />}
-      >
-        {/* Work is status only, with nothing to approve: its questions are answered on Fleetlayer's Questions page. */}
-        {!work && (
-          <ApproveAllBar
-            inbox={scoped}
-            request={request}
-            report={{ id: Number(report.id), version: Number(report.version) }}
-            beforeApprove={beforeApprove}
-            onPending={setSending}
-            inline
-          />
-        )}
-      </ReportChatBox>
+      {report.sample ? (
+        // Once every sample is done, nothing is left to approve or clear: the page says what comes next instead.
+        rolled !== "gone" && <SampleBar>{approveAll}</SampleBar>
+      ) : (
+        <ReportChatBox
+          doc={doc && Number(doc.id) !== 1 ? doc.slug : undefined}
+          by={report.posted_by}
+          running={scoped.running}
+          corner={<UpdatedAt at={report.updated_at} stacked />}
+        >
+          {/* Work is status only, with nothing to approve: its questions are answered on Fleetlayer's Questions page. */}
+          {!work && approveAll}
+        </ReportChatBox>
+      )}
       <ReportToasts report={report} presence={inbox.presence} />
     </div>
   );

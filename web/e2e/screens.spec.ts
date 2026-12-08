@@ -8,13 +8,17 @@ import * as f from "./screens.fixtures";
 
 const screens: Record<string, string> = {
   inbox: "/",
+  // The Inbox before its first report, and with the sample mail it offers loaded (sc-11177).
+  "first-run": "/",
+  samples: "/",
   work: "/work",
   status: "/status",
   sessions: "/sessions",
 };
 
-/** Answers every API call from the fixtures; anything they don't cover is an empty success. */
-async function fakeDeck(page: Page) {
+/** Answers every API call from the fixtures; anything they don't cover is an empty success. `screen` names the shot
+ * being taken, for the Inbox's other states. */
+async function fakeDeck(page: Page, screen: () => string) {
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
     const doc = url.searchParams.get("doc");
@@ -24,7 +28,8 @@ async function fakeDeck(page: Page) {
       "/api/settings": f.settings,
       "/api/documents": f.documents,
       "/api/mail/badges": f.badges,
-      "/api/inbox": doc === "work" ? f.workDoc : f.inboxDoc,
+      "/api/inbox":
+        doc === "work" ? f.workDoc : ({ "first-run": f.firstRunDoc, samples: f.samplesDoc }[screen()] ?? f.inboxDoc),
       "/api/board": f.board,
       "/api/sessions": f.sessions,
     };
@@ -47,8 +52,10 @@ for (const [size, device] of Object.entries(sizes)) {
       test(`screens, ${theme}, ${size}`, async ({ page }) => {
         await page.clock.setFixedTime(f.NOW);
         await page.addInitScript((t) => localStorage.setItem("quietdeck.theme", t), theme);
-        await fakeDeck(page);
+        let shot = "";
+        await fakeDeck(page, () => shot);
         for (const [name, path] of Object.entries(screens)) {
+          shot = name;
           await page.setViewportSize(device.viewport);
           await page.goto(path);
           await page.waitForLoadState("networkidle");

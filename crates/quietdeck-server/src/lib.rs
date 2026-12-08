@@ -35,6 +35,7 @@ pub mod relay;
 pub mod reports;
 pub mod rules;
 pub mod runner;
+pub mod samples;
 pub mod signin;
 pub mod solo;
 pub mod state;

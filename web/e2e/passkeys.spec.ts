@@ -177,3 +177,23 @@ test("the Sessions screen, its search and a session that isn't there", async () 
   await page.goto("/sessions/laptop/not-a-session/page");
   await expect(page.getByText("no session not-a-session@laptop")).toBeVisible();
 });
+
+test("the empty Inbox tries sample mail: Clear samples takes it away, and Approve All finishes it", async () => {
+  await page.goto("/");
+  await expect(page.getByText("Your morning report shows up here once Quietdeck can read your mail.")).toBeVisible();
+  await page.getByRole("button", { name: "Try it with sample mail" }).click();
+  await expect(page.getByText("These are samples")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /^Message/ })).toBeHidden();
+  await page.getByRole("button", { name: "Clear samples" }).click();
+  await expect(page.getByText("No report yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Try it with sample mail" }).click();
+  await page.getByRole("button", { name: "Approve All", exact: true }).click();
+  // The undo window (5 seconds, from the Settings test above), then the samples finish without an agent.
+  await expect(page.getByText("All done.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: "Set up your mail" })).toHaveAttribute(
+    "href",
+    "https://quietdeck.ai/docs/solo/#sign-gog-in-to-your-mail",
+  );
+  await expect(page.getByRole("button", { name: "Approve All", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Clear samples" })).toBeHidden();
+});

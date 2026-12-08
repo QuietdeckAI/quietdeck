@@ -74,6 +74,9 @@ pub async fn add(
 ) -> Result<Comment, AppError> {
     let (_, to) =
         describe(db, target).await?.ok_or_else(|| AppError::NotFound("that entry or card doesn't exist".into()))?;
+    if let CommentTarget::Card(id) = target {
+        crate::samples::refuse_card(db, id).await?;
+    }
     let to = to.or_else(|| fallback.cloned());
     let (kind, id) = match target {
         CommentTarget::Card(id) => ("card", id),

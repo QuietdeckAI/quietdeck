@@ -34,4 +34,9 @@ document_id: number,
  * When each top-level list item's text last changed, in the order the items are written (`items`): the Work tab
  * shows it as "(1 hour ago)".
  */
-item_times?: Array<string>, };
+item_times?: Array<string>, 
+/**
+ * Made-up mail the empty Inbox loaded to try it with (`POST /api/v1/inbox/samples`): approving it sends nothing.
+ * Left out of the deck's answers when it isn't, so older clients never see it.
+ */
+sample?: boolean, };

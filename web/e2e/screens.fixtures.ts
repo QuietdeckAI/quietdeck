@@ -217,6 +217,47 @@ function inbox(doc: Document, markdown: string, cards: Card[]): Inbox {
 export const inboxDoc = inbox(documents[0], inboxMarkdown, inboxCards);
 export const workDoc = inbox(documents[1], workMarkdown, []);
 
+/** The Inbox before its first report, which offers sample mail. */
+export const firstRunDoc: Inbox = { ...inboxDoc, actions: [], archive_list: [], report: null };
+
+// The sample mail the empty Inbox loads (the deck's samples.rs), as the deck serves it.
+const sample = {
+  account: "sample",
+  to: "you@example.com",
+  posted_by: { node: "deck", tab: "samples", session_id: null },
+};
+const sampleMarkdown = `These are samples: made-up mail to try the Inbox with. Approving them sends nothing.
+
+# Needs you
+
+1. **Priya asks whether lunch on Friday works.** She suggests 12:30.
+   <Default cards="c_1">Reply that Friday at 12:30 works</Default>
+2. **A $12.00 receipt from Northwind Hosting,** paid by card.
+   <Default cards="c_2">Label it Receipts and archive</Default>
+
+---
+
+# Archive
+
+## Newsletters
+
+- Field Notes, issue 41
+
+<Default id="archive-all" cards="c_3">Archive all</Default>
+`;
+const samplesInbox = inbox(documents[0], sampleMarkdown, [
+  card(1, { ...sample, sender: { name: "Priya Shah", address: "priya@example.org" }, subject: "Lunch on Friday?" }),
+  card(2, { ...sample, sender: { name: "Northwind Hosting", address: "billing@northwind.example.com" } }),
+  card(3, {
+    ...sample,
+    sender: { name: "Field Notes", address: "news@fieldnotes.example.com" },
+    section: "archive_list",
+  }),
+]);
+export const samplesDoc: Inbox = samplesInbox.report
+  ? { ...samplesInbox, report: { ...samplesInbox.report, posted_by: sample.posted_by, sample: true } }
+  : samplesInbox;
+
 function row(tab: string, node: string, over: Partial<BoardRow>): BoardRow {
   return {
     node,

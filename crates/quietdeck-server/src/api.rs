@@ -25,10 +25,9 @@ use crate::state::AppState;
 use crate::store::{cards, nodes, sessions};
 use crate::{control, ops};
 
-/// Every route, without the `/api` prefix: `crate::openapi` mounts them at `/api/v1` (the published, versioned API) and
-/// at `/api` (the same routes, for nodes, CLIs and web apps that predate v1). Routes go in with `api_route`, so the
-/// spec (`api/openapi.json`) takes their types from the handlers; the one `route` is the event stream, whose entry
-/// `crate::openapi` writes by hand.
+/// Every route, without the `/api` prefix: `crate::openapi` mounts them at `/api/v1` (the published API) and at `/api`
+/// (the same routes, for clients from before v1). Routes go in with `api_route`, so the spec (`api/openapi.json`) takes
+/// their types from the handlers; the one `route` is the event stream, whose entry `crate::openapi` writes by hand.
 pub fn router() -> ApiRouter<AppState> {
     ApiRouter::new()
         .api_route("/info", get(info))
@@ -68,6 +67,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/reading-rules/{id}", put(reading_rule_update).delete(reading_rule_delete))
         .api_route("/reading-rules/{id}/enabled", post(reading_rule_enabled))
         .api_route("/inbox", get(inbox))
+        .api_route("/inbox/samples", post(crate::samples::samples_load).delete(crate::samples::samples_clear))
         .api_route("/later", get(later))
         .route("/events", axum::routing::get(crate::events::stream))
         .api_route("/settings", get(get_settings).put(put_settings))
