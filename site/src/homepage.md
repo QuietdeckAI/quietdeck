@@ -88,8 +88,8 @@ https://quietdeck.ai/docs/concepts.md
 
 ## Start on your own computer
 
-You need a Mac or Linux machine, Gmail, gog and Claude Code. The first time, gog needs an OAuth client of your own in
-Google Cloud (about 20 minutes), and Claude Code your Claude sign-in. To look around before that, try it with sample
+You need a Mac or Linux machine, Gmail, gog and Claude Code. The first time takes about 20 minutes: gog needs an OAuth
+client of your own in Google Cloud, and Claude Code needs your Claude sign-in. To look around first, try it with sample
 mail: https://quietdeck.ai/docs/solo.md#open-the-inbox
 
 ```sh

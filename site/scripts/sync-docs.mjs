@@ -201,7 +201,7 @@ async function main() {
   const listing = groups
     .map((g) => [`## ${g.name}`, "", ...g.docs.map((d) => `- [${d.title}](LINK:${d.slug})${d.description ? `: ${d.description}` : ""}`)].join("\n"))
     .join("\n\n");
-  const intro = `Everything about running ${SITE.title}: start with [Getting started](LINK:solo), Quietdeck solo on your own computer, or [run your own deck](LINK:run-your-own-deck) on a server for agents on several machines, then the guides for what you want to do.`;
+  const intro = `Everything about running ${SITE.title}: start with [Getting started](LINK:solo) to run Quietdeck on your own computer, or [run your own deck](LINK:run-your-own-deck) on a server for agents on several machines. The guides cover the rest.`;
   const docsIndex = (link) => `${intro}\n\n${listing}\n`.replace(/LINK:([a-z0-9/-]+)/g, (_, s) => link(s));
   await writeFile(
     join(contentDir, "index.md"),

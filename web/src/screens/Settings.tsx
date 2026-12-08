@@ -225,7 +225,16 @@ function Notifications() {
       </p>
       {config.isSuccess && !key && (
         <p className="text-muted">
-          Web push is off on this deck: it needs VAPID keys. “Pings on your phone” in the docs says how to make them.
+          Web push is off on this deck: it needs VAPID keys.{" "}
+          <a
+            href="https://quietdeck.ai/docs/run-your-own-deck/#pings-on-your-phone"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="underline underline-offset-4"
+          >
+            Pings on your phone
+          </a>{" "}
+          says how to make them.
         </p>
       )}
       {key && !pushPossible() && (
