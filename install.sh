@@ -36,5 +36,6 @@ for b in quietdeck-solo quietdeck-node quietdeck; do
   ln -sfn "$lib/$version/$b" "$HOME/.local/bin/$b"
 done
 echo "Installed Quietdeck $version in $lib/$version, linked from ~/.local/bin."
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Add ~/.local/bin to your PATH, then run quietdeck-solo install again after any PATH change." ;; esac
-echo "Next: sign gog in to your Gmail, then run: quietdeck-solo init && quietdeck-solo install && quietdeck-solo open"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "$HOME/.local/bin isn't on your PATH: add it, then open a new terminal." ;; esac
+echo "Next: sign gog in to your Gmail (https://quietdeck.ai/docs/solo/#sign-gog-in-to-your-mail), then run:"
+echo "  quietdeck-solo init && quietdeck-solo install && quietdeck-solo open"

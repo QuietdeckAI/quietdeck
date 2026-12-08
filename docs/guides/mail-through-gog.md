@@ -1,7 +1,7 @@
 # Read and change Gmail with gog
 
 An agent system that works on your mail needs something that can read Gmail and change it. Quietdeck's runner can do
-that through an API gateway such as [Executor](../executor.md), or through [gog](https://github.com/steipete/gogcli), a
+that through an API gateway such as [Executor](../executor.md), or through [gog](https://github.com/openclaw/gogcli), a
 command-line tool for Google's services that you sign in to once. gog is what [Quietdeck solo](../solo.md) uses, and
 what `runner.mail: gog` selects in the full deck.
 
@@ -35,8 +35,9 @@ Sign gog in to each account, with Gmail access, as the Unix user the runner runs
 gog auth add you@example.com --services gmail
 ```
 
-gog's [README](https://github.com/steipete/gogcli) covers installing it and setting up its Google sign-in. Check it
-can read the mailbox:
+Before that, gog needs an OAuth client of your own in Google Cloud: [Sign gog in to your
+mail](../solo.md#sign-gog-in-to-your-mail) in the solo guide has the steps, and gog's
+[README](https://github.com/openclaw/gogcli) has more. Check it can read the mailbox:
 
 ```sh
 gog --account you@example.com gmail search 'in:inbox' --max 3

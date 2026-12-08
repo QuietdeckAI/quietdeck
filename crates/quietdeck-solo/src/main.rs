@@ -440,7 +440,8 @@ fn init(
         let found = gog_accounts()?;
         anyhow::ensure!(
             !found.is_empty(),
-            "gog isn't signed in to any account: run `gog auth add you@gmail.com --services gmail`, or name accounts with --account"
+            "gog isn't signed in to Gmail yet: https://quietdeck.ai/docs/solo/#sign-gog-in-to-your-mail\n\
+             Or name your accounts: quietdeck-solo init --account personal=you@gmail.com"
         );
         println!("Using the accounts gog is signed in to: {}", found.join(", "));
         found

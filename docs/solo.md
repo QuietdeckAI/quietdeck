@@ -10,7 +10,7 @@ public address and no account with anyone: your mail stays between your computer
 
 ## How it works
 
-- **The runner** watches your Gmail with [gog](https://github.com/steipete/gogcli), a command-line tool you sign in to
+- **The runner** watches your Gmail with [gog](https://github.com/openclaw/gogcli), a command-line tool you sign in to
   once. When mail arrives, it tells the agent which emails are new. It's also what carries out what you approve:
   archiving, marking read, labelling and saving drafts.
 - **The agent** is your [Claude Code](https://docs.anthropic.com/en/docs/claude-code), run once for each batch of new
@@ -32,8 +32,9 @@ security](solo-security.md) before you start**: it explains the risk and the res
 - **A Mac or a Linux computer** that's on while you want mail triaged. Solo runs as a background service that starts
   when you log in.
 - **Gmail.** Solo reads Gmail through gog. Other mail services aren't supported yet.
-- **gog**, signed in to each Gmail account: see its [README](https://github.com/steipete/gogcli) for installing it and
-  setting up its Google sign-in.
+- **gog**, a command-line tool for Gmail, signed in to each Gmail account. Its sign-in needs an OAuth client of your
+  own in Google Cloud, which takes about 15 to 30 minutes to set up the first time: see [Sign gog in to your
+  mail](#sign-gog-in-to-your-mail).
 - **Claude Code**, installed and signed in (a Claude subscription or an API key). The agent runs as `claude -p`.
 
 ## Install
@@ -43,7 +44,8 @@ curl -fsSL https://quietdeck.ai/install.sh | sh
 ```
 
 It downloads the release for your machine (macOS or Linux, Apple silicon, Intel or ARM), checks it against the
-release's checksums and puts `quietdeck-solo` and `quietdeck` in `~/.local/bin`. Run it again to update.
+release's checksums and puts `quietdeck-solo`, `quietdeck` and `quietdeck-node` in `~/.local/bin`. Run it again to
+update. Solo doesn't need `quietdeck-node`: it runs agents on each machine of the full Quietdeck, and solo has it built in.
 
 ### From source
 
@@ -62,11 +64,36 @@ page only says "This build has no web app".
 
 ## Sign gog in to your mail
 
-Sign gog in to each Gmail account you want triaged, with access to Gmail:
+gog reads your Gmail through an OAuth client: a small app of your own in Google Cloud, which Google asks you to allow
+once. Setting it up takes about 15 to 30 minutes the first time, and you do it once for all your Gmail accounts.
 
-```sh
-gog auth add you@gmail.com --services gmail
-```
+Install gog first: `brew install openclaw/tap/gogcli`, or see gog's [install
+guide](https://github.com/openclaw/gogcli/blob/main/docs/install.md) for other ways. Then:
+
+1. Create a Google Cloud project at [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate).
+   Any name will do.
+2. Turn on the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) for it: **Enable**.
+3. Set up the [OAuth consent screen](https://console.cloud.google.com/auth/branding): an app name, your email address,
+   and **External** for its audience.
+4. On its [Audience](https://console.cloud.google.com/auth/audience) page, click **Publish app**, then **Confirm**.
+   While the app is in testing, Google signs gog out every seven days. Publishing doesn't send it to Google for review.
+5. Create the OAuth client on the [Clients](https://console.cloud.google.com/auth/clients) page: **Create client**,
+   application type **Desktop app**. Click **Download JSON** in the dialog that follows, before you close it: the
+   secret isn't shown again.
+6. Give the file to gog:
+
+   ```sh
+   gog auth credentials set ~/Downloads/client_secret_*.json
+   ```
+
+7. Sign gog in to each Gmail account you want triaged, with access to Gmail:
+
+   ```sh
+   gog auth add you@gmail.com --services gmail
+   ```
+
+   A browser opens. Google warns that it hasn't verified the app, since it's your own: click **Advanced**, then the
+   link to go to your app, and allow access. On a computer with no browser, add `--manual`.
 
 Check it can read your mail: `gog --account you@gmail.com gmail search 'in:inbox' --max 3`.
 
@@ -157,7 +184,7 @@ mailbox stay in `~/.config/quietdeck` and `~/.local/share/quietdeck/solo`; delet
 
 | What you see | What to do |
 |---|---|
-| "gog isn't signed in to … any more" | Sign in again: `gog auth add <address> --services gmail`. |
+| "gog isn't signed in to … any more" | Sign in again: `gog auth add <address> --services gmail`. If it happens every week, the app is still in testing: publish it ([step 4](#sign-gog-in-to-your-mail)), then sign in again with `--force-consent` added. |
 | "gog isn't installed or isn't on PATH" | Install gog, or set `gog: { bin: /full/path/to/gog }` in solo.yaml. Then `quietdeck-solo install` again, which also records your current PATH. |
 | "The agent's last turn failed" | Check Claude Code works in a terminal (`claude -p "hello"`). The error after the colon says what failed. |
 | The page says "sign in on this machine" | Run `quietdeck-solo open` again: each link works once. |

@@ -1,4 +1,4 @@
-//! The gog mail backend: the user's own `gog` CLI (github.com/steipete/gogcli, MIT), already signed in to their Gmail
+//! The gog mail backend: the user's own `gog` CLI (github.com/openclaw/gogcli, MIT), already signed in to their Gmail
 //! accounts, in place of Executor. Each op runs one or more gog commands and answers in the shape of Gmail's API that
 //! the runner already reads (`historyId`, `history[].messagesAdded`, `labelIds`, `payload.headers`, `sendAs`,
 //! `drafts[].message.id`), so the mail watch, the freshness checks and the actions don't change.

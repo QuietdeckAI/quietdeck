@@ -46,12 +46,51 @@ pub fn log_file(home: &Path) -> PathBuf {
     }
 }
 
+/// Why solo can't start as a service here (a container, a machine without systemd): what's missing and the next
+/// command, in place of "No such file or directory". `reason` is systemctl's own error when it can't reach a user
+/// session; None means the program isn't installed.
+fn no_service_manager(program: &str, reason: Option<&str>) -> String {
+    let missing = match (program, reason) {
+        ("systemctl", None) => "No systemd user session here (systemctl not found).".to_string(),
+        ("systemctl", Some(r)) => format!("No systemd user session here (systemctl: {r})."),
+        ("launchctl", _) => "No launchd here (launchctl not found).".to_string(),
+        (p, _) => format!("{p} not found."),
+    };
+    format!("{missing} Run `quietdeck-solo run` to run it in this terminal instead.")
+}
+
 fn run(cmd: &mut Command) -> anyhow::Result<()> {
-    let out = cmd.output()?;
+    let program = Path::new(cmd.get_program()).file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let out = match cmd.output() {
+        Ok(out) => out,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => anyhow::bail!("{}", no_service_manager(&program, None)),
+        Err(e) => anyhow::bail!("{program}: {e}"),
+    };
     if !out.status.success() {
-        anyhow::bail!("{:?}: {}", cmd, String::from_utf8_lossy(&out.stderr).trim());
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        // `systemctl --user` with no user session: "Failed to connect to bus: …" or "Failed to connect to user scope
+        // bus via local transport: …".
+        if program == "systemctl" && err.contains("Failed to connect to") {
+            anyhow::bail!("{}", no_service_manager(&program, Some(&err)));
+        }
+        anyhow::bail!("{:?}: {}", cmd, err);
     }
     Ok(())
+}
+
+/// Before anything starts: launchctl is there, or systemctl can reach a user session, so a missing one is named once
+/// (not after five launchctl tries) with the next command.
+fn service_manager_ready() -> anyhow::Result<()> {
+    if cfg!(target_os = "macos") {
+        match Command::new("launchctl").arg("help").output() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                anyhow::bail!("{}", no_service_manager("launchctl", None))
+            }
+            _ => Ok(()),
+        }
+    } else {
+        run(Command::new("systemctl").args(["--user", "show-environment"]))
+    }
 }
 
 fn uid() -> anyhow::Result<String> {
@@ -79,6 +118,7 @@ pub fn install(home: &Path, config: &Path, start: bool) -> anyhow::Result<()> {
     if !start {
         return Ok(());
     }
+    service_manager_ready()?;
     if mac {
         let domain = format!("gui/{}", uid()?);
         let target = format!("{domain}/{LABEL}");
@@ -155,5 +195,25 @@ mod tests {
         assert!(plist.contains("<string>/tmp/s.log</string>"));
         let odd = Values { bin: "/x/a&b".into(), ..v };
         assert!(render(PLIST, &odd, true).contains("/x/a&amp;b"), "XML-escaped");
+    }
+
+    #[test]
+    fn a_missing_service_manager_names_itself_and_the_next_command() {
+        let e = run(Command::new("/nonexistent/systemctl").args(["--user", "show-environment"])).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "No systemd user session here (systemctl not found). Run `quietdeck-solo run` to run it in this terminal \
+             instead."
+        );
+        let e = run(&mut Command::new("/nonexistent/launchctl")).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "No launchd here (launchctl not found). Run `quietdeck-solo run` to run it in this terminal instead."
+        );
+        assert_eq!(
+            no_service_manager("systemctl", Some("Failed to connect to bus: No medium found")),
+            "No systemd user session here (systemctl: Failed to connect to bus: No medium found). Run `quietdeck-solo \
+             run` to run it in this terminal instead."
+        );
     }
 }

@@ -416,6 +416,18 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   or the person's real work after a check-in would never make the next idle news), and where Fleetlayer's turn exists it decides first: the person typing wakes the
   overseer even right after a check-in, and the deck's own message while a check-in is owed is that check-in
   (`overseer::person_started`). Tests in overseer.rs (1 December, the quietdeck features tab).
+- **Reading Gmail from a command-line tool: the Google Cloud OAuth client nobody mentions (9 Dec 2026, sc-11179,
+  sc-11180).** A stranger following solo's guide met gog's Google Cloud step only in gog's error: a project, the
+  consent screen, the Gmail API, a Desktop OAuth client and its JSON, 15 to 30 minutes the first time. Footguns: an
+  External app left in Testing gets refresh tokens that expire after seven days, so the agent loses Gmail every week
+  (publish the app on its Audience page; this doesn't send it for review, and an existing sign-in needs
+  `gog auth add … --force-consent` once); the consent page warns the app is unverified, since it's your own; gog moved
+  from steipete/gogcli to openclaw/gogcli. And `quietdeck-solo install` in a container (no systemd user session)
+  failed with a bare "No such file or directory": it now names systemctl and points at `quietdeck-solo run`. Tested:
+  the steps against gog's README, quickstart and command reference; a unit test for the message. Now: docs/solo.md
+  ("Sign gog in to your mail"), crates/quietdeck-solo/src/service.rs. Open: nobody has walked the Console steps on a
+  fresh Google account since; Google's Personal mode (one page, no consent screen, no expiry, one account per client)
+  may be shorter for a single account.
 
 ## Building Quietdeck while docspring-dev is down, and the phone app's build footguns
 
