@@ -5,6 +5,7 @@ import ai.quietdeck.mobile.app.AppModel
 import ai.quietdeck.mobile.app.Screen
 import ai.quietdeck.mobile.core.Document
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,7 +85,9 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -258,6 +262,15 @@ private fun KeptTabs(tabs: List<Tab>, chosen: Tab, screen: @Composable (Tab) -> 
     }
 }
 
+private val spinning = MutableStateFlow(false)
+
+/**
+ * Whether the activity spinner is on screen, fading in or out included: the screenshots wait until it's gone (App.kt's
+ * `drawn`). The model being quiet wasn't enough: on a slow runner the spinner was still fading out when the picture was
+ * taken (sc-10691, ios/sessions on 8 Dec 2026).
+ */
+val activitySpinning: StateFlow<Boolean> = spinning.asStateFlow()
+
 /**
  * The deck being asked something in the background: a small spinner beside the menu, shown for at least half a second
  * and faded out, so it never flickers.
@@ -266,20 +279,22 @@ private fun KeptTabs(tabs: List<Tab>, chosen: Tab, screen: @Composable (Tab) -> 
 @Composable
 private fun Activity(loading: StateFlow<Boolean>) {
     val busy by loading.collectAsState()
-    var shown by remember { mutableStateOf(false) }
+    // Its target is whether it's shown; it's on screen until its fade-out ends.
+    val visible = remember { MutableTransitionState(false) }
     var since by remember { mutableLongStateOf(0L) }
     LaunchedEffect(busy) {
         if (busy) {
             // A quick answer shows nothing at all.
             delay(250)
             since = Clock.System.now().toEpochMilliseconds()
-            shown = true
-        } else if (shown) {
+            visible.targetState = true
+        } else if (visible.targetState) {
             delay((500 - (Clock.System.now().toEpochMilliseconds() - since)).coerceAtLeast(0))
-            shown = false
+            visible.targetState = false
         }
     }
-    AnimatedVisibility(shown, enter = fadeIn(tween(200)), exit = fadeOut(tween(400))) {
+    LaunchedEffect(visible) { snapshotFlow { visible.targetState || visible.currentState || !visible.isIdle }.collect { spinning.value = it } }
+    AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(400))) {
         Spinner(size = 18.dp)
     }
 }

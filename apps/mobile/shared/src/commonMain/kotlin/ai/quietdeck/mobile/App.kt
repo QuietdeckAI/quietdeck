@@ -9,6 +9,7 @@ import ai.quietdeck.mobile.app.SignInSheet
 import ai.quietdeck.mobile.demo.DemoDeck
 import ai.quietdeck.mobile.ui.DeckTheme
 import ai.quietdeck.mobile.ui.Root
+import ai.quietdeck.mobile.ui.activitySpinning
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -50,18 +52,20 @@ fun App(arguments: List<String> = emptyList(), phone: Phone? = null) {
 
 /**
  * The screen is ready to photograph: it has drawn, the deck has answered at least once (a signed-in screen asks at
- * once; sign-in never does, so that wait gives up), and nothing has loaded for a second and a half, which also lets the
- * activity spinner fade out. One check of `busy` wasn't enough: a load that began during the wait after it left its
- * spinner in two pictures of three (sc-10691), and `busy` is false before the first load begins.
+ * once; sign-in never does, so that wait gives up), and for a second and a half nothing has loaded and the activity
+ * spinner hasn't been on screen. One check of `busy` wasn't enough: a load that began during the wait after it left its
+ * spinner in two pictures of three (sc-10691), and `busy` is false before the first load begins. Nor was the model's
+ * quiet alone: on a slow runner the spinner, which outlives its load by its fade, was still in a Sessions picture.
  */
 private suspend fun drawn(model: AppModel, folder: Folder) {
     repeat(2) { withFrameNanos {} }
     withTimeoutOrNull(5_000) { model.answers.first { it > 0 } }
     // At most 20 seconds of this: a picture with a spinner beats none.
+    val active = combine(model.busy, activitySpinning) { busy, spinning -> busy || spinning }
     withTimeoutOrNull(20_000) {
         do {
-            model.busy.first { !it }
-        } while (withTimeoutOrNull(1_500) { model.busy.first { it } } != null)
+            active.first { !it }
+        } while (withTimeoutOrNull(1_500) { active.first { it } } != null)
     }
     repeat(2) { withFrameNanos {} }
     folder.write("shot-ready", ByteArray(0))
