@@ -116,10 +116,7 @@ class AppModel(
     private val _toast = MutableStateFlow<Toast?>(null)
     val toast: StateFlow<Toast?> = _toast.asStateFlow()
 
-    /**
-     * What the outbox couldn't send (the deck refused it: the report or a card changed while it waited), in a toast
-     * that stays until the person taps it, above the ordinary one, so nothing they did vanishes unseen.
-     */
+    /** What the outbox couldn't send (the deck refused it), in a toast that stays until tapped, so nothing vanishes unseen. */
     private val _notSent = MutableStateFlow<Toast?>(null)
     val notSent: StateFlow<Toast?> = _notSent.asStateFlow()
 
@@ -127,10 +124,6 @@ class AppModel(
     private val _approving = MutableStateFlow(false)
     val approving: StateFlow<Boolean> = _approving.asStateFlow()
 
-    /**
-     * Answers in their undo window, by `doc/control`: sent when it ends, or at once when Approve All is pressed, and
-     * taken back with Undo until then (the web app's useUndoWindow).
-     */
     private val _loads = MutableStateFlow(0)
 
     /** Something being fetched from the deck in the background: the small spinner beside the menu. */
@@ -140,6 +133,7 @@ class AppModel(
     private val _answers = MutableStateFlow(0)
     val answers: StateFlow<Int> = _answers.asStateFlow()
 
+    /** Answers in their undo window, by `doc/control`: sent when it ends or on Approve All, taken back with Undo till then. */
     private val _pending = MutableStateFlow<Map<String, Pending>>(emptyMap())
     val pending: StateFlow<Map<String, Pending>> = _pending.asStateFlow()
     private val pendingJobs = mutableMapOf<String, Job>()
@@ -169,6 +163,9 @@ class AppModel(
 
     /** What's being fetched now, by key ([Fetching]). */
     private val inFlight = mutableMapOf<String, Fetching>()
+
+    /** Pings as notifications, registered while signed in (app/Pushing.kt). */
+    private val pushing = Pushing(phone, scope)
 
     /** Opens on the deck the phone signed in to last, if it still has its token. */
     fun start() {
@@ -244,7 +241,6 @@ class AppModel(
         val demo = (screen.value as? Screen.OnDeck)?.demo == true
         close()
         if (!demo) {
-            phone.secrets.write(TOKEN, null)
             forget()
             scope.launch {
                 try {
@@ -679,6 +675,7 @@ class AppModel(
         refresh()
         drain()
         if (!demo) listening = scope.launch { listen(client) }
+        if (!demo) pushing.refresh(client)
     }
 
     /** The event stream, opened again after it drops (1, 2, 4… up to 30 seconds), with a refresh each time it's back. */
@@ -726,7 +723,6 @@ class AppModel(
 
     private fun signedOut() {
         close()
-        phone.secrets.write(TOKEN, null)
         forget()
         _screen.value = Screen.SignedOut(phone.settings.read(ADDRESS).orEmpty(), "This phone was signed out of the deck. Sign in again.")
     }
@@ -734,8 +730,10 @@ class AppModel(
     /** Stops talking to the deck and keeps what's on the phone, as the app closing does (tests). */
     internal fun closeForTests() = close()
 
-    /** Signed out: nothing the deck showed stays on the phone, and the outbox can't be sent any more. */
+    /** Signed out: the token and nothing the deck showed stay on the phone, the outbox can't be sent, no more pings. */
     private fun forget() {
+        phone.secrets.write(TOKEN, null)
+        pushing.forget()
         Cache.clear(phone.files)
         phone.files.remove(OutboxFile.FILE)
         // A copy being written off the main thread as the phone signed out can land after that: clear again once it has
@@ -746,6 +744,7 @@ class AppModel(
     private fun close() {
         listening?.cancel()
         listening = null
+        pushing.stop()
         events.cancel()
         inFlight.clear()
         draining?.cancel()

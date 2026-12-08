@@ -1,5 +1,6 @@
 package ai.quietdeck.mobile.app
 
+import ai.quietdeck.mobile.core.PushPlatform
 import io.ktor.client.HttpClient
 
 /**
@@ -22,6 +23,9 @@ interface Phone {
     val files: Folder
 
     fun http(): HttpClient
+
+    /** Pings as notifications (core/Push.kt): null where the app doesn't get them (Android for now, tests). */
+    val push: PushPlatform? get() = null
 }
 
 /** Small values kept on the phone, by name; null forgets one. */
