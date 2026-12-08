@@ -600,19 +600,6 @@ async fn an_executor_error_fails_the_action_and_sends_one_report() {
 }
 
 #[tokio::test]
-async fn stop_mid_batch_leaves_the_rest_unrun() {
-    let h = harness(
-        vec![released(1, json!([archive("t1")]), json!({})), released(2, json!([archive("t2")]), json!({}))],
-        "",
-    )
-    .await;
-    h.deck.stopped.lock().unwrap().insert(20);
-    let out = h.runner.process().await.unwrap();
-    assert_eq!((out.done, out.stopped), (1, 1));
-    assert_eq!(h.calls_to("tools.google.gmail.modify").len(), 1);
-}
-
-#[tokio::test]
 async fn eligibility_is_config() {
     let h = harness(vec![released(1, json!([archive("t1")]), json!({}))], "eligible: [draft, story]\n").await;
     h.runner.process().await.unwrap();
@@ -1294,6 +1281,7 @@ async fn a_board_is_found_whatever_the_case_of_its_name() {
     assert_eq!(created[0]["workflow_state_id"], json!(500000008), "the engineering board's IDs");
 }
 
+mod batch;
 mod leases;
 
 #[test]

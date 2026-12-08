@@ -675,3 +675,15 @@ so it beats a box's own `text-sm`), `overscroll-behavior: none` on the page, `in
 Android's keyboard pushes the bottom bar up, and the apple-mobile-web-app meta tags. Pinch zoom stays: never
 `maximum-scale` or `user-scalable=no`. Tested: VisualCI's 390 screens differ only in their text boxes; not yet on an
 iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
+
+- **Carrying out a batch of approved mail actions quickly without losing per-action results (9 Dec 2026, sc-11154).**
+  After Approve All the runner archived one thread at a time (a thread read for the freshness check, then a change),
+  and the person watching Gmail thought it had stopped. Solved: the thread reads, and every card whose actions are all
+  simple label changes (archive, mark read, label, not spam), go 8 at a time, while forwards and session starts still
+  run one at a time in order; each card still starts its actions with the deck and reports its own results. Footguns:
+  Gmail's `batchModify` (gog's `gmail batch modify`) takes message IDs, not threads, so it would miss a message that
+  arrived after the check, and it fails as a whole, so one bad thread can't fail alone; gog's multi-ID thread commands
+  (`gmail archive --thread`, `gmail labels modify`) loop over the threads in turn, no faster than separate calls; and
+  the Executor backend holds one MCP connection under a lock, so its calls still run one at a time. Tested: a
+  stand-in backend at 300 ms a call on a paused clock (10 archives: see the commit), a failing archive failing alone,
+  forwards keeping their order. Now: crates/quietdeck-node/src/runner/carry.rs. Open: Executor calls side by side.
