@@ -47,7 +47,7 @@ document).
 - **Labels in the UI, sentences in the docs.** No marketing adjectives on product screens.
 - **The homepage says what you get, not how it works** (Nathan, 30 Nov 2026: "show the value, not how it works").
   Rules, stages and thresholds go in the docs.
-- **A session is named as Nathan sees it:** the tab name in the ink colour, with `@machine` in neutral grey, in sans.
+- **A session is named as the person sees it:** the tab name in the ink colour, with `@machine` in neutral grey, in sans.
   Mono only when it's a command or a path.
 
 ## The system
@@ -102,15 +102,30 @@ reason in its commit and a row here.
 | `Select` | Picking one value of several | Never a native `<select>` (`scripts/lint select`). `size="sm"` beside small buttons |
 | `Switch` | A setting that's on or off | Takes effect at once, with no Save button |
 | `DropdownMenu` | A menu of actions on one thing (a card's, a session's) | Not for choosing a value: that's `Select` |
-| Toast (`notify` in `web/src/lib/notes.ts`) | Every notice, error and "Sent." | Sticky ones (a lasting condition, with its one action) top right under the header; timed ones bottom right, under the sticky ones on a phone. At most 4 |
-| Card | One thing to approve or answer | Rule border, `--radius-md`, no shadow |
+| Toast (`notify` in `web/src/lib/notes.ts`) | Every notice, error and "Sent." | A timed toast never claims more than happened. Sticky ones (a lasting condition, with its one action) top right under the header; timed ones bottom right, under the sticky ones on a phone. At most 4 |
+| Card | One thing to approve or answer | Rule border, `--radius-md`, no shadow. One that acts as the person shows exactly what it will send (below) |
+
+## Feedback, honesty and trust
+
+Quietdeck acts for its person: it sends mail, replies and approves as them. So what it says about that has to be true.
+
+- **"Sent." only once the other side has it.** Until then it's "Sending…". A failure is "Not sent", with the reason and
+  Retry. The same goes for Approved, Saved and Answered.
+- **Feedback matches the wait.** Nothing for an instant change; the button's own busy state for a second or two; for
+  longer, a sticky toast that says what's happening and becomes the result.
+- **Nothing typed is lost.** A draft (an answer, a chat message, a rule being edited) survives a reload, a restart, a
+  lapsed sign-in and a dropped connection. What couldn't be sent waits in the outbox and says so.
+- **A card that acts as the person shows exactly what it will send** (the recipient, the subject and the full text) in
+  Quietdeck's own frame. Text that came from outside (an email, a webhook, another agent's message) is marked as
+  outside data and never styled as Quietdeck's own words or controls. That keeps the Inbox safe from a crafted email.
+- **Real numbers or none:** counts, times and progress come from the deck, never estimates dressed as facts.
 
 ## Limits
 
 - **Navigation:** at most about 7 tabs at one level. Today there are more (Inbox, Work, Status, Focus, Drafts, Sent,
   Sessions, History, Rules, Settings), and that's debt: a new screen goes under an existing tab or Settings, and a
   change to the header should leave fewer tabs.
-- **Product screens:** what needs Nathan fits the first screen at 1440x900 and at 390 wide.
+- **Product screens:** what needs the person fits the first screen at 1440x900 and at 390 wide.
 - **Words on a screen:** short explanatory sentences only where something would otherwise be misread. Nathan cuts the
   rest ("They come in when you stop reading." was removed).
 - **No uppercase eyebrow labels over headings.**
@@ -147,7 +162,8 @@ Run it before calling a visible change done, and say in the commit or PR that yo
 5. One string on every surface: web, phone, site and CLI.
 6. Counted: steps, fields, waits and new words are in the commit, and none grew.
 7. Subtracted: the commit says what was removed.
-8. Within the limits: no new tab, one of each component, mono only for code, notices as toasts.
+8. Within the limits and honest: no new tab, one of each component, mono only for code, notices as toasts, "Sent." only
+   once it has been.
 9. The real product is the picture (screenshots from the demo deck, never mock art).
 10. Looked at, not assumed: screenshots at 390 and 1440, light and dark.
 11. Held next to a reference (the same kind of screen from a product that does it well), with the difference noted.
