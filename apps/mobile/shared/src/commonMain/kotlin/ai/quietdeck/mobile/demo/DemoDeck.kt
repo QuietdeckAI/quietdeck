@@ -271,12 +271,12 @@ object DemoDeck {
             document_id = 2,
             markdown = """
                 # Decisions
-                1. **billing** asks whether to refund Harbour Lights' December charge in full (${'$'}400).
+                1. **billing asks whether to refund Harbour Lights' December charge in full (${'$'}400).**
                    On the Questions page: q_12.
                    <Session name="billing@server"/>
 
                 # Needs you
-                1. **website** has the new pricing page's PR waiting for your review. CI is green.
+                1. **website has the new pricing page's PR waiting for your review.** CI is green.
                    On the Questions page: q_13.
                    <Session name="website@server"/>
 
@@ -284,7 +284,7 @@ object DemoDeck {
                 - **Renew the code-signing certificate** (due today)
 
                 ## FYI
-                - **docs** finished the webhooks guide.
+                - docs finished the webhooks guide.
             """.trimIndent(),
             posted_by = SessionRef(node = "server", tab = "overseer"),
             updated_at = AT,

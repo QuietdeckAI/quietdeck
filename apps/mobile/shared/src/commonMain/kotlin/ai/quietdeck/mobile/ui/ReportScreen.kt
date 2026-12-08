@@ -51,11 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -286,22 +283,17 @@ private fun BlockView(block: Block, first: Boolean, inbox: Inbox, actions: Actio
 }
 
 /**
- * A Work entry's session (`<Session name="tab@node"/>`), as the web app names it: the terminal symbol, its tab in ink
- * and `@machine` in grey. The web app's menu on it (Park, Snooze, Ignore) isn't on the phone yet.
+ * A Work entry's session (`<Session name="tab@node"/>`), as the web app shows it: the terminal symbol and "on <machine>".
+ * The entry's own text names the session. The web app's menu on it (Park, Snooze, Ignore) isn't on the phone yet.
  */
 @Composable
 private fun SessionName(address: String) {
     val colours = Deck.colours
-    val tab = address.substringBeforeLast('@')
-    val node = address.substringAfterLast('@')
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Symbol(Symbols.terminal, colours.muted, size = 15.dp)
         BasicText(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = colours.ink)) { append(tab) }
-                withStyle(SpanStyle(color = colours.neutral)) { append("@$node") }
-            },
-            style = Type.small,
+            "on ${address.substringAfterLast('@')}",
+            style = Type.small.copy(color = colours.muted),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

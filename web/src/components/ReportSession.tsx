@@ -1,10 +1,11 @@
 // A Work entry's session line, `<Session name="tab@node"/>` (sc-11232): Work is status only, and this names the session
-// an entry is about. The report shows its name with its menu; the Parked part and History show the name alone.
+// an entry is about. The report shows "on <machine>" with the session's menu; the Parked part and History show the words
+// alone. The entry's own text names the session, so the tab@node address shows only in the menu.
 import { SessionMenu } from "@/components/SessionMenu";
 import { splitAddress } from "@/lib/documents";
 
 /**
- * `<Session name="tab@node"/>` under an entry: the session it's about, by name, with its menu (summary, Open
+ * `<Session name="tab@node"/>` under an entry: "on <machine>", the session's menu (summary, Open
  * transcript, Park, Snooze, Ignore). `about` is the entry's headline, added by withSessionTags for Park's note.
  */
 export function Session({ name, about }: { name?: string; about?: string }) {
@@ -16,14 +17,13 @@ export function Session({ name, about }: { name?: string; about?: string }) {
   );
 }
 
-/** A session line where nothing can be pressed (History, the Parked part): its name alone. */
+/** A session line where nothing can be pressed (History, the Parked part): "on <machine>" alone. */
 export function SessionName({ name }: { name?: string }) {
   const at = name ? splitAddress(name) : null;
   if (!at) return null;
   return (
-    <span className="report-session flex text-sm">
-      <span className="text-ink">{at.tab}</span>
-      <span className="text-neutral">@{at.node}</span>
+    <span className="report-session flex text-sm text-muted" title={name}>
+      on {at.node}
     </span>
   );
 }

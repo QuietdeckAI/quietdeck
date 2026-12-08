@@ -48,7 +48,8 @@ document).
 - **The homepage says what you get, not how it works** (Nathan, 30 Nov 2026: "show the value, not how it works").
   Rules, stages and thresholds go in the docs.
 - **A session is named as the person sees it:** the tab name in the ink colour, with `@machine` in neutral grey, in sans.
-  Mono only when it's a command or a path.
+  Mono only when it's a command or a path. Name it once: a Work entry's title names the session in plain sans, and the
+  `<Session>` line under it says only "on machine" beside the terminal icon, with the session's menu.
 
 ## The system
 

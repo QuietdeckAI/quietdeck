@@ -53,8 +53,8 @@ and the overseer prunes it as it goes.
 
 ## Each entry is a session
 
-Most entries are about one agent session, and end with a line naming it: the session's tab and machine, which opens its
-menu. The menu shows Fleetlayer's summary of what the session is doing, with **Open transcript**, **Park**, **Snooze
+Most entries are about one agent session: its title names the session, and a line under it says which machine it's on
+("on laptop"), which opens the session's menu. The menu shows Fleetlayer's summary of what the session is doing, with **Open transcript**, **Park**, **Snooze
 until…** and **Ignore this session**. The overseer writes that line as `<Session name="tab@machine"/>` under the entry.
 
 ## Parking

@@ -65,7 +65,7 @@ function useSessionAt(address: string): SessionRow | undefined {
 /**
  * A session's menu: the session by name (tab@node), Fleetlayer's summary of it, Open transcript, and the person's marks:
  * park it, snooze it, ignore it. Its trigger is the terminal icon, or with `named` (a Work entry's `<Session>` line)
- * the icon and the session's name: the tab in ink, `@machine` in grey.
+ * the icon and "on <machine>": the entry's text names the session already, so the address shows only in the menu.
  */
 export function SessionMenu({
   session: address,
@@ -103,12 +103,7 @@ export function SessionMenu({
           }
         >
           <SquareTerminal />
-          {named && (
-            <span className="min-w-0 truncate">
-              <span className="text-ink">{at.tab}</span>
-              <span className="text-neutral">@{at.node}</span>
-            </span>
-          )}
+          {named && <span className="min-w-0 truncate">on {at.node}</span>}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" className="max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
