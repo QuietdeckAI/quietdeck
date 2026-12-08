@@ -76,7 +76,7 @@ runs as you, so an email that fooled it could make it act on its own. Quietdeck 
 ## Two ways to run it
 
 - **Quietdeck solo, on one computer.** One program on your Mac or Linux machine. It reads Gmail through gog
-  (https://github.com/steipete/gogcli), runs Claude Code as the agent, and carries out archives, labels and drafts.
+  (https://github.com/openclaw/gogcli), runs Claude Code as the agent, and carries out archives, labels and drafts.
   Your mail never passes through anyone else's server. https://quietdeck.ai/docs/solo.md
 - **Quietdeck on your own server, for all your agents.** The full Quietdeck connects agent sessions on every machine you
   use. Approve All forwards work to them, resumes and starts sessions, and Work and Status follow every session on

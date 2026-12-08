@@ -60,7 +60,7 @@ those two types out and the runner sees new mail only, and never notices you arc
 
 ### Through gog
 
-[gog](https://github.com/steipete/gogcli) is what solo uses, and what `runner.mail: gog` selects in the full deck. Its
+[gog](https://github.com/openclaw/gogcli) is what solo uses, and what `runner.mail: gog` selects in the full deck. Its
 `gmail history` command asks Gmail for new messages only, and prints bare message IDs: no labels, no archives, no
 deletions. So the runner finds threads that left by listing the whole inbox and comparing listings:
 

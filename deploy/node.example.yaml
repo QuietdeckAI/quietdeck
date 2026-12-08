@@ -30,7 +30,7 @@ programs:
 # ${...} names a value: account.address, account.<var>, action.<field>, card.<field>, board.<field>, and for the mail
 # watch history_id, page_token and message_id. See docs/executor.md.
 #
-# Without Executor: `mail: gog` runs the user's own gog CLI (github.com/steipete/gogcli), already signed in with
+# Without Executor: `mail: gog` runs the user's own gog CLI (github.com/openclaw/gogcli), already signed in with
 # `gog auth add you@example.com --services gmail`, for every mail tool below that isn't set, so the runner section
 # needs only the agent and the accounts:
 #
