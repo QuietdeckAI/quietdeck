@@ -4,8 +4,8 @@
 1146 crates/quietdeck-cli/src/main.rs
 903 crates/quietdeck-node/src/runner/gog.rs
 890 crates/quietdeck-node/src/runner/mail.rs
-1577 crates/quietdeck-node/src/runner/mod.rs
-1384 crates/quietdeck-node/src/runner/tests.rs
+1548 crates/quietdeck-node/src/runner/mod.rs
+1372 crates/quietdeck-node/src/runner/tests.rs
 1058 crates/quietdeck-server/src/api.rs
 849 crates/quietdeck-server/src/board.rs
 962 crates/quietdeck-server/src/openapi.rs

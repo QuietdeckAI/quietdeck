@@ -9,6 +9,7 @@
 //!   payload differs from the one released.
 //! - It tells the agent what it handed over and what failed, and never wakes it for a batch it carried out whole.
 
+mod carry;
 mod config;
 mod deck;
 mod due;
@@ -28,7 +29,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use quietdeck_types::action::{Action, SessionOp, SessionRef, StoryOp};
-use quietdeck_types::card::{ActionRecord, ActionReport, ActionResult, ActionStatus, DecisionKind, Released};
+use quietdeck_types::card::{ActionRecord, ActionStatus, DecisionKind, Released};
 use quietdeck_types::directory::SessionStart;
 use quietdeck_types::node::{Handoff, RunnerInfo, SendAsCheck};
 use quietdeck_types::reading::{HoldVerdict, ItemFacts};
@@ -167,6 +168,9 @@ pub struct BatchOutcome {
     pub failed: usize,
     pub stopped: usize,
 }
+
+/// The threads a batch read, by (account, thread ID).
+type Threads = HashMap<(String, String), ThreadMeta>;
 
 /// A thread's message IDs and labels, for the freshness checks.
 #[derive(Debug, Clone, Default)]
@@ -422,7 +426,13 @@ impl Runner {
 
     // --- Sorting --------------------------------------------------------------------------------------------------
 
-    async fn sort_one(&self, r: &Released, threads: &mut HashMap<(String, String), ThreadMeta>) -> Sorted {
+    /// `unread`: threads [`Runner::read_threads`] couldn't read, with why (read once, not again here).
+    async fn sort_one(
+        &self,
+        r: &Released,
+        threads: &mut Threads,
+        unread: &HashMap<(String, String), String>,
+    ) -> Sorted {
         if r.decision.kind == DecisionKind::Adjust || r.decision.text.is_some() {
             return handoff("adjustment text");
         }
@@ -477,7 +487,11 @@ impl Runner {
             if let Some((account, thread_id)) = thread_of(a) {
                 let key = (account.to_string(), thread_id.to_string());
                 if !threads.contains_key(&key) {
-                    match self.thread_meta(account, thread_id).await {
+                    let read = match unread.get(&key) {
+                        Some(e) => Err(e.clone()),
+                        None => self.thread_meta(account, thread_id).await,
+                    };
+                    match read {
                         Ok(m) => {
                             threads.insert(key.clone(), m);
                         }
@@ -704,10 +718,11 @@ impl Runner {
             return Ok(out);
         }
         let mut threads: HashMap<(String, String), ThreadMeta> = HashMap::new();
+        let unread = self.read_threads(&taken, &mut threads).await;
         let mut claims = Vec::new();
         let mut handoffs = Vec::new();
         for r in &taken {
-            match self.sort_one(r, &mut threads).await {
+            match self.sort_one(r, &mut threads, &unread).await {
                 Sorted::Claim => claims.push(r.decision.id),
                 Sorted::Handoff { reason, no_handler } => {
                     handoffs.push(Handoff { decision_id: r.decision.id, reason, no_handler });
@@ -717,7 +732,7 @@ impl Runner {
         let held = self.deck.sort(claims, handoffs.clone()).await?;
         out.handed = handoffs.iter().map(|h| (h.decision_id, h.reason.clone())).collect();
         // Hand-offs go to the agent first, so it works on them while the runner carries out the rest (a batch of
-        // archives can take a minute), instead of waiting for the whole batch.
+        // archives still takes a while), instead of waiting for the whole batch.
         // Each agent hears about its own cards only.
         let mut by_agent: Vec<(SessionRef, Vec<String>)> = vec![];
         for h in &handoffs {
@@ -742,58 +757,14 @@ impl Runner {
             }
         }
         // Failures, by the agent whose card failed.
-        let mut failures: Vec<(SessionRef, String)> = Vec::new();
-        let mut attempted = 0usize;
-        for r in taken.iter().filter(|r| held.contains(&r.decision.id)) {
-            out.claimed.push(r.decision.id);
-            let mut reports = Vec::new();
-            // Sessions this card started or resumed, by (node, tab): a forward to one waits for it.
-            let mut opened: HashMap<(String, String), Result<(), String>> = HashMap::new();
-            for rec in released_actions(r) {
-                let started = match self.deck.start(rec.id).await {
-                    Ok(s) => s,
-                    Err(e) => {
-                        // Stopped, or no longer ours: don't run it.
-                        tracing::info!(action = rec.id, error = %e, "the deck refused to start an action");
-                        out.stopped += 1;
-                        continue;
-                    }
-                };
-                attempted += 1;
-                let result = if started.action != rec.action || started.card_version != rec.card_version {
-                    Err("the action's payload changed after it was released: not run".to_string())
-                } else {
-                    self.run_in_card(r, &rec.action, &threads, &mut opened).await
-                };
-                match result {
-                    Ok(outcome) => {
-                        out.done += 1;
-                        reports.push(ActionReport {
-                            action_id: rec.id,
-                            result: ActionResult::Done { outcome: Some(outcome) },
-                        });
-                    }
-                    Err(error) => {
-                        out.failed += 1;
-                        failures.push((
-                            r.card.posted_by.clone(),
-                            format!(
-                                "{} of '{}' ({}): {error}. Card c_{} is waiting with Retry.",
-                                describe(&rec.action),
-                                r.card.input.subject,
-                                self.cfg.account_label(&r.card.input.account),
-                                r.card.id
-                            ),
-                        ));
-                        reports.push(ActionReport { action_id: rec.id, result: ActionResult::Failed { error } });
-                    }
-                }
-            }
-            if !reports.is_empty()
-                && let Err(e) = self.deck.report(reports).await
-            {
-                tracing::warn!(error = %e, card = r.card.id, "reporting results to the deck");
-            }
+        let claimed: Vec<&Released> = taken.iter().filter(|r| held.contains(&r.decision.id)).collect();
+        out.claimed = claimed.iter().map(|r| r.decision.id).collect();
+        let (mut failures, mut attempted) = (vec![], 0usize);
+        for run in self.carry_out(&claimed, &threads).await {
+            (out.done, out.failed, out.stopped) =
+                (out.done + run.done, out.failed + run.failed, out.stopped + run.stopped);
+            attempted += run.attempted;
+            failures.extend(run.failures);
         }
         let mut posters: Vec<SessionRef> = vec![];
         for (p, _) in &failures {
