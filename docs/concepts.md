@@ -9,7 +9,7 @@ they differ, it says so.
 
 - **The deck** keeps the cards, the report, the rules and the history, and serves the Inbox. In
   [Quietdeck solo](solo.md) it's part of the one program on your computer. In the full Quietdeck it's a container on a
-  server of your own ([Getting started](getting-started.md)).
+  server of your own ([Run your own deck](run-your-own-deck.md)).
 - **The runner** is plain code, not a model. It watches your mailbox, wakes the agent when mail arrives, and carries
   out the actions you approve that it can do by itself: archive, label, mark read, save a draft. It's the only part
   that changes your mail.
@@ -82,7 +82,7 @@ By default nothing happens without you. A **rule** approves a kind of action in 
 these senders", "forward build failures to the agent that owns the build". In the full deck, two things must both allow
 an automatic action: a rule you made on the **Rules** screen, and the project's policy in `deck.yaml`. An automatic
 action still shows in the Inbox, in a timeline of what was done without asking, and Approve All marks it seen.
-[Automatic actions](getting-started.md#automatic-actions-rules-and-policies) has the details. Solo has no rules yet:
+[Automatic actions](run-your-own-deck.md#automatic-actions-rules-and-policies) has the details. Solo has no rules yet:
 every card waits for you.
 
 ## Leases

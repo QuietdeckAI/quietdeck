@@ -126,7 +126,7 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   credentials or repos may share its user; its own node and herdr; how other sessions reach it. Now:
   `docs/drafts/homeserver-guides.md`, the homeserver repo's agents VM role.
 - ~~**While you read the Inbox, nothing new lands.**~~ Written: `docs/guides/while-you-read.md`. Presence, held wake-ups, "while I'm reading" rules (RE2), toasts,
-  Approve All's ten-second settle window. Now: `docs/getting-started.md` (a paragraph), commit 3b8de63. Needs a full
+  Approve All's ten-second settle window. Now: `docs/run-your-own-deck.md` (a paragraph), commit 3b8de63. Needs a full
   guide with the reasoning: a page that changes under the person is how a wrong approval happens.
 - ~~**Archiving in Gmail yourself keeps the report in step.**~~ Written: `docs/guides/archive-in-gmail.md`. Mail archived or deleted on a phone or in the browser
   leaves the inbox, the runner confirms each thread has really gone (every message, not one), the deck resolves the

@@ -10,7 +10,7 @@ You change what you'd do differently and approve. Nothing touches your mail unti
 [How solo keeps your mail safe](docs/solo-security.md).
 
 **Then, a deck for all your agents**: the full Quietdeck runs a deck on a server of your own and connects agent
-sessions on every machine you use. See [Getting started](docs/getting-started.md).
+sessions on every machine you use. See [Run your own deck](docs/run-your-own-deck.md).
 
 **Docs: [quietdeck.ai](https://quietdeck.ai)** (built from [`docs/`](docs/) by [`site/`](site/)) · for agents:
 `llms.txt` on the site.

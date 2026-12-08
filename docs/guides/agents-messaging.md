@@ -6,7 +6,7 @@ another hands a job on to the agent that owns that code. On one machine Claude C
 
 This guide is about the way in that goes wrong, and the two commands that replace it.
 
-It assumes a deck and a node on each machine, as in [Getting started](../getting-started.md). The examples use a
+It assumes a deck and a node on each machine, as in [Run your own deck](../run-your-own-deck.md). The examples use a
 `billing` tab on a machine called `laptop` and an `infra` tab on `build-server`.
 
 ## What went wrong
@@ -85,7 +85,7 @@ A Claude Code session started with `--dangerously-skip-permissions` holds messag
 person to approve, unless `~/.claude/settings.json` on that machine has `"crossSessionInbound": "accept"`. Until then,
 every Quietdeck message waits in the tab behind a "Deliver / Deny" dialog. herdr shows that session as idle, so it's
 easy to miss. That setting also accepts messages from any process of the same user that can read the session's key
-file; decide whether that's right for your machine. [Getting started](../getting-started.md) covers it.
+file; decide whether that's right for your machine. [Run your own deck](../run-your-own-deck.md) covers it.
 
 ## Quietdeck's own herdr fallback
 

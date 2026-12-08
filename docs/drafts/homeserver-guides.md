@@ -75,7 +75,7 @@ that you can type in it and scroll back from the laptop.
 
 ### The runner
 
-Install the Quietdeck node on the VM (Getting started) and switch its runner on
+Install the Quietdeck node on the VM (Run your own deck) and switch its runner on
 for the `email triage` tab in `node.yaml`. The runner watches Gmail through
 Executor with its own token, wakes the tab when mail arrives, and carries out
 what you approve. The node also writes that machine's session summaries to the

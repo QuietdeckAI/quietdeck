@@ -79,7 +79,7 @@ sets them in its own `node.yaml`.
 
 You make rules yourself, on the Rules screen. An agent can list them (`quietdeck rules list`) and ask to use one for
 a card (`quietdeck card add card.json --auto --grant g_3`), but it can't create or change one. The project's policy in
-`deck.yaml` caps what any rule can allow. [Automatic actions](../getting-started.md#automatic-actions-rules-and-policies)
+`deck.yaml` caps what any rule can allow. [Automatic actions](../run-your-own-deck.md#automatic-actions-rules-and-policies)
 covers both.
 
 When a session ends, its rules are archived. A later card that forwards to a new session in the same tab offers to

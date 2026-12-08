@@ -10,7 +10,7 @@ the messages. The triage agent is woken for them like it is for new mail, reads 
 about them. It never holds a Matrix token.
 
 This guide assumes a deck, a node on each machine and the runner waking a triage agent, as in
-[Getting started](../getting-started.md), on [Fleetlayer](with-fleetlayer.md). Without Fleetlayer, anything that can
+[Run your own deck](../run-your-own-deck.md), on [Fleetlayer](with-fleetlayer.md). Without Fleetlayer, anything that can
 send an HTTP request (a bot, Alertmanager, Gatus) can reach an agent through a Fleetlayer webhook endpoint: see
 [Send alerts to the agent that owns them](alerts-to-owners.md).
 

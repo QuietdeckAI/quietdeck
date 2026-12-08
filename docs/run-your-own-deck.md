@@ -1,4 +1,4 @@
-# Getting started
+# Run your own deck
 
 Quietdeck has three parts:
 

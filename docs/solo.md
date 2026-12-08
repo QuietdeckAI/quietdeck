@@ -1,4 +1,4 @@
-# Quietdeck solo
+# Getting started
 
 Quietdeck solo runs on your own computer and helps with your email: an AI agent reads what arrives, writes a short
 report of what needs you, drafts replies and proposes what to archive. You read the report in your browser, change
@@ -144,6 +144,10 @@ something in it within a minute or two. After that, new mail is triaged as it ar
 Until the first report arrives, the empty Inbox offers **Try it with sample mail**: made-up emails to approve, which send
 nothing. **Clear samples** takes them away, and so does the first real report.
 
+Sample mail needs neither gog nor Claude Code. To look around before you set them up, run
+`quietdeck-solo init --account personal=you@gmail.com`, then `quietdeck-solo run`, and `quietdeck-solo open` in another
+terminal.
+
 ## Using it
 
 The report starts with what needs you, numbered, then the routine mail grouped under headings, ending with one
@@ -197,4 +201,4 @@ Solo is the smallest Quietdeck: one computer, Gmail, one agent, and the Inbox's 
 (a reply stays a draft you send yourself) or forward it to other agents, start other agent sessions, or create tickets or calendar events. Its agent is Claude
 Code: Codex can't be limited the same way yet ([why](solo-security.md#why-the-agent-is-claude-code-not-codex)). The full
 Quietdeck, with a deck on a server and agents on several machines, is in
-[Getting started](getting-started.md).
+[Run your own deck](run-your-own-deck.md).

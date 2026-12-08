@@ -216,4 +216,4 @@ has the fix.
   [crates/quietdeck-node/src/config.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-node/src/config.rs)
 - The runner delivering only to a tab on its own node:
   [crates/quietdeck-node/src/runner/deck.rs](https://github.com/QuietdeckAI/quietdeck/blob/main/crates/quietdeck-node/src/runner/deck.rs)
-- Enrolling and running a node: [Getting started](../getting-started.md#enrol-a-machine)
+- Enrolling and running a node: [Run your own deck](../run-your-own-deck.md#enrol-a-machine)
