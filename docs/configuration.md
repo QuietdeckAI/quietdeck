@@ -22,7 +22,7 @@ Durations are written `30s`, `2m`, `1h`, or a plain number of seconds.
 ## node.yaml
 
 `quietdeck node enroll` writes the first version, with the `node:` section filled in
-([Enrol a machine](getting-started.md#enrol-a-machine)). Everything else is optional. A working example is in
+([Enrol a machine](run-your-own-deck.md#enrol-a-machine)). Everything else is optional. A working example is in
 [`deploy/node.example.yaml`](https://github.com/QuietdeckAI/quietdeck/blob/main/deploy/node.example.yaml).
 
 ### node: the deck connection
@@ -37,7 +37,7 @@ Durations are written `30s`, `2m`, `1h`, or a plain number of seconds.
 ### sessions
 
 Arguments for the sessions the deck starts or resumes on this machine. Permission flags come only from here, never
-from the deck or a card ([Starting, resuming and closing sessions](getting-started.md#starting-resuming-and-closing-sessions)).
+from the deck or a card ([Starting, resuming and closing sessions](run-your-own-deck.md#starting-resuming-and-closing-sessions)).
 
 | Key | Type | Default | What it does |
 |---|---|---|---|
@@ -55,7 +55,7 @@ from the deck or a card ([Starting, resuming and closing sessions](getting-start
 ### summaries
 
 Retired. The node no longer writes session summaries: Fleetlayer's summaries plugin does ([Session
-summaries](getting-started.md#session-summaries)). A node still starts with a `summaries:` section and ignores it,
+summaries](run-your-own-deck.md#session-summaries)). A node still starts with a `summaries:` section and ignores it,
 with a warning in its log when the section turns summaries on.
 
 ### usage
@@ -197,14 +197,14 @@ The deck reads it when it starts. A missing file means every default. An example
 | `accounts[].address` | string | | The mailbox address, so "View email" can open a card's thread in Gmail. Optional. |
 | `boards` | list of strings | `[]` | The board names stories can go to. The runner's `boards` maps each to your tracker's IDs. |
 | `tasks.label` | string | | Your own task board's label. |
-| `pings.weekly_budget` | number | `10` | How many pings a week before the Rules screen shows you're over. Nothing is ever held back ([Pings on your phone](getting-started.md#pings-on-your-phone)). |
+| `pings.weekly_budget` | number | `10` | How many pings a week before the Rules screen shows you're over. Nothing is ever held back ([Pings on your phone](run-your-own-deck.md#pings-on-your-phone)). |
 | `triage.node` | string | | With `tab`: who gets your comments on the deck's own timeline entries. Usually your triage tab. |
 | `triage.tab` | string | | That session's tab. |
 | `leases` | map | | Retired: leases moved to Fleetlayer. Still read, with a warning in the log: `leases.fallback` counts as `triage` when that isn't set, and `heavy_build_slots` is ignored. |
 | `projects.<name>.dirs` | list of paths | `[]` | The working directories in this project. `~` works. A session belongs to the project with the longest matching directory. |
 | `projects.<name>.accounts` | list of strings | `[]` | Accounts in this project, for actions on no session. |
 | `session_starts_per_day` | number or `null` | `3` | Automatic resumes and new sessions (`resume`, `new_session` under a rule) allowed in any 24 hours. `null` for no cap, when Fleetlayer decides them (its `session.start` grant and policy limits, [With Fleetlayer](guides/with-fleetlayer.md#automatic-starts-by-the-runner)). |
-| `projects.<name>.automatic` | list of action types | `[]` | The action types the project's policy lets run automatically, under a rule you granted. Adding `reply` works but logs a warning ([Automatic actions](getting-started.md#automatic-actions-rules-and-policies)). |
+| `projects.<name>.automatic` | list of action types | `[]` | The action types the project's policy lets run automatically, under a rule you granted. Adding `reply` works but logs a warning ([Automatic actions](run-your-own-deck.md#automatic-actions-rules-and-policies)). |
 | `status.checkins` | bool | `false` | Whether the deck checks in with agents whose Status board row is stale: a session that's working, or did real work in the last `every_minutes`, whose row is older than that and that wasn't asked in that time. Never one blocked on a prompt, or while you're away or asleep (Fleetlayer presence). Turn it on once every node's CLI has `quietdeck status`. |
 | `status.every_minutes` | number | `30` | How old a row may get, and how recent a session's last real work must be, before a check-in. Answering a check-in doesn't count as work. |
 | `status.skip_tabs` | list of strings | `[]` | Tabs that aren't real work: one-off jobs, and test rigs that sit at prompts on purpose. They get no check-ins and no row on the Status board, and the overseer watch doesn't name them. A name ending in `*` matches every tab starting with the rest (`say-rig-*`). |

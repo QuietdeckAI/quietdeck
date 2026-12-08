@@ -5,7 +5,7 @@ permission prompt, one finished an hour ago and wants wrapping up, and one asked
 **overseer** is an agent that watches them for you and keeps the [Work](../work.md) tab: what needs you at the top,
 progress and completions underneath, and the session each entry is about.
 
-This guide assumes a full deck with a runner and a triage agent already working ([Getting started](../getting-started.md)),
+This guide assumes a full deck with a runner and a triage agent already working ([Run your own deck](../run-your-own-deck.md)),
 and sessions that run through [Fleetlayer](with-fleetlayer.md). Fleetlayer tells the deck when a
 session goes idle or stops on a prompt.
 

@@ -81,14 +81,16 @@ runs as you, so an email that fooled it could make it act on its own. Quietdeck 
 - **Quietdeck on your own server, for all your agents.** The full Quietdeck connects agent sessions on every machine you
   use. Approve All forwards work to them, resumes and starts sessions, and Work and Status follow every session on
   every machine. Alerts, Matrix rooms and pings on your phone come in too. It's designed to run on Fleetlayer (https://fleetlayer.ai), but works without it.
-  https://quietdeck.ai/docs/getting-started.md
+  https://quietdeck.ai/docs/run-your-own-deck.md
 
 How the parts fit together (cards, the report and its defaults, Approve All and undo, rules):
 https://quietdeck.ai/docs/concepts.md
 
 ## Start on your own computer
 
-You need a Mac or Linux machine, Gmail, gog and Claude Code.
+You need a Mac or Linux machine, Gmail, gog and Claude Code. The first time, gog needs an OAuth client of your own in
+Google Cloud (about 20 minutes), and Claude Code your Claude sign-in. To look around before that, try it with sample
+mail: https://quietdeck.ai/docs/solo.md#open-the-inbox
 
 ```sh
 curl -fsSL https://quietdeck.ai/install.sh | sh

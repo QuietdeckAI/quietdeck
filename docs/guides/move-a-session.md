@@ -9,7 +9,7 @@ Quietdeck moves a session with a **handoff**. The old session writes down what a
 needs to reach. The deck keeps that, starts the new session from it, links the two, and gives the new one the old
 one's open cards and report. Then the old one closes.
 
-This guide assumes a deck and a node on both machines, as in [Getting started](../getting-started.md). For setting up
+This guide assumes a deck and a node on both machines, as in [Run your own deck](../run-your-own-deck.md). For setting up
 machines that run agents in general, see Fleetlayer's
 [node services guide](https://fleetlayer.ai/docs/guides/node-services/). The examples move a `billing` tab from a machine
 called `laptop` to one called `build-server`.

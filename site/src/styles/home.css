@@ -542,6 +542,9 @@ main > section {
   max-width: 34rem;
   color: var(--color-on-graphite-muted);
 }
+.band__note {
+  margin-top: var(--space-sm);
+}
 .band__link {
   margin-top: var(--space-lg);
 }

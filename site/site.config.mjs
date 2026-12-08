@@ -19,15 +19,26 @@ export const site = {
   unpublished: ["guides-to-write", "drafts/"],
 };
 
+// Pages that moved: old slug to new. Their old addresses (/docs/<old>/, /docs/<old>.md and the root ones) redirect, so
+// links in older messages, agent instructions and other sites keep working, anchors included.
+export const moved = {
+  "getting-started": "run-your-own-deck",
+};
+
 // file: path under docs/ without .md. group: the sidebar group. label: a shorter sidebar name (the page keeps its
 // own title). description: overrides the first sentence of the page.
 export const pages = [
-  { file: "solo", group: "Start here", label: "Quietdeck solo" },
+  { file: "solo", group: "Start here", label: "Getting started" },
   { file: "solo-security", group: "Start here", label: "How solo keeps mail safe" },
   { file: "solo-reference", group: "Start here", label: "solo.yaml and commands" },
   { file: "concepts", group: "Start here", label: "How Quietdeck works" },
   { file: "work", group: "Start here", label: "Work: what your agents are doing" },
-  { file: "getting-started", group: "A deck for many machines", label: "Getting started" },
+  {
+    file: "run-your-own-deck",
+    group: "A deck for many machines",
+    label: "Run your own deck",
+    description: "The full Quietdeck: a deck on a server of your own, and agents on every machine you use.",
+  },
   { file: "secrets-management", group: "A deck for many machines", label: "Secrets for agents" },
   { file: "agent-instructions", group: "A deck for many machines", label: "Instructions for agents" },
   { file: "executor", group: "A deck for many machines", label: "Executor and the runner" },

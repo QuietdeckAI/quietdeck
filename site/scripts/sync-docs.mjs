@@ -7,7 +7,8 @@
 //   public/docs/<slug>.md             the page as Markdown, links pointing at the other .md copies
 //   public/llms.txt                   an index of every page (llmstxt.org), at the site's root by convention
 //   public/llms-full.txt              every page in one file
-//   public/_redirects                 each page's old address at the root (/work/, /work.md) to its /docs/ one
+//   public/_redirects                 each page's old address at the root (/work/, /work.md) to its /docs/ one, and
+//                                     a moved page's old addresses (site.config.mjs `moved`) to its new ones
 //
 // Run before `astro dev` and `astro build` (package.json does it). Generated files are gitignored.
 // Adapted from Fleetlayer's site (Apache 2.0, see NOTICE): `unpublished` takes folders, and the index names the site.
@@ -15,7 +16,7 @@
 import { readFile, writeFile, mkdir, rm, readdir, copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { site as SITE, pages as PAGES, repo as REPO, docsBase as BASE } from "../site.config.mjs";
+import { site as SITE, pages as PAGES, repo as REPO, docsBase as BASE, moved as MOVED } from "../site.config.mjs";
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = resolve(siteDir, "..");
@@ -200,7 +201,7 @@ async function main() {
   const listing = groups
     .map((g) => [`## ${g.name}`, "", ...g.docs.map((d) => `- [${d.title}](LINK:${d.slug})${d.description ? `: ${d.description}` : ""}`)].join("\n"))
     .join("\n\n");
-  const intro = `Everything about running ${SITE.title}: start with [Quietdeck solo](LINK:solo) on your own computer, or [a deck on your own server](LINK:getting-started) for agents on several machines, then the guides for what you want to do.`;
+  const intro = `Everything about running ${SITE.title}: start with [Getting started](LINK:solo), Quietdeck solo on your own computer, or [run your own deck](LINK:run-your-own-deck) on a server for agents on several machines, then the guides for what you want to do.`;
   const docsIndex = (link) => `${intro}\n\n${listing}\n`.replace(/LINK:([a-z0-9/-]+)/g, (_, s) => link(s));
   await writeFile(
     join(contentDir, "index.md"),
@@ -214,6 +215,13 @@ async function main() {
     `/${d.slug}/ /${BASE}/${d.slug}/ 301`,
     `/${d.slug}.md /${BASE}/${d.slug}.md 301`,
   ]);
+  for (const [from, to] of Object.entries(MOVED)) {
+    if (!docs.some((d) => d.slug === to)) throw new Error(`site.config.mjs moves ${from} to ${to}, which isn't published`);
+    if (known.has(from)) throw new Error(`site.config.mjs moves ${from}, but docs/${from}.md still exists`);
+    for (const prefix of [`/${BASE}/`, "/"]) {
+      redirects.push(`${prefix}${from} /${BASE}/${to}/ 301`, `${prefix}${from}/ /${BASE}/${to}/ 301`, `${prefix}${from}.md /${BASE}/${to}.md 301`);
+    }
+  }
   redirects.push(`/api/v1/* /${BASE}/api/v1/:splat 301`);
   await writeFile(join(publicRoot, "_redirects"), redirects.join("\n") + "\n");
 

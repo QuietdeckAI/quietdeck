@@ -225,7 +225,7 @@ function Notifications() {
       </p>
       {config.isSuccess && !key && (
         <p className="text-muted">
-          Web push is off on this deck: it needs VAPID keys. The getting started guide says how to make them.
+          Web push is off on this deck: it needs VAPID keys. “Pings on your phone” in the docs says how to make them.
         </p>
       )}
       {key && !pushPossible() && (
