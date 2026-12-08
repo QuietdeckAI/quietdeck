@@ -37,6 +37,8 @@
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
+  /* Not a text size: the least a focused text box can have on a touch screen before iOS zooms into it (sc-11158). */
+  --text-field-touch: 1rem;
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -80,10 +82,21 @@
   color: var(--color-accent-text);
 }
 
+/* iOS zooms the page into a text box under 16 px when it takes focus, and a Home Screen app stays zoomed: on touch
+   screens text boxes are 16 px (sc-11158). Outside the layers, so it wins over a box's own text-sm. Pinch zoom stays. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  textarea {
+    font-size: var(--text-field-touch);
+  }
+}
+
 @layer base {
   html,
   body {
     overflow-x: clip;
+    /* No rubber-band bounce past the page's ends, which on a Home Screen app moves the whole deck (sc-11158). */
+    overscroll-behavior: none;
   }
 
   body {

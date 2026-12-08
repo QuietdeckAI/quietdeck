@@ -666,3 +666,12 @@ build works again (4 December, sc-9230).
   reading their attributes. Tested: the watch's test on a `<Session>` line, the types' parser test, the phone's parser
   test, the Work screenshots. Now: docs/work.md, skills/overseer/SKILL.md. Open: removing
   `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` and revoking its token (deprecated, a no-op for one release).
+
+**A web app on a phone's Home Screen that zooms and bounces** (sc-11158, 9 December). Nathan: it "zooms in and out a
+bit, look and feel is a bit off". iOS zooms the page into any text box under 16 px when it takes focus (the deck's are
+13 and 15 px), and a standalone app has no address bar to reset it; the page also rubber-banded past its ends. Fix:
+on touch screens (`@media (pointer: coarse)`) text boxes are 16 px (`--text-field-touch`, outside Tailwind's layers
+so it beats a box's own `text-sm`), `overscroll-behavior: none` on the page, `interactive-widget=resizes-content` so
+Android's keyboard pushes the bottom bar up, and the apple-mobile-web-app meta tags. Pinch zoom stays: never
+`maximum-scale` or `user-scalable=no`. Tested: VisualCI's 390 screens differ only in their text boxes; not yet on an
+iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
