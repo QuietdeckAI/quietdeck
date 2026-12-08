@@ -17,25 +17,53 @@
 #   scripts/on-dev clean    delete this checkout's copy and target/ there
 #
 # The checkout is the one the current directory is in (the main one or a worktree); its name there is its directory's.
-# QUIETDECK_DEV_HOST=<ssh host> QUIETDECK_DEV_SLOT=<lease kind> build elsewhere while docspring-dev is down (Fleetlayer's
-# overflow boxes: `fleetlayer lease list` names them, and fleetlayer's .dev-host their hosts), e.g.
+# The build host is the one .dev-host names (at the checkout's root, gitignored; Fleetlayer's format: one SSH host per
+# line, then its build-slot name), else docspring-dev. A line `pool <name>` (`pool build`) takes a slot from that lease
+# pool for the whole command (`<name>-light` for fmt, check, clippy and kmp) and builds on the line whose slot name is
+# the member the pool gave, so a busy box never holds a build up while another is free. A member with no line (the
+# Mac's laptop-build: Quietdeck never builds Rust on a Mac) stops with an error; run it again.
+# QUIETDECK_DEV_HOST=<ssh host> QUIETDECK_DEV_SLOT=<lease kind> pin one box instead, e.g.
 # QUIETDECK_DEV_HOST=root@62.238.47.181 QUIETDECK_DEV_SLOT=agents-build-2.
 # The web app (pnpm, Vite, Playwright) still runs here. The dev deck, whose data stays on this Mac, is built here with
 # scripts/dev-deck-build, which compiles only the server with a small target directory of its own.
 set -euo pipefail
-host=${QUIETDECK_DEV_HOST:-docspring-dev.hs}
-# The lease is for the box this script connects to (docspring-dev unless QUIETDECK_DEV_HOST says otherwise), never
-# fleetlayer-dev-slot's default (the build pool), which may hand out a slot on another box.
-export FLEETLAYER_DEV_SLOT_RESOURCE=${QUIETDECK_DEV_SLOT:-docspring-dev}
 remote_root=/opt/code/quietdeck/checkouts
 dir=$(git rev-parse --show-toplevel)
 name=$(basename "$dir")
 remote=$remote_root/$name
 
 die() { echo "scripts/on-dev: $*" >&2; exit 1; }
-usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -gt 0 ] || usage
 cmd=$1; shift
+
+hosts=$(grep -v '^[[:space:]]*\(#\|$\)' "$dir/.dev-host" 2>/dev/null || true)
+pool=$(printf '%s\n' "$hosts" | awk '$1 == "pool" {print $2; exit}')
+hosts=$(printf '%s\n' "$hosts" | awk 'NF && $1 != "pool"')
+[ -n "$hosts" ] || hosts="docspring-dev.hs docspring-dev"
+pinned=${QUIETDECK_DEV_HOST:-}
+
+# With a pool and no lease held yet: hold a slot from the pool for the whole command, and run this script again inside
+# it, where the pool's member picks the host. sync and clean only copy or delete files.
+kind=${FLEETLAYER_LEASE_KIND:-}
+case $cmd in sync | clean) ;; *)
+  if [ -n "$pool" ] && [ -z "$kind" ] && [ -z "$pinned" ]; then
+    case $cmd in fmt | check | clippy | kmp) pool_kind=$pool-light ;; *) pool_kind=$pool ;; esac
+    exec fleetlayer lease run "$pool_kind" --reason "quietdeck on-dev $cmd ($name)" -- "$0" "$cmd" "$@"
+  fi ;;
+esac
+
+# Inside a lease: the line whose slot name is the lease's kind (its light twin builds on the same host).
+line=
+if [ -n "$kind" ] && [ -z "$pinned" ]; then
+  line=$(printf '%s\n' "$hosts" | awk -v k="${kind%-light}" '$2 == k {print; exit}')
+  [ -n "$line" ] || die "the pool gave $kind, which .dev-host has no line for (Quietdeck builds Rust only on the build boxes); run it again"
+fi
+[ -n "$line" ] || line=$(printf '%s\n' "$hosts" | head -n 1)
+host=${pinned:-$(printf '%s\n' "$line" | awk '{print $1}')}
+# The lease is for the box this script connects to, never fleetlayer-dev-slot's default (the build pool), which may
+# hand out a slot on another box.
+export FLEETLAYER_DEV_SLOT_RESOURCE=${QUIETDECK_DEV_SLOT:-$(printf '%s\n' "$line" | awk '{print $2}')}
 
 sync() {
   ssh "$host" "mkdir -p '$remote'"
@@ -60,6 +88,7 @@ run() {
 # this script exits, and by Fleetlayer if it dies first (the lease follows this process).
 slot() {
   command -v fleetlayer-dev-slot >/dev/null || return 0
+  [ -z "$kind" ] || return 0 # already inside the pool's lease
   export FLEETLAYER_LEASE_PID=$$ FLEETLAYER_DEV_SLOT_CLASS=$1
   local id
   id=$(fleetlayer-dev-slot acquire "quietdeck on-dev $cmd ($name)") || die "couldn't take a $1 build slot"
@@ -91,7 +120,7 @@ case $cmd in
     # shellcheck disable=SC2086 # one --build-arg per word, on purpose
     run docker build -q $versions -t quietdeck-kmp apps/mobile/docker
     cpuset=--cpuset-cpus=0-23
-    [ -n "${QUIETDECK_DEV_HOST:-}" ] && cpuset=
+    [ "$host" = docspring-dev.hs ] || cpuset=
     run docker run --rm --memory 6g --cpus 8 $cpuset -v "$remote/apps/mobile:/w" -w /w quietdeck-kmp scripts/kmp.sh "$@"
     if [ "${1:-}" = android ]; then
       mkdir -p "$dir/apps/mobile/out" && rsync -a "$host:$remote/apps/mobile/out/quietdeck-debug.apk" "$dir/apps/mobile/out/"
