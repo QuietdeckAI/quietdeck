@@ -15,4 +15,3 @@
 999 crates/quietdeck-server/src/store/decisions.rs
 923 crates/quietdeck-server/src/store/sessions.rs
 1643 web/src/components/Report.tsx
-814 web/src/screens/Settings.tsx
