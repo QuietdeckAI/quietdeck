@@ -116,10 +116,7 @@ class AppModel(
     private val _toast = MutableStateFlow<Toast?>(null)
     val toast: StateFlow<Toast?> = _toast.asStateFlow()
 
-    /**
-     * What the outbox couldn't send (the deck refused it: the report or a card changed while it waited), in a toast
-     * that stays until the person taps it, above the ordinary one, so nothing they did vanishes unseen.
-     */
+    /** What the outbox couldn't send (the deck refused it), in a toast that stays until tapped, so nothing vanishes unseen. */
     private val _notSent = MutableStateFlow<Toast?>(null)
     val notSent: StateFlow<Toast?> = _notSent.asStateFlow()
 
@@ -127,10 +124,6 @@ class AppModel(
     private val _approving = MutableStateFlow(false)
     val approving: StateFlow<Boolean> = _approving.asStateFlow()
 
-    /**
-     * Answers in their undo window, by `doc/control`: sent when it ends, or at once when Approve All is pressed, and
-     * taken back with Undo until then (the web app's useUndoWindow).
-     */
     private val _loads = MutableStateFlow(0)
 
     /** Something being fetched from the deck in the background: the small spinner beside the menu. */
@@ -140,6 +133,7 @@ class AppModel(
     private val _answers = MutableStateFlow(0)
     val answers: StateFlow<Int> = _answers.asStateFlow()
 
+    /** Answers in their undo window, by `doc/control`: sent when it ends or on Approve All, taken back with Undo till then. */
     private val _pending = MutableStateFlow<Map<String, Pending>>(emptyMap())
     val pending: StateFlow<Map<String, Pending>> = _pending.asStateFlow()
     private val pendingJobs = mutableMapOf<String, Job>()
