@@ -3,6 +3,13 @@
 Quietdeck is open source under the Apache License 2.0 (`LICENSE`, since 30 November 2026; it was FSL-1.1-ALv2
 before). Keep `NOTICE` up to date when you adapt code from another project.
 
+## Design
+
+Before you design or change anything a person sees (the deck, the phone app, quietdeck.ai, the docs, CLI output), read
+`DESIGN.md`: the words, tokens, components, limits and the checklist a visible change goes through. It wins over
+anything general in a design skill. A visible change says in its commit what it removed and its counts (steps, words),
+and gets a design review from someone other than its builder.
+
 ## Code from other projects
 
 - **Apache 2.0 and MIT projects** (herdr, herdr-core, herdr-app): code can be borrowed. Keep their copyright notices
