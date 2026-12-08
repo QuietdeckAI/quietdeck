@@ -127,7 +127,9 @@ left alone.
 
 The agent writes the report with `quietdeck report show` and `quietdeck report set` (`report show --markdown` prints
 only the text, ready to edit and pass back; `quietdeck report --help` lists the two tags it uses for defaults and
-questions). Under the report, the agent's cards carry each default's actions.
+questions). The deck keeps every version of a report for at least 48 hours (`report show --version <N>`). On every
+page but the Inbox, it refuses an edit that takes out most of the page (more than 60% of its lines, or every heading)
+unless the agent passes `--allow-shrink`. Under the report, the agent's cards carry each default's actions.
 
 ## Threads: every thread in a list
 

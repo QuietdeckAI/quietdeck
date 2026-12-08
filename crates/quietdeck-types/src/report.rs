@@ -165,7 +165,7 @@ pub fn items(markdown: &str) -> Vec<String> {
 }
 
 /// `quietdeck report set`: the whole report, as the agent wants it now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Validate)]
 #[ts(export)]
 #[serde(deny_unknown_fields)]
 pub struct ReportSet {
@@ -185,6 +185,12 @@ pub struct ReportSet {
     #[serde(default)]
     #[garde(inner(length(min = 1, max = 300)))]
     pub change: Option<String>,
+    /// Replace the document even though this edit takes out most of it: more than 60% of its lines, or every section
+    /// heading. Without it such an edit is refused (409), since it's usually a broken edit script (sc-11082). Left
+    /// out of the request when false, so a newer CLI's ordinary edits still reach an older deck.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[garde(skip)]
+    pub allow_shrink: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]

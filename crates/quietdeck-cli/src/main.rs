@@ -4,6 +4,7 @@
 mod client;
 mod fleetlayer;
 mod print;
+mod report;
 #[cfg(test)]
 mod skill_check;
 
@@ -169,7 +170,7 @@ enum Command {
         #[arg(long, global = true)]
         doc: Option<String>,
         #[command(subcommand)]
-        command: ReportCommand,
+        command: report::ReportCommand,
     },
     /// The documents agents write (the Inbox, Work...), with the tab each sits under and who writes it.
     Documents,
@@ -243,45 +244,6 @@ enum Command {
         /// `last`, or an RFC 3339 time.
         #[arg(long, default_value = "last")]
         since: String,
-    },
-}
-
-#[derive(Subcommand)]
-enum ReportCommand {
-    /// The current report: its version, its text and the person's answers on it.
-    Show {
-        /// Print only the report's text, exactly as stored, so it can be saved, edited and passed to `report set`.
-        /// The version to pass as --base goes to stderr.
-        #[arg(long)]
-        markdown: bool,
-    },
-    /// Mark the report done: nothing on it waits for the person any more (they archived the last emails themselves,
-    /// or everything is handled), so the Inbox says "All done." until you edit it or start the next report. Refused
-    /// while a card still waits.
-    Done,
-    /// Replace the report's text with a file's (`-` reads stdin). Edit the text `report show --markdown` printed and
-    /// pass its version as --base, so you never overwrite an edit you didn't see. It lists any open card that no <Default>
-    /// names.
-    Set {
-        file: String,
-        #[arg(long)]
-        base: Option<i64>,
-        /// Start a new report: everything on the current one is approved or handled.
-        #[arg(long)]
-        new: bool,
-        /// What this edit changes, in a line, for the toast the person sees ("New: CI failure on web (c_67)"). Left
-        /// out, the deck works one out from the defaults that changed.
-        #[arg(long)]
-        change: Option<String>,
-    },
-    /// Answers you haven't had yet (they normally arrive as messages); taking them marks them.
-    Answers,
-    /// Answer the person in a default's thread, which the Inbox shows under the default: what you did about his
-    /// change, or a question. `to` is the [key] his message carried (`cards:c_12`, `archive-all`) or a card (`c_12`).
-    Reply {
-        to: String,
-        /// The text (or - for stdin).
-        text: String,
     },
 }
 
@@ -869,43 +831,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             let r: Vec<quietdeck_types::document::SessionMark> = c.get("/api/session-marks", &[]).await?;
             print::out(json, &r, |r| print::marks(r))
         }
-        Command::Report { doc, command } => {
-            let c = Client::connect().await?;
-            let q = doc_query(&doc);
-            match command {
-                ReportCommand::Show { markdown } => {
-                    let r: Option<quietdeck_types::report::Report> = c.get(&format!("/api/report{q}"), &[]).await?;
-                    if markdown {
-                        let Some(r) = r else {
-                            anyhow::bail!("no report yet: write one with `quietdeck report set <file>`")
-                        };
-                        eprintln!("Report {} version {} (pass --base {} to `report set`)", r.id, r.version, r.version);
-                        print!("{}", r.markdown);
-                        return Ok(());
-                    }
-                    print::out(json, &r, |r| print::report(r.as_ref()))
-                }
-                ReportCommand::Done => {
-                    let r: serde_json::Value = c.post(&format!("/api/report/done{q}"), &serde_json::json!({})).await?;
-                    print::out(json, &r, |_| "Report done: the Inbox says \"All done.\"".to_string())
-                }
-                ReportCommand::Set { file, base, new, change } => {
-                    let req = quietdeck_types::report::ReportSet { markdown: read_file_arg(&file)?, base, new, change };
-                    let r: quietdeck_types::report::Report = c.post(&format!("/api/report{q}"), &req).await?;
-                    print::out(json, &r, print::report_saved)
-                }
-                ReportCommand::Reply { to, text } => {
-                    let req = quietdeck_types::report::ReportReply { to, text: read_arg(&text)? };
-                    let r: quietdeck_types::report::Report = c.post(&format!("/api/report/replies{q}"), &req).await?;
-                    print::out(json, &r, |_| "Replied in the thread.".to_string())
-                }
-                ReportCommand::Answers => {
-                    let r: Vec<quietdeck_types::report::ReportAnswer> =
-                        c.post(&format!("/api/report/answers/take{q}"), &serde_json::json!({})).await?;
-                    print::out(json, &r, |r| print::report_answers(r))
-                }
-            }
-        }
+        Command::Report { doc, command } => report::run(&doc, command, json).await,
         Command::Pings { command: PingsCommand::Feedback } => {
             let c = Client::connect().await?;
             let r: Vec<quietdeck_types::timeline::Ping> =

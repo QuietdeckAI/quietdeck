@@ -39,7 +39,7 @@ pub(super) fn me() -> SessionRef {
 async fn a_chat_reply_shows_with_the_reports_changes_as_a_reply() {
     let state = AppState::for_tests().await;
     assert!(chat_reply(&state, &inbox(&state.db).await.unwrap(), "Done").await.is_err(), "no report to show it on");
-    let set = ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None };
+    let set = ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None, allow_shrink: false };
     super::set(&state, &me(), &inbox(&state.db).await.unwrap(), set).await.unwrap();
     assert!(chat_reply(&state, &inbox(&state.db).await.unwrap(), "  ").await.is_err());
     chat_reply(&state, &inbox(&state.db).await.unwrap(), "I'll keep the Acme thread in your inbox until Friday.")
@@ -54,8 +54,13 @@ async fn a_chat_reply_shows_with_the_reports_changes_as_a_reply() {
 #[tokio::test]
 async fn a_report_is_edited_from_the_version_the_agent_saw() {
     let state = AppState::for_tests().await;
-    let set =
-        |markdown: &str, base: Option<i64>, new: bool| ReportSet { markdown: markdown.into(), base, new, change: None };
+    let set = |markdown: &str, base: Option<i64>, new: bool| ReportSet {
+        markdown: markdown.into(),
+        base,
+        new,
+        change: None,
+        allow_shrink: false,
+    };
     let r = super::set(&state, &me(), &inbox(&state.db).await.unwrap(), set("# Round", None, false)).await.unwrap();
     assert_eq!((r.version, r.markdown.as_str()), (1, "# Round"));
     let r = super::set(&state, &me(), &inbox(&state.db).await.unwrap(), set("# Round\n- more", Some(1), false))
@@ -106,7 +111,7 @@ async fn approve_report_takes_the_cards_of_every_default_he_didnt_change() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: None, new: true, change: None },
+        ReportSet { markdown: md, base: None, new: true, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -159,7 +164,7 @@ async fn approve_all_passes_question_panels_by_and_the_agent_replies_in_their_th
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: None, new: true, change: None },
+        ReportSet { markdown: md, base: None, new: true, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -232,8 +237,13 @@ async fn the_inbox_is_done_while_a_card_on_work_still_waits() {
     let open = quietdeck_types::card::CardState::Open;
     crate::store::cards::add(&state.db, &overseer, &close, open, None).await.unwrap();
     let inbox_doc = inbox(&state.db).await.unwrap();
-    let new =
-        |md: &str| quietdeck_types::report::ReportSet { markdown: md.into(), base: None, new: true, change: None };
+    let new = |md: &str| quietdeck_types::report::ReportSet {
+        markdown: md.into(),
+        base: None,
+        new: true,
+        change: None,
+        allow_shrink: false,
+    };
     super::set(&state, &me(), &inbox_doc, new("# Inbox\n")).await.unwrap();
     super::done(&state, &inbox_doc).await.expect("the overseer's card is Work's, not the Inbox's");
     super::set(&state, &overseer, &work, new("# Work\n")).await.unwrap();
@@ -287,23 +297,32 @@ async fn a_work_document_sits_beside_the_inbox_and_approve_all_leaves_its_fyi() 
         &state,
         &me(),
         &inbox_doc,
-        ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None },
+        ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
     // The triage agent can't write Work; its writer can.
     assert!(
-        super::set(&state, &me(), &work, ReportSet { markdown: "# x".into(), base: None, new: false, change: None })
-            .await
-            .is_err()
+        super::set(
+            &state,
+            &me(),
+            &work,
+            ReportSet { markdown: "# x".into(), base: None, new: false, change: None, allow_shrink: false }
+        )
+        .await
+        .is_err()
     );
     // Work is status only: entries with their session lines, and an FYI part.
     let md = "# Needs you\n\n1. **`enterprise` finished.** <Question id=\"q_3\"/>\n   \
               <Session name=\"enterprise@mac\"/>\n\n## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n";
-    let w =
-        super::set(&state, &overseer, &work, ReportSet { markdown: md.into(), base: None, new: false, change: None })
-            .await
-            .unwrap();
+    let w = super::set(
+        &state,
+        &overseer,
+        &work,
+        ReportSet { markdown: md.into(), base: None, new: false, change: None, allow_shrink: false },
+    )
+    .await
+    .unwrap();
     assert_eq!(w.document_id, work.id);
     assert!(w.cards_not_in_report.is_empty());
     // Each document lists only its own unnamed cards.
@@ -311,7 +330,7 @@ async fn a_work_document_sits_beside_the_inbox_and_approve_all_leaves_its_fyi() 
     assert_eq!(i.cards_not_in_report, vec![mail.id]);
     assert_eq!(i.markdown, "# Inbox");
     // A Work document is never replaced.
-    let again = ReportSet { markdown: "# new".into(), base: None, new: true, change: None };
+    let again = ReportSet { markdown: "# new".into(), base: None, new: true, change: None, allow_shrink: false };
     assert!(super::set(&state, &overseer, &work, again).await.is_err());
     // Approve All on Work has nothing to approve, keeps no History, and leaves the FYI list to its own Archive all.
     assert!(approve_report_now(&state, &w).await.cards.is_empty());
@@ -365,7 +384,7 @@ async fn the_report_lists_open_cards_no_default_names() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: None, new: false, change: None },
+        ReportSet { markdown: md, base: None, new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -375,7 +394,7 @@ async fn the_report_lists_open_cards_no_default_names() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: Some(1), new: false, change: None },
+        ReportSet { markdown: md, base: Some(1), new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -398,7 +417,7 @@ async fn the_report_lists_open_cards_no_default_names() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: Some(2), new: false, change: None },
+        ReportSet { markdown: md, base: Some(2), new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap_err();
@@ -434,7 +453,7 @@ async fn the_report_lists_open_cards_no_default_names() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: Some(2), new: false, change: None },
+        ReportSet { markdown: md, base: Some(2), new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -457,7 +476,7 @@ async fn the_report_lists_open_cards_no_default_names() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: Some(3), new: false, change: None },
+        ReportSet { markdown: md, base: Some(3), new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap_err();
@@ -468,7 +487,7 @@ async fn the_report_lists_open_cards_no_default_names() {
 #[tokio::test]
 async fn a_message_that_didnt_reach_the_agent_is_retried_until_it_does() {
     let state = AppState::for_tests().await;
-    let set = ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None };
+    let set = ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None, allow_shrink: false };
     let r = super::set(&state, &me(), &inbox(&state.db).await.unwrap(), set).await.unwrap();
     let now = now_ms();
     for (at, picked) in [(now - 5 * 60_000, None), (now - 10_000, None), (now - 5 * 60_000, Some(now))] {
@@ -503,7 +522,13 @@ async fn the_report_holds_still_while_its_approve_all_is_carried_out() {
         .await
         .unwrap()
         .card;
-    let set = |markdown: String, base: Option<i64>| ReportSet { markdown, base, new: false, change: None };
+    let set = |markdown: String, base: Option<i64>| ReportSet {
+        markdown,
+        base,
+        new: false,
+        change: None,
+        allow_shrink: false,
+    };
     let r = super::set(
         &state,
         &me(),
@@ -554,7 +579,7 @@ async fn approve_all_keeps_a_snapshot_and_one_defaults_approve_does_not() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: md, base: None, new: false, change: None },
+        ReportSet { markdown: md, base: None, new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -587,7 +612,7 @@ async fn answers_are_kept_and_taken_once_when_the_agent_was_away() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: "x".into(), base: None, new: false, change: None },
+        ReportSet { markdown: "x".into(), base: None, new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -639,7 +664,7 @@ async fn an_answer_about_cards_joins_their_thread_and_reaches_the_decision() {
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: markdown.into(), base: None, new: false, change: None },
+        ReportSet { markdown: markdown.into(), base: None, new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();
@@ -671,7 +696,7 @@ async fn approve_all_keeps_the_document_with_this_rounds_answers_and_undo_drops_
         &state,
         &me(),
         &inbox(&state.db).await.unwrap(),
-        ReportSet { markdown: "# Round".into(), base: None, new: false, change: None },
+        ReportSet { markdown: "# Round".into(), base: None, new: false, change: None, allow_shrink: false },
     )
     .await
     .unwrap();

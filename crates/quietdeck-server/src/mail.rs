@@ -459,7 +459,13 @@ mod tests {
             &state,
             &me,
             &crate::reports::inbox(&state.db).await.unwrap(),
-            quietdeck_types::report::ReportSet { markdown: "# Inbox\n".into(), base: None, new: true, change: None },
+            quietdeck_types::report::ReportSet {
+                markdown: "# Inbox\n".into(),
+                base: None,
+                new: true,
+                change: None,
+                allow_shrink: false,
+            },
         )
         .await
         .unwrap();

@@ -99,8 +99,10 @@ with `quietdeck report done` so the Inbox says "All done."
 ```
 
 The agent edits the report like any other change: it reads the current text, removes the items, and publishes it with
-`quietdeck report set --base <version> --change "…"`. `quietdeck report done` marks the report finished when nothing on
-it waits for you. Both are among the few commands solo's agent is allowed to run.
+`quietdeck report set --base <version> --change "…"`. When the person archived most of the mail, that edit takes out
+most of the report; the deck accepts that on the Inbox, and keeps the version before for 48 hours
+(`quietdeck report show --version <N>`). `quietdeck report done` marks the report finished
+when nothing on it waits for you. Both are among the few commands solo's agent is allowed to run.
 
 The deck closes the cards in code, before the agent is told, so the report's defaults never point at an action that can
 still run. If the agent isn't reachable at that moment, the cards are closed anyway, and the agent sees it on its next

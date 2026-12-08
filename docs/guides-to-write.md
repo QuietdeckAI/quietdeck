@@ -687,3 +687,13 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   the Executor backend holds one MCP connection under a lock, so its calls still run one at a time. Tested: a
   stand-in backend at 300 ms a call on a paused clock (10 archives: see the commit), a failing archive failing alone,
   forwards keeping their order. Now: crates/quietdeck-node/src/runner/carry.rs. Open: Executor calls side by side.
+
+- **Guarding an agent-written document against a broken edit (9 Dec 2026, sc-11082).** On 8 Dec a bug in the
+  overseer's edit script published Work v1564 cut from about 210 lines to 19, and the deck kept only the live text, so
+  three edits had to be redone by hand. Solved: every version of a report is kept (48 hours, and at least the last
+  200), readable with `quietdeck report show --version N`; and an edit that takes out more than 60% of a document of
+  20 lines or more, or every heading, is refused with both counts unless it says `--allow-shrink` (on every page but
+  the Inbox, which loses most of its items whenever the person archives a batch in Gmail). Footgun: the
+  request type refuses unknown fields, so the new flag is left out of the JSON when false, or every newer CLI would
+  fail against an older deck. Tested: the deck's tests for versions, pruning, the refusal, allow_shrink, small
+  documents and the FYI clear. Now: crates/quietdeck-server/src/reports/history.rs, skills/overseer/SKILL.md.
