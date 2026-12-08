@@ -78,7 +78,7 @@ mod tests {
     /// One message of his on the Inbox, written by `triage@agents`, that hasn't reached it.
     async fn waiting(state: &AppState, picked_up_at: Option<i64>) -> i64 {
         let triage = SessionRef { node: "agents".into(), tab: "triage".into(), session_id: None };
-        let set = ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None };
+        let set = ReportSet { markdown: "# Inbox".into(), new: true, ..Default::default() };
         let inbox = crate::reports::inbox(&state.db).await.unwrap();
         let r = crate::reports::set(state, &triage, &inbox, set).await.unwrap();
         let (id,): (i64,) = sqlx::query_as(

@@ -21,7 +21,10 @@ use crate::state::AppState;
 #[cfg(test)]
 mod approve_tests;
 mod fyi;
+mod history;
 pub use fyi::fyi_clear;
+pub use history::{ShowQuery, show};
+use history::{changes, keep_version, shrink_problem};
 
 #[derive(sqlx::FromRow)]
 struct ReportRow {
@@ -314,6 +317,9 @@ pub async fn set(state: &AppState, me: &SessionRef, doc: &Document, mut req: Rep
                     if doc.id == INBOX_ID { String::new() } else { format!(" --doc {}", doc.slug) }
                 )));
             }
+            if let Some(why) = shrink_problem(doc.id, &before, &req.markdown, version).filter(|_| !req.allow_shrink) {
+                return Err(AppError::Conflict(why));
+            }
             sqlx::query(
                 "UPDATE reports SET markdown = ?, version = version + 1, updated_at = ?, posted_node = ?, \
                  posted_tab = ?, posted_session_id = ?, finished_at = NULL WHERE id = ?",
@@ -335,6 +341,7 @@ pub async fn set(state: &AppState, me: &SessionRef, doc: &Document, mut req: Rep
     .bind(doc.id)
     .fetch_one(&mut *tx)
     .await?;
+    keep_version(&mut tx, report_id, version, &req.markdown, now).await?;
     let cards = worked_out.as_ref().map(|w| w.0.clone()).unwrap_or_default();
     let summary = req.change.clone().or_else(|| worked_out.map(|w| w.1));
     if let Some(summary) = summary {
@@ -517,29 +524,6 @@ pub async fn done(state: &AppState, doc: &Document) -> AppResult<()> {
     }
     state.changed(Changed::Cards);
     Ok(())
-}
-
-/// The report's latest changes, oldest first.
-async fn changes(db: &Db, report_id: i64) -> AppResult<Vec<quietdeck_types::reading::ReportChange>> {
-    let rows: Vec<(i64, i64, String, String, i64, String)> = sqlx::query_as(
-        "SELECT id, version, summary, cards, at, kind FROM report_changes WHERE report_id = ? ORDER BY id DESC LIMIT 20",
-    )
-    .bind(report_id)
-    .fetch_all(db)
-    .await?;
-    let mut out: Vec<_> = rows
-        .into_iter()
-        .map(|r| quietdeck_types::reading::ReportChange {
-            id: r.0,
-            version: r.1,
-            summary: r.2,
-            cards: crate::db::from_json(&r.3).unwrap_or_default(),
-            at: ts(r.4),
-            reply: r.5 == "reply",
-        })
-        .collect();
-    out.reverse();
-    Ok(out)
 }
 
 /// `quietdeck chat reply`: the agent answers the person's chat in the Inbox, shown as a toast on the page. For an

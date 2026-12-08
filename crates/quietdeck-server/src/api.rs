@@ -259,10 +259,10 @@ async fn doc_for(state: &AppState, q: &DocQuery, caller: &Caller) -> AppResult<q
 async fn report_show(
     State(state): State<AppState>,
     Authed(caller): Authed,
-    Query(q): Query<DocQuery>,
+    Query(q): Query<crate::reports::ShowQuery>,
 ) -> AppResult<Json<Option<quietdeck_types::report::Report>>> {
-    let doc = doc_for(&state, &q, &caller).await?;
-    Ok(Json(crate::reports::current(&state.db, doc.id).await?))
+    let doc = doc_for(&state, &DocQuery { doc: q.doc }, &caller).await?;
+    Ok(Json(crate::reports::show(&state.db, doc.id, q.version).await?))
 }
 
 async fn report_fyi_clear(

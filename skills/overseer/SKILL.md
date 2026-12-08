@@ -68,6 +68,11 @@ Read as little as you can:
 sees as a toast. The document is never replaced (no `--new`): keep it current and prune it. The FYI list's own Archive
 all clears it.
 
+The deck refuses an edit that takes out more than 60% of the document's lines, or every heading (a document under 20
+lines is exempt), since that's usually a broken edit script. When the refusal names counts you didn't expect, check your
+text; when you did mean it (a big prune), send it again with `--allow-shrink`. Every version is kept for at least 48
+hours: `quietdeck report show --doc work --markdown --version <N>` prints an earlier one, to put back what an edit lost.
+
 ```markdown
 # Decisions
 

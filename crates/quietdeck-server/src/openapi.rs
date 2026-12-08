@@ -33,7 +33,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.24.0";
+pub const API_VERSION: &str = "1.25.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -298,7 +298,7 @@ pub const OPERATIONS: &[Doc] = &[
     op("get", "/push/devices", "push_devices", "push", "The devices that get push notifications"),
     op("post", "/push/devices", "push_subscribe", "push", "Subscribe this browser to push notifications"),
     op("post", "/push/devices/remove", "push_remove", "push", "Remove a push device"),
-    ui("report", "get", "/report", "report_show", "report", "The triage agent's current report"),
+    ui("report", "get", "/report", "report_show", "report", "The triage agent's current report, or an earlier version of its text"),
     ui("report", "post", "/report", "report_set", "report", "The triage agent writes a new version of the report"),
     ui("report", "post", "/report/done", "report_done", "report", "The triage agent marks the report done"),
     ui("report", "post", "/inbox/samples", "samples_load", "report", "Load made-up mail into the empty Inbox, to try it (refused once it has a real report)"),
@@ -890,8 +890,7 @@ mod tests {
         let state = crate::state::AppState::for_tests().await;
         let session =
             quietdeck_types::SessionRef { node: "laptop".into(), tab: "triage".into(), session_id: Some("s1".into()) };
-        let report =
-            quietdeck_types::report::ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None };
+        let report = quietdeck_types::report::ReportSet { markdown: "# Inbox".into(), new: true, ..Default::default() };
         crate::reports::set(&state, &session, &crate::reports::inbox(&state.db).await.unwrap(), report).await.unwrap();
         let (router, _) = routes(state.clone());
         let app = router.with_state(state.clone());

@@ -69,7 +69,8 @@ Then research what you need (earlier mail with `gog … gmail search`, their not
      re-running the CI job"), never a promise that someone will do it. Name every open card in a
      `<Default cards="c_1 c_2">what you propose</Default>`. Put mail that only needs archiving under a `---` line in
      one `<Default id="archive-all" cards="…">Archive all</Default>`.
-   - `quietdeck report set report.md --base <version> --change "<what changed, in a line>"`.
+   - `quietdeck report set report.md --base <version> --change "<what changed, in a line>"`. An earlier version is at
+     `quietdeck report show --markdown --version <N>`.
    - Add each round's mail to the current report; start a new one (`--new`) only when everything on it is done.
 4. Stop. New mail wakes you again.
 

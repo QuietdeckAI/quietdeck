@@ -17,4 +17,10 @@ new: boolean,
  * What this edit changes, in a line, for the toast the person sees ("New: CI failure on web (c_67)").
  * Left out, the deck works one out from the defaults that changed.
  */
-change: string | null, };
+change: string | null, 
+/**
+ * Replace the document even though this edit takes out most of it: more than 60% of its lines, or every section
+ * heading. Without it such an edit is refused (409), since it's usually a broken edit script (sc-11082). Left
+ * out of the request when false, so a newer CLI's ordinary edits still reach an older deck.
+ */
+allow_shrink?: boolean, };

@@ -635,7 +635,13 @@ mod tests {
             quietdeck_types::action::SessionRef { node: "laptop".into(), tab: "overseer".into(), session_id: None };
         let md = "1. **`security`** asks to send batch 5.\n   <Question id=\"q_5\"/>\n   \
                   <Session name=\"security@laptop\"/>\n";
-        let set = quietdeck_types::report::ReportSet { markdown: md.into(), base: None, new: false, change: None };
+        let set = quietdeck_types::report::ReportSet {
+            markdown: md.into(),
+            base: None,
+            new: false,
+            change: None,
+            allow_shrink: false,
+        };
         crate::reports::set(&state, &overseer, &doc, set).await.unwrap();
         session(&state, "s1", "security", "working", now - 60_000).await; // on Work, just answered in its tab
         session(&state, "s2", "search", "working", now - 60_000).await; // not on Work

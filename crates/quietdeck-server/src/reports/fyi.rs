@@ -5,7 +5,7 @@ use quietdeck_types::document::{Document, DocumentKind};
 use quietdeck_types::relay::DeliveryKind;
 use quietdeck_types::report::Report;
 
-use super::{current, open_row, track_items};
+use super::{current, keep_version, open_row, track_items};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -40,6 +40,7 @@ pub async fn fyi_clear(state: &AppState, doc: &Document) -> AppResult<Option<Rep
         .execute(&mut *tx)
         .await?;
     track_items(&mut tx, doc.id, &cleared, now).await?;
+    keep_version(&mut tx, r.id, r.version + 1, &cleared, now).await?;
     tx.commit().await?;
     state.changed(Changed::Cards);
     tell_writer(state, doc, r.version + 1);
@@ -93,7 +94,7 @@ mod tests {
         crate::store::sessions::upsert(&state.db, &state.config, "agents", &session).await.unwrap();
         let mut reg = state.hub.register("agents").await;
         let md = "# Needs you\n\n1. **ci:** look?\n\n## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n";
-        let set = ReportSet { markdown: md.into(), base: None, new: false, change: None };
+        let set = ReportSet { markdown: md.into(), base: None, new: false, change: None, allow_shrink: false };
         let before = super::super::set(&state, &overseer, &work, set).await.unwrap();
 
         let after = fyi_clear(&state, &work).await.unwrap().unwrap();

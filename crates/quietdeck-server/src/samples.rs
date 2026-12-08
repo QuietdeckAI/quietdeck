@@ -253,7 +253,13 @@ mod tests {
     }
 
     async fn real_report(state: &AppState) -> Report {
-        let set = ReportSet { markdown: "# Needs you\n\nNothing yet.\n".into(), base: None, new: true, change: None };
+        let set = ReportSet {
+            markdown: "# Needs you\n\nNothing yet.\n".into(),
+            base: None,
+            new: true,
+            change: None,
+            allow_shrink: false,
+        };
         crate::reports::set(state, &agent(), &crate::reports::inbox(&state.db).await.unwrap(), set).await.unwrap()
     }
 
@@ -393,7 +399,13 @@ mod tests {
                 position: None,
             };
             let doc = crate::documents::add(&state, add).await.unwrap();
-            let set = ReportSet { markdown: "# Status\n\nAll quiet.\n".into(), base: None, new: false, change: None };
+            let set = ReportSet {
+                markdown: "# Status\n\nAll quiet.\n".into(),
+                base: None,
+                new: false,
+                change: None,
+                allow_shrink: false,
+            };
             let writer = SessionRef { node: "laptop".into(), tab: slug.into(), session_id: None };
             crate::reports::set(&state, &writer, &doc, set).await.unwrap();
             assert_eq!(count(&state.db, "SELECT COUNT(*) FROM cards WHERE sample = 1").await, 3, "{slug}");

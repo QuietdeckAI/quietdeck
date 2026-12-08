@@ -1337,7 +1337,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The triage agent's current report */
+        /** The triage agent's current report, or an earlier version of its text */
         get: operations["report_show"];
         put?: never;
         /** The triage agent writes a new version of the report */
@@ -3584,6 +3584,12 @@ export interface components {
         };
         /** @description `quietdeck report set`: the whole report, as the agent wants it now. */
         ReportSet: {
+            /**
+             * @description Replace the document even though this edit takes out most of it: more than 60% of its lines, or every section
+             *     heading. Without it such an edit is refused (409), since it's usually a broken edit script (sc-11082). Left
+             *     out of the request when false, so a newer CLI's ordinary edits still reach an older deck.
+             */
+            allow_shrink?: boolean;
             /**
              * Format: int64
              * @description The version this edit starts from (`quietdeck report show` prints it), so an edit never overwrites one it
@@ -6942,6 +6948,11 @@ export interface operations {
         parameters: {
             query?: {
                 doc?: string;
+                /**
+                 * @description An earlier version of the report's text (`quietdeck report show --version N`), while the deck keeps it: every
+                 *     version from the last 48 hours, and at least the last 200. Left out, the current one.
+                 */
+                version?: number;
             };
             header?: never;
             path?: never;
