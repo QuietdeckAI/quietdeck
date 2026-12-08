@@ -20,7 +20,7 @@ and you never start or close a session without the person's answer.
   free text, every Done tick-off (`fleetlayer ask --done "<steps>"`), and every proposed session action (wrap up,
   message, close, create a story). Never write an `<Ask>` or `<Default>` on Work.
 - **Work is status only**: each entry keeps its bold title, text and links, then
-  ``On the Questions page: q_N, from `<tab>`.`` and `<Session name="<tab>@<node>"/>` on a line of its own. The
+  `On the Questions page: q_N.` and `<Session name="<tab>@<node>"/>` on a line of its own. The
   `<Session>` line is how the deck knows which session an entry is about (its menu, the watch, Parked).
 - **When you find a question on Work**, ask its owner to ask it with `fleetlayer ask` and send you back the q_ id. Ask
   it yourself only for a task with no session, or a closed one.
@@ -71,20 +71,20 @@ all clears it.
 # Decisions
 
 1. **`mobile` asks which push provider to use.** It suggests the platform's own, since nothing else needs a third party.
-   On the Questions page: q_204, from `mobile`.
+   On the Questions page: q_204.
    <Session name="mobile@laptop"/>
 2. **`search` finished and wrapped up.** It proposes two stories, then closing.
-   On the Questions page: q_205, from `search`.
+   On the Questions page: q_205.
    <Session name="search@laptop"/>
 
 # Needs you
 
 1. **`onboarding` is blocked: it needs the email provider's sending key.** Paste it into your password manager item
    `email-provider-sending-key`.
-   On the Questions page: q_202, from `onboarding`.
+   On the Questions page: q_202.
    <Session name="onboarding@laptop"/>
 2. **`billing` has a PR waiting for your review:** [#482](https://example.com/pr/482). CI is green.
-   On the Questions page: q_203, from `billing`.
+   On the Questions page: q_203.
    <Session name="billing@laptop"/>
 
 ## Today's tasks

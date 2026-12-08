@@ -370,20 +370,20 @@ pub async fn history(state: &AppState, me: &SessionRef, since: &str) -> AppResul
 // Decisions, the Inbox and History.
 
 pub async fn approve_all(state: &AppState, req: ApproveAll) -> AppResult<Approving> {
-    approve_all_on(state, req, true).await
+    approve_all_on(state, req, Some(quietdeck_types::document::INBOX_ID)).await
 }
 
-/// Approve All, keeping the Inbox document for History when `snapshot` (an Approve All from another document doesn't).
-async fn approve_all_on(state: &AppState, req: ApproveAll, snapshot: bool) -> AppResult<Approving> {
+/// Approve All, keeping the document `snapshot` names for History (none for a Work document).
+async fn approve_all_on(state: &AppState, req: ApproveAll, snapshot: Option<i64>) -> AppResult<Approving> {
     garde::Validate::validate(&req).map_err(bad)?;
     let settings = crate::api::load_settings(&state.db).await?;
     let a = decisions::approve_all(&state.db, &req, settings.undo_seconds).await?;
     // History keeps the Inbox document as it was at this moment (Approve All only, not one default's Approve).
     // Approve All doesn't fail over it.
-    if snapshot
+    if let Some(doc_id) = snapshot
         && !a.cards.is_empty()
         && req.single != Some(true)
-        && let Err(e) = crate::reports::snapshot(&state.db, &a.batch, &a.cards).await
+        && let Err(e) = crate::reports::snapshot(&state.db, doc_id, &a.batch, &a.cards).await
     {
         tracing::warn!(error = %e, "couldn't keep the Inbox document for History");
     }
@@ -410,8 +410,8 @@ pub async fn approve_report(state: &AppState, req: quietdeck_types::decision::Ap
         )));
     }
     let changed = quietdeck_types::report::changes_waiting(&report.answers, report.version);
-    // History keeps the Inbox only: an Approve All on any other document is never snapshotted.
-    let snapshot = doc.id == quietdeck_types::document::INBOX_ID;
+    // History keeps Inbox documents only: an Approve All on a Work document is never snapshotted.
+    let snapshot = (doc.kind == quietdeck_types::document::DocumentKind::Inbox).then_some(doc.id);
     let mut seen = std::collections::HashSet::new();
     let mut decisions = Vec::new();
     let mut held = Vec::new();

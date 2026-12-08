@@ -156,22 +156,26 @@ const inboxMarkdown = `# Needs you
 const workMarkdown = `# Decisions
 
 1. **\`billing\` has a PR waiting for your review:** #482, the new PDF renderer. CI is green.
-   On the Questions page: q_203, from \`billing\`.
+   On the Questions page: q_203.
    <Session name="billing@laptop"/>
 2. **\`mobile\` asks which push provider to use.** It suggests the platform's own, since nothing else needs a third
    party.
-   On the Questions page: q_204, from \`mobile\`.
+   On the Questions page: q_204.
    <Session name="mobile@agents"/>
 3. **\`search\` finished and wrapped up.** p95 went from 420 ms to 95 ms. It proposes two stories, then closing.
-   On the Questions page: q_205, from \`search\`.
+   On the Questions page: q_205.
    <Session name="search@agents"/>
 
 # Needs you
 
 1. **\`onboarding\` is blocked: it needs the email provider's sending key.** Create it in the provider's dashboard
    and paste it into the password manager item \`email-provider-sending-key\`.
-   On the Questions page: q_202, from \`onboarding\`.
+   On the Questions page: q_202.
    <Session name="onboarding@agents"/>
+
+## Today's tasks
+
+- **Renew the code-signing certificate** (due today)
 
 ## FYI
 

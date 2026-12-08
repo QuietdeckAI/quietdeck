@@ -18,6 +18,8 @@ use crate::db::{Db, now_ms, ts};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
+#[cfg(test)]
+mod approve_tests;
 mod fyi;
 pub use fyi::fyi_clear;
 
@@ -910,10 +912,10 @@ pub async fn changes_for_card(db: &Db, card_id: i64) -> anyhow::Result<Vec<Strin
         .collect())
 }
 
-/// Approve All: keep the Inbox document as it is now, for History, with the person's changes and answers since the
+/// Approve All: keep this Inbox-kind document as it is now, for History, with the person's changes and answers since the
 /// report's previous snapshot and the cards it names. Nothing when there's no report.
-pub async fn snapshot(db: &Db, batch: &str, approved: &[i64]) -> AppResult<()> {
-    let Some(report) = current(db, INBOX_ID).await? else { return Ok(()) };
+pub async fn snapshot(db: &Db, doc_id: i64, batch: &str, approved: &[i64]) -> AppResult<()> {
+    let Some(report) = current(db, doc_id).await? else { return Ok(()) };
     let previous: Option<(Option<i64>,)> =
         sqlx::query_as("SELECT last_answer_id FROM report_snapshots WHERE report_id = ? ORDER BY id DESC LIMIT 1")
             .bind(report.id)
@@ -1003,20 +1005,30 @@ mod tests {
 
     /// A Work document written by `overseer@agents`.
     async fn work_doc(state: &AppState) -> Document {
+        doc_of(state, "Work", DocumentKind::Work, ("agents", "overseer")).await
+    }
+
+    /// A document of this kind, named `name`, written by the session `(node, tab)`.
+    pub(super) async fn doc_of(
+        state: &AppState,
+        name: &str,
+        kind: DocumentKind,
+        (node, tab): (&str, &str),
+    ) -> Document {
         let add = quietdeck_types::document::DocumentAdd {
-            slug: "work".into(),
-            name: "Work".into(),
-            tab: "Work".into(),
-            kind: DocumentKind::Work,
-            writer_node: Some("agents".into()),
-            writer_tab: Some("overseer".into()),
+            slug: name.to_lowercase().replace(' ', "-"),
+            name: name.into(),
+            tab: name.into(),
+            kind,
+            writer_node: Some(node.into()),
+            writer_tab: Some(tab.into()),
             position: None,
         };
         crate::documents::add(state, add).await.unwrap()
     }
 
     /// Approve All on this version of the report, as the page on screen asks.
-    async fn approve_report_now(state: &AppState, r: &Report) -> quietdeck_types::decision::Approving {
+    pub(super) async fn approve_report_now(state: &AppState, r: &Report) -> quietdeck_types::decision::Approving {
         let req = quietdeck_types::decision::ApproveReport {
             report_id: r.id,
             report_version: r.version,
@@ -1026,7 +1038,7 @@ mod tests {
         crate::ops::approve_report(state, req).await.unwrap()
     }
 
-    fn me() -> SessionRef {
+    pub(super) fn me() -> SessionRef {
         SessionRef { node: "n1".into(), tab: "email triage".into(), session_id: Some("s1".into()) }
     }
 
@@ -1306,7 +1318,7 @@ mod tests {
             .is_err()
         );
         // Work is status only: entries with their session lines, and an FYI part.
-        let md = "# Needs you\n\n1. **`enterprise` finished.** On the Questions page: q_3, from `enterprise`.\n   \
+        let md = "# Needs you\n\n1. **`enterprise` finished.** On the Questions page: q_3.\n   \
                   <Session name=\"enterprise@mac\"/>\n\n## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n";
         let w = super::set(
             &state,
@@ -1332,38 +1344,6 @@ mod tests {
         assert!(snapshots_between(&state.db, 0, i64::MAX).await.unwrap().is_empty(), "History keeps the Inbox only");
         let cleared = super::fyi_clear(&state, &work).await.unwrap().unwrap();
         assert!(!cleared.markdown.contains("## FYI") && cleared.markdown.contains("<Session name="));
-    }
-
-    #[tokio::test]
-    async fn approve_all_never_sweeps_up_a_session_close() {
-        let state = AppState::for_tests().await;
-        let open = quietdeck_types::card::CardState::Open;
-        let archive: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
-            "account": "personal", "thread_key": "t1", "subject": "s", "summary": "x", "section": "actions",
-            "reason": "r", "actions": [{"type": "archive", "account": "personal", "thread_id": "t1"}]}))
-        .unwrap();
-        let close: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
-            "account": "sessions", "thread_key": "t2", "subject": "s", "summary": "x", "section": "actions",
-            "reason": "r", "actions": [{"type": "session", "op": "close", "to": {"node": "mac", "tab": "security"}}]}))
-        .unwrap();
-        let mail = crate::store::cards::add(&state.db, &me(), &archive, open, None).await.unwrap().card;
-        let close = crate::store::cards::add(&state.db, &me(), &close, open, None).await.unwrap().card;
-        let md = format!(
-            "1. **Receipt:** archive it.\n   <Default cards=\"c_{}\">Archive</Default>\n\
-             2. **security:** close it?\n   <Default cards=\"c_{}\">Close the session</Default>\n",
-            mail.id, close.id
-        );
-        let r = super::set(
-            &state,
-            &me(),
-            &inbox(&state.db).await.unwrap(),
-            ReportSet { markdown: md, base: None, new: true, change: None },
-        )
-        .await
-        .unwrap();
-        let a = approve_report_now(&state, &r).await;
-        assert_eq!(a.cards, vec![mail.id]);
-        assert_eq!(a.skipped.iter().map(|s| s.card_id).collect::<Vec<_>>(), vec![close.id]);
     }
 
     #[tokio::test]
@@ -1732,7 +1712,7 @@ mod tests {
             cards: None,
         };
         answer(&state, change("keep the Stripe one")).await.unwrap();
-        snapshot(&state.db, "b1", &[7]).await.unwrap();
+        snapshot(&state.db, INBOX_ID, "b1", &[7]).await.unwrap();
         let listed = snapshots_between(&state.db, 0, i64::MAX).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!((listed[0].approved, listed[0].answers), (1, 1));
@@ -1742,7 +1722,7 @@ mod tests {
 
         // The next Approve All lists only what was said after the first one.
         answer(&state, change("and the Amex one")).await.unwrap();
-        snapshot(&state.db, "b2", &[8, 9]).await.unwrap();
+        snapshot(&state.db, INBOX_ID, "b2", &[8, 9]).await.unwrap();
         let listed = snapshots_between(&state.db, 0, i64::MAX).await.unwrap();
         let second = snapshot_get(&state.db, listed.iter().find(|s| s.approved == 2).unwrap().id).await.unwrap();
         let values: Vec<&str> = second.round_answers.iter().map(|a| a.value.as_str()).collect();

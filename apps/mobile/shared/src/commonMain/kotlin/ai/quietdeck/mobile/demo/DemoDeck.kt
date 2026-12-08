@@ -272,7 +272,7 @@ object DemoDeck {
             markdown = """
                 # Decisions
                 - **billing** asks whether to refund Harbour Lights' December charge in full (${'$'}400).
-                  On the Questions page: q_12, from `billing`.
+                  On the Questions page: q_12.
                   <Session name="billing@server"/>
                 # FYI
                 - **website** has the new pricing page's PR open, CI green.

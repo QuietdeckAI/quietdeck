@@ -41,7 +41,7 @@ class ReportTextTests {
             """
             # Decisions
             1. **`mobile` asks:** which push provider?
-               On the Questions page: q_204, from `mobile`.
+               On the Questions page: q_204.
                <Session name="mobile@agents"/>
             2. **No session here.**
 
