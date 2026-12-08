@@ -356,6 +356,9 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   the deck retries every minute to tell the agent its messages are waiting, until it gets through. Rule: anything
   that queues for later needs something that retries or tells the recipient. Now: `reports::nudge_waiting_answers`,
   migration 0029 (29 November, the quietdeck tab, reported through triage, logs from homeserver pve).
+  The page's words blamed the agent and gave him nothing to do; since 9 December (sc-11156) it says "Not delivered
+  yet, trying again…" with Send again, which tells the agent at once (`send_again.rs`). Rule: a message that's waiting
+  says what the deck is doing about it and offers the one thing he can do, never a guess at the other side's state.
 - **An alerts room that wakes an agent twice per message.** Triage heard each Infrastructure Alerts message twice:
   once as a Fleetlayer `matrix.message` channel event and once as the runner's "New messages: 1 in …" nudge, and a
   seven-container flap gave about twenty wake-ups. Fix: the runner waits five seconds after the deck says messages
@@ -663,3 +666,12 @@ build works again (4 December, sc-9230).
   reading their attributes. Tested: the watch's test on a `<Session>` line, the types' parser test, the phone's parser
   test, the Work screenshots. Now: docs/work.md, skills/overseer/SKILL.md. Open: removing
   `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` and revoking its token (deprecated, a no-op for one release).
+
+**A web app on a phone's Home Screen that zooms and bounces** (sc-11158, 9 December). Nathan: it "zooms in and out a
+bit, look and feel is a bit off". iOS zooms the page into any text box under 16 px when it takes focus (the deck's are
+13 and 15 px), and a standalone app has no address bar to reset it; the page also rubber-banded past its ends. Fix:
+on touch screens (`@media (pointer: coarse)`) text boxes are 16 px (`--text-field-touch`, outside Tailwind's layers
+so it beats a box's own `text-sm`), `overscroll-behavior: none` on the page, `interactive-widget=resizes-content` so
+Android's keyboard pushes the bottom bar up, and the apple-mobile-web-app meta tags. Pinch zoom stays: never
+`maximum-scale` or `user-scalable=no`. Tested: VisualCI's 390 screens differ only in their text boxes; not yet on an
+iPhone. Where it lives: `web/src/app.css`, `web/index.html`.

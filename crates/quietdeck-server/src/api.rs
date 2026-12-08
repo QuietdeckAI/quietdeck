@@ -107,6 +107,7 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/report/answers", post(report_answer))
         .api_route("/report/answers/take", post(report_answers_take))
         .api_route("/report/answers/retype", post(report_answer_retype))
+        .api_route("/report/answers/{id}/send-again", post(crate::send_again::report_answer_send_again))
         .api_route("/report/chat", post(report_chat))
         .api_route("/report/replies", post(report_reply))
         .api_route("/report/snapshots/{id}", get(report_snapshot))
@@ -733,8 +734,7 @@ async fn resolve_card(
     Ok(Json(card))
 }
 
-/// The owner sets a proposal aside without acting on it (one the agent left off the page): it's resolved, and the
-/// agent that posted it hears so.
+/// The owner sets aside, doing nothing with it, a proposal the agent left off the page: it's resolved, and it's told.
 async fn dismiss_card(
     State(state): State<AppState>,
     _owner: Owner,
