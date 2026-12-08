@@ -111,6 +111,3 @@ internal fun leftForYou(skipped: List<Skipped>): String? {
     val n = skipped.size
     return "$n left for you: ${skipped.first().reason}" + if (n > 1) ", and more" else ""
 }
-
-/** The undo window the deck's settings say, in seconds (3 until they've come, as the web app has it). */
-val JsonObject?.undoSeconds: Int get() = (this?.get(AppModel.UNDO_SECONDS) as? JsonPrimitive)?.intOrNull ?: AppModel.UNDO_SECONDS_BEFORE
