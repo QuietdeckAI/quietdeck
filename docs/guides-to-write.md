@@ -628,3 +628,14 @@ build works again (4 December, sc-9230).
   file through `include_str!`. Footguns: Dependabot doesn't bump a git dependency (bump the commit by hand when the
   module changes), and pnpm fetches the whole repository's tarball for it. Tested: the old component and the module
   give byte-identical PNGs in Chromium for 1, 7, 12, 42, 88, 99 and 99+. Now: web/package.json, the module's README.
+- **Replacing every native `<select>` with a designed dropdown, and a lint that keeps it that way (8 Dec 2026,
+  sc-11008).** Nathan banned the browser's own select in all his products: next to an input and a button it's shorter,
+  with its chevron jammed against the edge. Solved: one `Select` (web/src/components/ui/select.tsx) on Radix Select,
+  its trigger built from the inputs' own field class at the Input/Button heights, with the list styled like the
+  action menu. Footguns: Radix reserves the value `""` for "nothing chosen", so a real "Choose…" or "any" option
+  needs a stand-in value (the component maps it); Playwright's `selectOption` and `toHaveValue` only work on a native
+  select, so a test opens the combobox and clicks the option, with `exact: true` (a name of "5 seconds" also matches
+  "15 seconds"); oxlint's `react/forbid-elements` would have been the natural lint, but it needs oxlint's react
+  plugin, which switches on its other rules too, and oxlint doesn't read Astro or HTML markup, so the lint is a
+  `git grep` in `scripts/lint select`. Tested: screenshots of Settings in light and dark (trigger, open list,
+  keyboard), the lint failing on a probe file, and CI's e2e. Now: AGENTS.md ("Dropdowns"), scripts/lint.

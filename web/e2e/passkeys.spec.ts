@@ -108,9 +108,12 @@ test("Settings lists the passkey, renames it and makes enrolment codes", async (
   await page.getByRole("button", { name: "Enrol a machine" }).click();
   await expect(page.getByText(/quietdeck node enroll \S+ --deck http:\/\/localhost:\d+/)).toBeVisible();
 
-  await page.getByRole("combobox").selectOption("5");
+  const undo = page.getByRole("combobox", { name: /Undo window/ });
+  await undo.click();
+  await page.getByRole("option", { name: "5 seconds", exact: true }).click();
+  await expect(undo).toHaveText("5 seconds");
   await page.reload();
-  await expect(page.getByRole("combobox")).toHaveValue("5");
+  await expect(undo).toHaveText("5 seconds");
 });
 
 test("sign out, then back in with the passkey", async () => {

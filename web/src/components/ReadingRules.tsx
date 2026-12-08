@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { ago } from "@/lib/format";
@@ -165,15 +166,16 @@ function ReadingRuleEditor({
       <div className="sm:col-span-2">{field("name", "Name", "Critical alerts")}</div>
       <label className="block">
         <span className="text-sm text-muted">Source</span>
-        <select
-          className="mt-1 h-10 w-full rounded-md border border-rule bg-paper px-3 text-ink"
+        <Select
+          className="mt-1"
           value={r.source ?? ""}
-          onChange={(e) => set("source", e.target.value)}
-        >
-          <option value="">Email or Matrix</option>
-          <option value="gmail">Email</option>
-          <option value="matrix">Matrix</option>
-        </select>
+          onValueChange={(v) => set("source", v)}
+          options={[
+            { value: "", label: "Email or Matrix" },
+            { value: "gmail", label: "Email" },
+            { value: "matrix", label: "Matrix" },
+          ]}
+        />
       </label>
       {field("account", "Account or room", "Infrastructure Alerts")}
       {field("from", "From contains", "@alertmanager:")}

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useInfo } from "@/components/AccountTabs";
 import { Button } from "@/components/ui/button";
-import { fieldClass, Input, Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ActionType } from "@/types/ActionType";
@@ -172,18 +173,14 @@ export function RuleEditor({ initial, ruleId, onDone }: { initial: RuleInput; ru
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <label className="flex min-w-0 flex-col gap-1 text-sm text-muted">
             Account
-            <select
-              className={cn(fieldClass, "h-10 min-w-0 truncate")}
+            <Select
               value={r.criteria.account ?? ""}
-              onChange={(e) => setCriteria({ account: blank(e.target.value) })}
-            >
-              <option value="">Choose…</option>
-              {info.data?.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={(v) => setCriteria({ account: blank(v) })}
+              options={[
+                { value: "", label: "Choose…" },
+                ...(info.data?.accounts ?? []).map((a) => ({ value: a.id, label: a.label })),
+              ]}
+            />
           </label>
           <label className="flex min-w-0 flex-col gap-1 text-sm text-muted">
             From domain
@@ -236,18 +233,14 @@ export function RuleEditor({ initial, ruleId, onDone }: { initial: RuleInput; ru
       {view.data && view.data.policies.length > 0 && (
         <label className="flex min-w-0 flex-col gap-1 text-sm text-muted">
           Project policy
-          <select
-            className={cn(fieldClass, "h-10 min-w-0 truncate")}
+          <Select
             value={r.project ?? ""}
-            onChange={(e) => set({ project: blank(e.target.value) })}
-          >
-            <option value="">From each action’s session or account</option>
-            {view.data.policies.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={(v) => set({ project: blank(v) })}
+            options={[
+              { value: "", label: "From each action’s session or account" },
+              ...view.data.policies.map((p) => ({ value: p.name, label: p.name })),
+            ]}
+          />
         </label>
       )}
 
