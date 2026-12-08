@@ -747,8 +747,8 @@ function Default({ id, cards, children }: { id?: string; cards?: string; childre
       <span className="-my-0.5 flex items-start gap-0.5">
         <ApprovedMark cards={cards} />
         <span className="min-w-0 flex-1 py-0.5 text-ink">{children}</span>
-        {chatButton}
-        <EmailMenu about={about} cards={namedCards(cards, byId)} />
+        {!report.sample && chatButton}
+        {!report.sample && <EmailMenu about={about} cards={namedCards(cards, byId)} />}
         {approveOne && (
           <ApproveOne
             about={about}

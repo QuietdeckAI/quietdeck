@@ -114,6 +114,9 @@ signed in. Run `quietdeck-solo open --print` to get the link without opening a b
 On its first run, solo hands the agent the newest mail in your inbox (up to 25 messages), so the first report has
 something in it within a minute or two. After that, new mail is triaged as it arrives.
 
+Until the first report arrives, the empty Inbox offers **Try it with sample mail**: made-up emails to approve, which send
+nothing. **Clear samples** takes them away, and so does the first real report.
+
 ## Using it
 
 The report starts with what needs you, numbered, then the routine mail grouped under headings, ending with one

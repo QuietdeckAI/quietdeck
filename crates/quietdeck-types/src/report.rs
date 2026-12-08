@@ -56,6 +56,11 @@ pub struct Report {
     #[ts(type = "Array<string>", optional)]
     #[schemars(with = "Option<Vec<String>>")]
     pub item_times: Vec<Timestamp>,
+    /// Made-up mail the empty Inbox loaded to try it with (`POST /api/v1/inbox/samples`): approving it sends nothing.
+    /// Left out of the deck's answers when it isn't, so older clients never see it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sample: Option<bool>,
 }
 
 fn inbox_id() -> i64 {

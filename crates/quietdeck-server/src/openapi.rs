@@ -33,7 +33,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.22.0";
+pub const API_VERSION: &str = "1.23.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -301,16 +301,11 @@ pub const OPERATIONS: &[Doc] = &[
     ui("report", "get", "/report", "report_show", "report", "The triage agent's current report"),
     ui("report", "post", "/report", "report_set", "report", "The triage agent writes a new version of the report"),
     ui("report", "post", "/report/done", "report_done", "report", "The triage agent marks the report done"),
+    ui("report", "post", "/inbox/samples", "samples_load", "report", "Load made-up mail into the empty Inbox, to try it (refused once it has a real report)"),
+    ui("report", "delete", "/inbox/samples", "samples_clear", "report", "Clear the sample mail from the Inbox and History"),
     op("get", "/board", "board_get", "board", "The Status board: each running agent's main task and progress"),
     op("post", "/board", "board_set", "board", "An agent sets its row on the Status board (quietdeck status)"),
-    ui(
-        "report",
-        "post",
-        "/report/approve",
-        "approve_report",
-        "report",
-        "Approve All by the report's Defaults: every default not changed on the version on screen",
-    ),
+    ui("report", "post", "/report/approve", "approve_report", "report", "Approve All by the report's Defaults: every default not changed on the version on screen"),
     ui("report", "post", "/report/answers", "report_answer", "report", "The owner answers a question in the report"),
     ui("report", "post", "/report/answers/take", "report_answers_take", "report", "The triage agent takes the answers"),
     deprecated(ui("report", "post", "/report/answers/retype", "report_answer_retype", "report", "Deprecated")),

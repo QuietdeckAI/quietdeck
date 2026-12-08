@@ -4491,6 +4491,13 @@
           "posted_by": {
             "$ref": "#/components/schemas/SessionRef"
           },
+          "sample": {
+            "description": "Made-up mail the empty Inbox loaded to try it with (`POST /api/v1/inbox/samples`): approving it sends nothing.\nLeft out of the deck's answers when it isn't, so older clients never see it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "updated_at": {
             "type": "string"
           },
@@ -6741,7 +6748,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.22.0"
+    "version": "1.23.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8823,6 +8830,82 @@
         "tags": [
           "inbox"
         ]
+      }
+    },
+    "/api/v1/inbox/samples": {
+      "delete": {
+        "operationId": "samples_clear",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          }
+        ],
+        "summary": "Clear the sample mail from the Inbox and History",
+        "tags": [
+          "report"
+        ],
+        "x-quietdeck-ui": "report"
+      },
+      "post": {
+        "operationId": "samples_load",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          }
+        ],
+        "summary": "Load made-up mail into the empty Inbox, to try it (refused once it has a real report)",
+        "tags": [
+          "report"
+        ],
+        "x-quietdeck-ui": "report"
       }
     },
     "/api/v1/info": {
