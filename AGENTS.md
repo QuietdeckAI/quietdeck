@@ -28,7 +28,9 @@ and gets a design review from someone other than its builder.
 Rust builds, tests and clippy run on docspring-dev, the home server, never on a Mac: the workspace's `target/` grew
 past 50 GB on Nathan's Mac and filled its disk. Use `scripts/on-dev test`, `scripts/on-dev clippy`,
 `scripts/on-dev check` and `scripts/on-dev build` (cargo arguments go after the command). `test` copies back the
-TypeScript that ts-rs writes to `web/src/types`. The web app (pnpm, Vite, Playwright) runs locally. The one Rust build
+TypeScript that ts-rs writes to `web/src/types`. Give each checkout a `.dev-host` (gitignored) that starts `pool build`
+and lists the build boxes, as fleetlayer's does without its `laptop-build` line, so on-dev builds on whichever box of
+Fleetlayer's build pool is free; pinning one box (`QUIETDECK_DEV_HOST`) makes a build wait while others sit idle. The web app (pnpm, Vite, Playwright) runs locally. The one Rust build
 on a Mac is the dev deck's server, whose data stays there: `scripts/dev-deck-build` builds only that, without debug
 info, in `~/.cache/quietdeck-dev-deck`.
 

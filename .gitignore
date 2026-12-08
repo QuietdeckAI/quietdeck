@@ -10,3 +10,6 @@ node_modules/
 /web/screenshots
 # tsc -b's incremental build cache
 *.tsbuildinfo
+
+# scripts/on-dev's build hosts (Fleetlayer format), per checkout
+/.dev-host
