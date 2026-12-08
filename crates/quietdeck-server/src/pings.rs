@@ -118,6 +118,23 @@ pub async fn send(state: &AppState, me: &SessionRef, req: PingRequest) -> AppRes
             }
         }
     };
+    // The phone app's pushes too, sealed to each phone's key (sc-9545); named only once a phone takes them.
+    let note = crate::phone_push::Note {
+        title: req.title.clone(),
+        body: req.body.clone(),
+        open: serde_json::json!({"ping": id}),
+        thread: req.thread_key.as_ref().map(|t| format!("{}:{t}", req.account.as_deref().unwrap_or(""))),
+    };
+    let result = match crate::phone_push::send_all(&state.db, &state.config.push_relays(), &note).await {
+        Ok(s) if s.phones == 0 => result,
+        Ok(s) => {
+            format!("{result} Sent to {} of {} phone{}.", s.delivered, s.phones, if s.phones == 1 { "" } else { "s" })
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "sending a ping to the phones");
+            format!("{result} Not sent to the phones: {e}")
+        }
+    };
     sqlx::query("UPDATE pings SET result = ? WHERE id = ?").bind(&result).bind(id).execute(&state.db).await?;
     state.changed(Changed::Pings);
     ping_by_id(&state.db, id).await

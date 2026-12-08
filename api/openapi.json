@@ -3658,6 +3658,66 @@
         ],
         "type": "object"
       },
+      "PhonePush": {
+        "description": "The phone app's push registration (`PUT /phones/push`): the relay it registered with, its handle there, and the age\npost-quantum recipient (`age1pq1…`) pushes are sealed to; the identity stays on the phone.",
+        "properties": {
+          "handle": {
+            "maxLength": 100,
+            "minLength": 4,
+            "pattern": "^ph_[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "recipient": {
+            "maxLength": 4000,
+            "minLength": 10,
+            "pattern": "^age1pq1",
+            "type": "string"
+          },
+          "relay": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^https://",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relay",
+          "handle",
+          "recipient"
+        ],
+        "type": "object"
+      },
+      "PhonePushOffer": {
+        "description": "`GET /phones/push`: the relays the deck pushes through (the first preferred; empty: no phone push), and whether\nthis phone is registered.",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "relays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "relays",
+          "on"
+        ],
+        "type": "object"
+      },
+      "PhonePushState": {
+        "description": "Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`.",
+        "properties": {
+          "push": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "push"
+        ],
+        "type": "object"
+      },
       "PhoneToken": {
         "description": "The phone's token, sent as `Authorization: Bearer qdp_…`. It acts as the owner, ends after 30 days unused, and is\nremoved in Settings or by signing out.",
         "properties": {
@@ -6681,7 +6741,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.21.0"
+    "version": "1.22.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9853,6 +9913,130 @@
           }
         ],
         "summary": "The phones signed in to the deck",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/phones/push": {
+      "delete": {
+        "operationId": "drop_push",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonePushState"
+                }
+              }
+            },
+            "description": "Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          }
+        ],
+        "summary": "No more pushes on this phone",
+        "tags": [
+          "auth"
+        ]
+      },
+      "get": {
+        "operationId": "offer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonePushOffer"
+                }
+              }
+            },
+            "description": "`GET /phones/push`: the relays the deck pushes through (the first preferred; empty: no phone push), and whether\nthis phone is registered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          }
+        ],
+        "summary": "The push relays this phone may register with, and whether it has",
+        "tags": [
+          "auth"
+        ]
+      },
+      "put": {
+        "operationId": "set_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhonePush"
+              }
+            }
+          },
+          "description": "The phone app's push registration (`PUT /phones/push`): the relay it registered with, its handle there, and the age\npost-quantum recipient (`age1pq1…`) pushes are sealed to; the identity stays on the phone.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhonePushState"
+                }
+              }
+            },
+            "description": "Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          }
+        ],
+        "summary": "This phone takes pings as pushes, sealed to its key, through its push relay",
         "tags": [
           "auth"
         ]

@@ -17,6 +17,10 @@ tasks: { label: "My Tasks" }
 # Pings a week before the Rules screen shows you're over. Nothing is ever suppressed.
 pings: { weekly_budget: 10 }
 
+# The push relays the phone app may register with, for pings on the phone. Left out: Fleetlayer's,
+# https://push.fleetlayer.ai. An empty list turns phone push off.
+# push_relays: [https://push.fleetlayer.ai]
+
 # Who gets your comments on the deck's own timeline entries: your triage tab. (Leases are Fleetlayer's now:
 # `fleetlayer lease`.)
 triage: { node: server, tab: email triage }

@@ -1085,6 +1085,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phones/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The push relays this phone may register with, and whether it has */
+        get: operations["offer"];
+        /** This phone takes pings as pushes, sealed to its key, through its push relay */
+        put: operations["set_push"];
+        post?: never;
+        /** No more pushes on this phone */
+        delete: operations["drop_push"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/phones/{id}": {
         parameters: {
             query?: never;
@@ -3115,6 +3134,27 @@ export interface components {
             name: string;
             /** @description The phone making this request. */
             this_device: boolean;
+        };
+        /**
+         * @description The phone app's push registration (`PUT /phones/push`): the relay it registered with, its handle there, and the age
+         *     post-quantum recipient (`age1pq1…`) pushes are sealed to; the identity stays on the phone.
+         */
+        PhonePush: {
+            handle: string;
+            recipient: string;
+            relay: string;
+        };
+        /**
+         * @description `GET /phones/push`: the relays the deck pushes through (the first preferred; empty: no phone push), and whether
+         *     this phone is registered.
+         */
+        PhonePushOffer: {
+            on: boolean;
+            relays: string[];
+        };
+        /** @description Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`. */
+        PhonePushState: {
+            push: boolean;
         };
         /**
          * @description The phone's token, sent as `Authorization: Bearer qdp_…`. It acts as the owner, ends after 30 days unused, and is
@@ -6184,6 +6224,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhoneInfo"][];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description `GET /phones/push`: the relays the deck pushes through (the first preferred; empty: no phone push), and whether
+             *     this phone is registered.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhonePushOffer"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    set_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The phone app's push registration (`PUT /phones/push`): the relay it registered with, its handle there, and the age
+         *     post-quantum recipient (`age1pq1…`) pushes are sealed to; the identity stays on the phone.
+         */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhonePush"];
+            };
+        };
+        responses: {
+            /** @description Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhonePushState"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    drop_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether this phone takes pushes, after `PUT` or `DELETE /phones/push`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhonePushState"];
                 };
             };
             /** @description An error, with its message. */

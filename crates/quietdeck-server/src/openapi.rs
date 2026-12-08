@@ -1,13 +1,10 @@
 //! The published API: every route in `api.rs` and `passkeys.rs`, mounted at `/api/v1`, described by an OpenAPI 3.1
 //! spec that aide builds from the handlers' own types, so the spec can't drift from the code.
 //!
-//! - The same routes answer at `/api` too, unversioned, for the nodes, CLIs and web apps that predate v1. The spec
-//!   lists only `/api/v1`.
-//! - `api/openapi.json` is the committed copy (Apache-2.0, `api/LICENSE`), rewritten by this module's test, and CI
-//!   fails when it differs from what the code generates. The deck serves the same document at
-//!   `/api/v1/openapi.json`.
-//! - [`OPERATIONS`] gives every operation its ID, tag and summary. A test fails when a route has no entry, or an entry
-//!   names no route.
+//! - The same routes answer at `/api` too, unversioned, for nodes, CLIs and web apps from before v1; the spec has v1.
+//! - `api/openapi.json` is the committed copy (Apache-2.0, `api/LICENSE`), rewritten by this module's test; CI fails
+//!   when it differs from what the code generates. The deck serves the same document at `/api/v1/openapi.json`.
+//! - [`OPERATIONS`] gives every operation its ID, tag and summary; a test fails on a route without one, or vice versa.
 //! - The compatibility policy (additive changes within v1) is in `api/README.md`.
 
 use std::cell::RefCell;
@@ -36,7 +33,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.21.0";
+pub const API_VERSION: &str = "1.22.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -221,6 +218,9 @@ pub const OPERATIONS: &[Doc] = &[
     op("post", "/auth/phone/token", "phone_token", "auth", "The phone app swaps its one-time code for a token of its own"),
     op("get", "/phones", "list_phones", "auth", "The phones signed in to the deck"),
     op("delete", "/phones/{id}", "remove_phone", "auth", "Sign a phone out"),
+    op("get", "/phones/push", "offer", "auth", "The push relays this phone may register with, and whether it has"),
+    op("put", "/phones/push", "set_push", "auth", "This phone takes pings as pushes, sealed to its key, through its push relay"),
+    op("delete", "/phones/push", "drop_push", "auth", "No more pushes on this phone"),
     op("get", "/nodes", "list_nodes", "nodes", "The enrolled nodes"),
     op("post", "/nodes/enroll", "enroll", "nodes", "Enrol a node with a one-time enrolment code"),
     op("post", "/nodes/enrolment-codes", "new_code", "nodes", "Make a one-time enrolment code for a new node"),
