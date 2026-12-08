@@ -42,7 +42,7 @@ the files and add the changes to the commit. A file rustfmt can't parse stops th
 The same hook fixes spelling (typos), scans the staged changes for secrets (Betterleaks) and lints changed workflows
 (actionlint); the pre-push hook and CI's Lint workflow run `scripts/lint`: actionlint, zizmor, typos, and Betterleaks
 over the whole history, oxlint on the TypeScript of `web/`, `clients/` and `site/` (`.oxlintrc.json`; warnings
-fail, pinned in `web/package.json`), every lint suppression in the code gives its reason and is
+fail, pinned in `web/package.json`), no native `<select>` in any UI (`scripts/lint select`), every lint suppression in the code gives its reason and is
 rationed per file in `.lint-suppressions` (`scripts/check-suppressions`; Rust's `#[allow]` says it in `reason = "…"`), no source file grows past
 800 lines (`scripts/check-file-length`; the longer ones in `.file-lengths` may only shrink, and
 lower their line there when they do), no new duplicated block of 10 lines or more
@@ -59,6 +59,17 @@ tools' versions are pinned in `mise.toml` (`mise install` once). An exception go
 tool's file with the reason: `_typos.toml`, `.github/zizmor.yml`, and for Betterleaks `.betterleaks.toml` (a value that
 recurs, allowed by value) or `.betterleaksignore` (a one-off finding in history, by fingerprint). Every action is pinned to a
 commit SHA (`pinact run` rewrites a new `uses:`), and every checkout sets `persist-credentials: false`.
+
+## Dropdowns: never a native `<select>`
+
+Nathan, 8 December 2026, for all his products: "i want to ban default html select controls". The browser's own
+dropdown is shorter than the inputs and buttons beside it, with its chevron jammed against the edge. Pick a value with
+`Select` from `web/src/components/ui/select.tsx` (Radix Select): its trigger is the height of an `Input` or `Button`
+of the same size (`size="sm"` or the default `md`), with the chevron inset and a styled list that works with the
+keyboard and in dark mode. An option may have the value `""` (a "Choose…" or "any" choice): `Select` maps it for Radix.
+In Playwright, open it with `getByRole("combobox", { name })` and pick with `getByRole("option", { name })`;
+`selectOption` works only on a native one. `scripts/lint select` fails on a bare `<select>` in `web/`, `clients/` or
+`site/`. A menu of actions, not a value, is `DropdownMenu`.
 
 ## Adding an API route
 

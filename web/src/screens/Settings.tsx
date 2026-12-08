@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useNow } from "@/components/ReportMeta";
 import { Button } from "@/components/ui/button";
 import { fieldClass, Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { appleMobile, currentSubscription, installed, pushPossible, subscribe } from "@/lib/push";
@@ -158,17 +159,15 @@ function DeckSettings() {
               <span className="block">Undo window</span>
               <span className="block text-sm text-neutral">How long Approve All waits before anything runs.</span>
             </span>
-            <select
-              className={cn(fieldClass, "h-9 w-36 shrink-0")}
-              value={s.undo_seconds}
-              onChange={(e) => save.mutate({ ...s, undo_seconds: Number(e.target.value) })}
-            >
-              {UNDO_CHOICES.map((n) => (
-                <option key={n} value={n}>
-                  {n === 0 ? "Off" : `${n} second${n === 1 ? "" : "s"}`}
-                </option>
-              ))}
-            </select>
+            <Select
+              className="w-36 shrink-0"
+              value={String(s.undo_seconds)}
+              onValueChange={(v) => save.mutate({ ...s, undo_seconds: Number(v) })}
+              options={UNDO_CHOICES.map((n) => ({
+                value: String(n),
+                label: n === 0 ? "Off" : `${n} second${n === 1 ? "" : "s"}`,
+              }))}
+            />
           </label>
           <label className="flex items-center justify-between gap-4 p-4">
             <span>
@@ -673,14 +672,15 @@ function AddDocument({ onDone }: { onDone: () => void }) {
       </div>
       <label className="flex items-center gap-2 text-sm text-muted">
         Kind
-        <select
+        <Select
           value={kind}
-          onChange={(e) => setKind(e.target.value as DocumentKind)}
-          className={cn(fieldClass, "h-9 w-auto")}
-        >
-          <option value="work">Work (about sessions)</option>
-          <option value="inbox">Inbox (about mail)</option>
-        </select>
+          onValueChange={(v) => setKind(v as DocumentKind)}
+          className="w-auto"
+          options={[
+            { value: "work", label: "Work (about sessions)" },
+            { value: "inbox", label: "Inbox (about mail)" },
+          ]}
+        />
       </label>
       {add.error && <p className="text-sm text-danger">{add.error.message}</p>}
       <div className="flex gap-2">

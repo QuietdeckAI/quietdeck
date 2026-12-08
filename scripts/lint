@@ -3,7 +3,7 @@
 # Fleetlayer's scripts/lint (Apache-2.0, same owner), trimmed to Quietdeck's checks.
 #
 #   scripts/lint          all of them
-#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, suppressions, length, dupes, unused, shell,
+#   scripts/lint <name>…  only those: actions, zizmor, typos, secrets, deny, audit, docker, js, select, suppressions, length, dupes, unused, shell,
 #                         migrations, links, packages
 #
 # Formatting is not a lint: the git hook formats staged files (lefthook.yml), and nothing fails on it.
@@ -42,6 +42,18 @@ run_js() {
     bin=(pnpm dlx "oxlint@$(sed -n 's/.*"oxlint": "\([^"]*\)".*/\1/p' web/package.json)")
   fi
   "${bin[@]}" --deny-warnings web/src web/e2e clients/typescript/src site/src
+}
+
+# No native <select> in any UI (Nathan, 8 Dec 2026): the browser's is shorter than the fields beside it, with its
+# chevron against the edge. web/src/components/ui/select.tsx is the designed one. A grep, not oxlint's
+# react/forbid-elements: that needs oxlint's react plugin, whose other rules aren't adopted here, and oxlint can't see
+# .astro or HTML markup.
+run_select() {
+  if git grep -nIE '<select([[:space:]>]|$)' -- web/src web/e2e 'web/*.html' clients/typescript/src site/src \
+    site/public ':!web/src/components/ui/select.tsx'; then
+    echo "select: a native <select>: use Select from @/components/ui/select (AGENTS.md)" >&2
+    return 1
+  fi
 }
 
 # Every lint suppression in the code gives a reason, and each file holds no more than .lint-suppressions grants.
@@ -123,7 +135,7 @@ run_shell() {
   shellcheck "${scripts[@]}"
 }
 
-all=(actions zizmor typos secrets deny audit docker js suppressions length dupes unused shell migrations links packages)
+all=(actions zizmor typos secrets deny audit docker js select suppressions length dupes unused shell migrations links packages)
 [ $# -gt 0 ] || set -- "${all[@]}"
 failed=()
 for name in "$@"; do
