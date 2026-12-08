@@ -356,6 +356,9 @@ Guides about running agents in general belong on Fleetlayer's site (fleetlayer.a
   the deck retries every minute to tell the agent its messages are waiting, until it gets through. Rule: anything
   that queues for later needs something that retries or tells the recipient. Now: `reports::nudge_waiting_answers`,
   migration 0029 (29 November, the quietdeck tab, reported through triage, logs from homeserver pve).
+  The page's words blamed the agent and gave him nothing to do; since 9 December (sc-11156) it says "Not delivered
+  yet, trying again…" with Send again, which tells the agent at once (`send_again.rs`). Rule: a message that's waiting
+  says what the deck is doing about it and offers the one thing he can do, never a guess at the other side's state.
 - **An alerts room that wakes an agent twice per message.** Triage heard each Infrastructure Alerts message twice:
   once as a Fleetlayer `matrix.message` channel event and once as the runner's "New messages: 1 in …" nudge, and a
   seven-container flap gave about twenty wake-ups. Fix: the runner waits five seconds after the deck says messages

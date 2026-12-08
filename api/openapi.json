@@ -6748,7 +6748,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.23.0"
+    "version": "1.24.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -11165,6 +11165,58 @@
           }
         ],
         "summary": "The triage agent takes the answers",
+        "tags": [
+          "report"
+        ],
+        "x-quietdeck-ui": "report"
+      }
+    },
+    "/api/v1/report/answers/{id}/send-again": {
+      "post": {
+        "operationId": "report_answer_send_again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivered"
+                }
+              }
+            },
+            "description": "Answers for deliveries and searches."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          }
+        ],
+        "summary": "The owner sends a message that hasn't reached its agent again, at once",
         "tags": [
           "report"
         ],

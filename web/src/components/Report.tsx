@@ -37,7 +37,8 @@ import { cn, enterSends } from "@/lib/utils";
 import type { Approving } from "@/types/Approving";
 import type { Card } from "@/types/Card";
 import { notify } from "@/lib/notes";
-import { agentState, useReportAgent, useRunningSessions } from "@/components/AgentStatus";
+import { useRunningSessions } from "@/components/AgentStatus";
+import { ChatStatus, SentStatus } from "@/components/DeliveryStatus";
 import { sessionPath } from "@/screens/Sessions";
 import type { SessionRow } from "@/types/SessionRow";
 import type { Report } from "@/types/Report";
@@ -133,47 +134,6 @@ const smallButton =
   "transition-[background-color,color,transform] duration-(--dur-quick) ease-(--ease-out) hover:bg-paper-3 " +
   "hover:text-ink active:translate-y-px disabled:opacity-45 aria-expanded:bg-paper-3 aria-expanded:text-ink " +
   "[&_svg]:size-4 [&_svg]:shrink-0";
-
-/**
- * Whether the agent is on this answer now: it's working, and started after the answer reached it. Work it began
- * earlier is something else; it reads the answer after that turn, which starts working again.
- */
-function useWorkingOn(answer: ReportAnswer | undefined): boolean {
-  const { report } = useReport();
-  const agent = useReportAgent(report.posted_by);
-  if (!answer?.picked_up || agentState(agent) !== "working" || !agent) return false;
-  return Date.parse(agent.status_changed_at) >= Date.parse(answer.answered_at) - 5000;
-}
-
-/** Under a change or an answer: whether it reached the agent, and whether the agent is on it. */
-function SentStatus({ answer }: { answer: ReportAnswer }) {
-  const { report } = useReport();
-  const working = useWorkingOn(answer);
-  const tab = report.posted_by.tab;
-  if (!answer.picked_up)
-    return (
-      <span className="mt-1.5 block text-sm text-neutral">
-        Not sent to {tab} yet: it gets this when it's next online.
-      </span>
-    );
-  return (
-    <span className="mt-1.5 block text-sm text-neutral">
-      {working ? (
-        <>
-          {tab} is working on it
-          <InlineSpinner />
-        </>
-      ) : (
-        `Sent to ${tab}.`
-      )}
-    </span>
-  );
-}
-
-/** Right after "… is working on it": the agent is on it now. */
-function InlineSpinner() {
-  return <Loader2 aria-hidden className="ml-1.5 inline-block size-3 animate-spin align-[-1px]" />;
-}
 
 type Ctx = {
   report: Report;
@@ -710,7 +670,7 @@ function Default({ id, cards, children }: { id?: string; cards?: string; childre
       {open ? (
         <>
           <ThreadMessages thread={thread} ownKey={key} ownLabel={about} pending={sending} />
-          {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} />}
+          {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} by={report.posted_by} />}
           <span className="mt-2 mb-1 flex flex-col gap-2 sm:flex-row sm:items-end">
             <Textarea
               rows={1}
@@ -756,24 +716,6 @@ function Default({ id, cards, children }: { id?: string; cards?: string; childre
         )
       )}
       {send.error && <span className="block text-sm text-danger">{send.error.message}</span>}
-    </span>
-  );
-}
-
-/** Under his newest message while the agent hasn't replied: whether it reached the agent, and whether it's on it. */
-function ChatStatus({ answer }: { answer: ReportAnswer }) {
-  const { report } = useReport();
-  const working = useWorkingOn(answer);
-  const tab = report.posted_by.tab;
-  const words = !answer.picked_up
-    ? `Not sent to ${tab} yet: it gets this when it's next online.`
-    : working
-      ? `${tab} is working on it…`
-      : `Sent to ${tab}.`;
-  return (
-    <span className="mt-1 block pr-1 text-right text-xs text-neutral">
-      {words}
-      {answer.picked_up && working && <InlineSpinner />}
     </span>
   );
 }
@@ -960,7 +902,7 @@ function ChoiceAsk({
       {sending !== null ? (
         <span className="mt-1.5 block text-sm text-neutral">Sending to {report.posted_by.tab}…</span>
       ) : (
-        answered && <SentStatus answer={answered} />
+        answered && <SentStatus answer={answered} by={report.posted_by} />
       )}
       {otherOpen && (
         <span className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -1052,7 +994,7 @@ function useAskChat(control: string, about: string): { button: ReactNode; body: 
   const body = open ? (
     <span className="block">
       <ThreadMessages thread={thread} ownKey={control} ownLabel={about} pending={sending} />
-      {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} />}
+      {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} by={report.posted_by} />}
       <span className="mt-2 mb-1 flex flex-col gap-2 sm:flex-row sm:items-end">
         <Textarea
           rows={1}
@@ -1144,7 +1086,7 @@ function QuestionPanel({ id, children }: { id?: string; children?: ReactNode }) 
         {lastMine && <span className="mt-0.5 shrink-0 text-xs text-neutral">Answered</span>}
       </span>
       <ThreadMessages thread={thread} ownKey={key} ownLabel={about} pending={sending} />
-      {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} />}
+      {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} by={report.posted_by} />}
       <span className="mt-2 mb-0.5 flex flex-col gap-2 sm:flex-row sm:items-end">
         <Textarea
           rows={1}

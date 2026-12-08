@@ -33,7 +33,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.23.0";
+pub const API_VERSION: &str = "1.24.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -309,6 +309,7 @@ pub const OPERATIONS: &[Doc] = &[
     ui("report", "post", "/report/answers", "report_answer", "report", "The owner answers a question in the report"),
     ui("report", "post", "/report/answers/take", "report_answers_take", "report", "The triage agent takes the answers"),
     deprecated(ui("report", "post", "/report/answers/retype", "report_answer_retype", "report", "Deprecated")),
+    ui("report", "post", "/report/answers/{id}/send-again", "report_answer_send_again", "report", "The owner sends a message that hasn't reached its agent again, at once"),
     ui("report", "post", "/report/chat", "report_chat", "report", "The owner writes to the triage agent from the report"),
     ui("report", "post", "/report/replies", "report_reply", "report", "The triage agent replies in the report"),
     ui("report", "post", "/chat/reply", "chat_reply", "report", "The triage agent replies in the report's chat"),
@@ -378,10 +379,8 @@ async fn json_errors(res: axum::response::Response) -> axum::response::Response 
         return res;
     }
     let (parts, body) = res.into_parts();
-    let text = match axum::body::to_bytes(body, 16 * 1024).await {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(_) => "the request couldn't be read".to_string(),
-    };
+    let bytes = axum::body::to_bytes(body, 16 * 1024).await;
+    let text = bytes.map_or_else(|_| "the request couldn't be read".into(), |b| String::from_utf8_lossy(&b).into());
     (parts.status, Json(ApiError { error: text })).into_response()
 }
 

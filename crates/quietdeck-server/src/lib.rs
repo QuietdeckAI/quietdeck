@@ -36,6 +36,7 @@ pub mod reports;
 pub mod rules;
 pub mod runner;
 pub mod samples;
+pub mod send_again;
 pub mod signin;
 pub mod solo;
 pub mod state;
