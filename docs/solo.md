@@ -33,7 +33,7 @@ security](solo-security.md) before you start**: it explains the risk and the res
   when you log in.
 - **Gmail.** Solo reads Gmail through gog. Other mail services aren't supported yet.
 - **gog**, a command-line tool for Gmail, signed in to each Gmail account. Its sign-in needs an OAuth client of your
-  own in Google Cloud, which takes about 15 to 30 minutes to set up the first time: see [Sign gog in to your
+  own in Google Cloud, which takes about 20 minutes to set up the first time: see [Sign gog in to your
   mail](#sign-gog-in-to-your-mail).
 - **Claude Code**, installed and signed in (a Claude subscription or an API key). The agent runs as `claude -p`.
 
@@ -65,7 +65,7 @@ page only says "This build has no web app".
 ## Sign gog in to your mail
 
 gog reads your Gmail through an OAuth client: a small app of your own in Google Cloud, which Google asks you to allow
-once. Setting it up takes about 15 to 30 minutes the first time, and you do it once for all your Gmail accounts.
+once. Setting it up takes about 20 minutes the first time, and you do it once for all your Gmail accounts.
 
 Install gog first: `brew install openclaw/tap/gogcli`, or see gog's [install
 guide](https://github.com/openclaw/gogcli/blob/main/docs/install.md) for other ways. Then:
