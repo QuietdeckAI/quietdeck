@@ -20,6 +20,7 @@ export function ApproveAllBar({
   inline,
   onPending,
   report,
+  agentAway,
 }: {
   inbox: Inbox;
   request: ApproveAll;
@@ -34,6 +35,8 @@ export function ApproveAllBar({
   inline?: boolean;
   /** Told when an Approve All starts and finishes being sent, so the page can show it's busy from the click. */
   onPending?: (pending: boolean) => void;
+  /** The report's agent, when it isn't running: what only it can do waits for it (sc-11181). */
+  agentAway?: string;
 }) {
   const qc = useQueryClient();
   const [skipped, setSkipped] = useState<Skipped[]>([]);
@@ -169,6 +172,10 @@ export function ApproveAllBar({
             size="sm"
             variant="primary"
             className="h-10 min-w-32"
+            // The runner carries out what it can at once; a card it hands over waits in the deck for the agent.
+            title={
+              agentAway && `Quietdeck carries these out now; anything only ${agentAway} can do waits until it starts`
+            }
             disabled={settling || nothing}
             onClick={() => approve.mutate()}
           >

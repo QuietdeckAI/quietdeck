@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Markdown as Render } from "markdown-to-jsx/react";
-import { Check, CircleHelp, Loader2, MessageSquare, MessageSquareText, Square, Undo2 } from "lucide-react";
+import { Check, CircleHelp, Loader2, MessageSquare, MessageSquareText, Undo2 } from "lucide-react";
 import {
   Children,
   createContext,
@@ -36,12 +36,11 @@ import { useNow } from "@/components/ReportMeta";
 import { cn, enterSends } from "@/lib/utils";
 import type { Approving } from "@/types/Approving";
 import type { Card } from "@/types/Card";
-import type { Delivered } from "@/types/Delivered";
-import { dismissNote, notify, replaceNote } from "@/lib/notes";
-import { sessionKey, sessionPath } from "@/screens/Sessions";
+import { notify } from "@/lib/notes";
+import { agentState, useReportAgent, useRunningSessions } from "@/components/AgentStatus";
+import { sessionPath } from "@/screens/Sessions";
 import type { SessionRow } from "@/types/SessionRow";
 import type { Report } from "@/types/Report";
-import type { SessionRef } from "@/types/SessionRef";
 import type { ReportAnswer } from "@/types/ReportAnswer";
 import type { ReportAnswerAdd } from "@/types/ReportAnswerAdd";
 
@@ -84,26 +83,11 @@ export function changedKeys(report: Report): Set<string> {
   );
 }
 
-/** The sessions running now. The deck's event stream keeps them current. */
-function useRunningSessions() {
-  return useQuery({ queryKey: ["sessions", "running"], queryFn: () => api<SessionRow[]>("/api/sessions") });
-}
-
-/** The session that writes the report, if it's running. */
-function useReportAgent(by: SessionRef): SessionRow | undefined {
-  const sessions = useRunningSessions().data ?? [];
-  const inTab = sessions.filter((s) => s.node === by.node && s.tab === by.tab);
-  // The same session if it's still there; else whatever runs in that tab now. A headless agent (solo) is listed as
-  // `headless:<tab>` while each turn posts with its own Claude session ID, so an exact match never finds it, and the
-  // Inbox called a running agent offline (Nathan, 28 Nov 2026).
-  return inTab.find((s) => by.session_id === null || s.session_id === by.session_id) ?? inTab[0];
-}
-
 /**
  * The deck's undo window for what the person sends: `start` runs the send after it (Settings, 3 seconds by default),
  * and `cancel` takes it back. A send still waiting when the page goes is sent then.
  */
-function useUndoWindow() {
+export function useUndoWindow() {
   const seconds = useInfo().data?.settings.undo_seconds ?? 3;
   const timer = useRef<number | undefined>(undefined);
   const due = useRef<(() => void) | null>(null);
@@ -149,49 +133,6 @@ const smallButton =
   "transition-[background-color,color,transform] duration-(--dur-quick) ease-(--ease-out) hover:bg-paper-3 " +
   "hover:text-ink active:translate-y-px disabled:opacity-45 aria-expanded:bg-paper-3 aria-expanded:text-ink " +
   "[&_svg]:size-4 [&_svg]:shrink-0";
-
-type AgentState = "working" | "idle" | "blocked" | "stopped" | "unreachable";
-
-function agentState(agent: SessionRow | undefined): AgentState {
-  if (!agent?.running) return "stopped";
-  if (!agent.node_online) return "unreachable";
-  if (agent.status === "working") return "working";
-  if (agent.status === "blocked") return "blocked";
-  return "idle";
-}
-
-/** Bottom left of the chat bar: the agent's dot and what it's doing. Green idle, yellow working. */
-function AgentStatus({ by }: { by: SessionRef }) {
-  const state = agentState(useReportAgent(by));
-  // Not "offline": a headless agent runs only for each batch of mail, and isn't offline in between (Nathan, 28 Nov
-  // 2026). It's idle then; "Not running" is a session that has ended, and the machine itself can be out of reach.
-  const words = {
-    working: "Working",
-    idle: "Idle",
-    blocked: "Waiting on you",
-    stopped: "Not running",
-    unreachable: `Can't reach ${by.node}`,
-  }[state];
-  return (
-    <span
-      role="status"
-      title={`${by.tab} on ${by.node}: ${words.toLowerCase()}`}
-      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-rule px-2.5 text-xs text-muted"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "size-2 rounded-full",
-          state === "idle" && "bg-ok",
-          state === "working" && "bg-busy motion-safe:animate-pulse",
-          state === "blocked" && "bg-busy",
-          (state === "stopped" || state === "unreachable") && "bg-neutral",
-        )}
-      />
-      <span className="max-sm:sr-only">{words}</span>
-    </span>
-  );
-}
 
 /**
  * Whether the agent is on this answer now: it's working, and started after the answer reached it. Work it began
@@ -1698,133 +1639,5 @@ export function ReportSnapshotBody({ report, cards }: { report: Report; cards: M
         {onlyReportTags(withSessionTags(report.markdown))}
       </Render>
     </ReportCtx>
-  );
-}
-
-/** The chat box under the report: plain words straight to the agent that writes it. Nothing is kept. Approve All
- * sits at its right end (children), the agent's status at its left, and one Stop for the agent and the run. */
-export function ReportChatBox({
-  doc,
-  by,
-  running,
-  children,
-  corner,
-}: {
-  /** Another document's slug: its chat goes to its own agent. */
-  doc?: string;
-  by: SessionRef;
-  running: boolean;
-  children?: ReactNode;
-  /** In the bar's bottom-right corner, outside the column, on screens wide enough to have room ("Updated 2 min ago"). */
-  corner?: ReactNode;
-}) {
-  const agent = by.tab;
-  const session = useReportAgent(by);
-  const working = agentState(session) === "working";
-  const qc = useQueryClient();
-  // The one Stop: Esc in the agent's session while it works, and the end of a run of approved actions while one runs.
-  const stop = useMutation({
-    mutationFn: async () => {
-      if (running) await api("/api/decisions/stop", { method: "POST" });
-      if (working && session)
-        await api("/api/sessions/interrupt", {
-          method: "POST",
-          body: { session: sessionKey(session.node, session.session_id) },
-        });
-    },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["inbox"] }),
-    onError: (e) => void notify(`Couldn't stop: ${e.message}`, { error: true, ms: 60_000 }),
-  });
-  const [textValue, setText] = useState("");
-  // "Sending to …" as a toast while the undo window runs and the message goes; it goes once delivered, or turns into
-  // the error.
-  const sendingNote = useRef<number | null>(null);
-  const send = useMutation({
-    mutationFn: (t: string) =>
-      api<Delivered>(`/api/report/chat${doc ? `?doc=${encodeURIComponent(doc)}` : ""}`, {
-        method: "POST",
-        body: { text: t },
-      }),
-    // Delivered: the "Sending" toast just goes (no "Sent" toast).
-    onSuccess: () => {
-      if (sendingNote.current !== null) dismissNote(sendingNote.current);
-      sendingNote.current = null;
-    },
-    onError: (e) => {
-      const text = `Not sent to ${agent}: ${e.message}`;
-      if (sendingNote.current !== null) replaceNote(sendingNote.current, text, { error: true, ms: 60_000 });
-      else notify(text, { error: true, ms: 60_000 });
-      sendingNote.current = null;
-    },
-  });
-  // Sent after the undo window; Send is Undo meanwhile, which puts the text back.
-  const undoWindow = useUndoWindow();
-  const waiting = useRef("");
-  const submit = () => {
-    const t = textValue.trim();
-    if (!t) return;
-    waiting.current = t;
-    setText("");
-    if (sendingNote.current !== null) dismissNote(sendingNote.current);
-    sendingNote.current = notify(`Sending to ${agent}…`, { ms: null });
-    undoWindow.start(() => send.mutate(t));
-  };
-  const undo = () => {
-    undoWindow.cancel();
-    setText(waiting.current);
-    if (sendingNote.current !== null) dismissNote(sendingNote.current);
-    sendingNote.current = null;
-  };
-  return (
-    <div className="sticky bottom-0 z-10 mt-10 border-t border-rule bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm">
-      {corner && <div className="absolute right-4 bottom-3 hidden text-right xl:block">{corner}</div>}
-      {/* On a phone the message box takes its own row above the buttons, which would otherwise squeeze it. */}
-      <div className="relative mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:flex-nowrap">
-        <AgentStatus by={by} />
-        <Textarea
-          rows={1}
-          value={textValue}
-          maxLength={8000}
-          placeholder={`Message ${agent}`}
-          aria-label={`Message ${agent}`}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={enterSends(submit)}
-          // Padding that centres one line in the 40px box, level with the buttons beside it (its line height
-          // isn't a whole number of pixels); more lines grow the box from there.
-          className="order-first min-h-10 basis-full py-[calc((2.5rem-2px-1lh)/2)] text-sm sm:order-none sm:basis-auto"
-        />
-        {/* Pushes the buttons to the right on a phone's second row. */}
-        <span className="flex-1 sm:hidden" aria-hidden />
-        {undoWindow.pending ? (
-          <Button size="sm" variant="secondary" onClick={undo} aria-label="Undo the message" className="h-10 min-w-20">
-            <Undo2 aria-hidden /> Undo
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            loading={send.isPending}
-            disabled={!textValue.trim()}
-            onClick={submit}
-            className="h-10 min-w-20"
-          >
-            Send
-          </Button>
-        )}
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={running ? "Stop the approved actions" : `Stop ${agent}`}
-          title={running ? "Stop carrying out the approved actions" : `Stop ${agent}: Esc in its session`}
-          loading={stop.isPending}
-          disabled={!working && !running}
-          onClick={() => stop.mutate()}
-          className="h-10"
-        >
-          {!stop.isPending && <Square aria-hidden className="size-3 fill-current" />}
-          <span className="max-sm:sr-only">Stop</span>
-        </Button>
-        {children}
-      </div>
-    </div>
   );
 }

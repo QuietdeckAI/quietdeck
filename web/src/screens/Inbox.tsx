@@ -2,16 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useInfo } from "@/components/AccountTabs";
 import { ApproveAllBar } from "@/components/ApproveAllBar";
+import { useAgentAway } from "@/components/AgentStatus";
 import { notify } from "@/lib/notes";
-import {
-  changedKeys,
-  ReportBody,
-  ReportChatBox,
-  reportDefaults,
-  TriageNotes,
-  triageNotes,
-  unansweredAsks,
-} from "@/components/Report";
+import { changedKeys, ReportBody, reportDefaults, TriageNotes, triageNotes, unansweredAsks } from "@/components/Report";
+import { ReportChatBox } from "@/components/ReportChatBox";
 import { ReportMeta, ReportToasts, UpdatedAt } from "@/components/ReportMeta";
 import { SampleBar, SamplesDone, TrySamples } from "@/components/Samples";
 import { SoloHealthStack } from "@/components/SoloHealth";
@@ -442,6 +436,7 @@ function ReportScreen({
     }
     setChanges({});
   };
+  const away = useAgentAway(report.posted_by) !== null;
   const approveAll = (
     <ApproveAllBar
       inbox={scoped}
@@ -449,6 +444,7 @@ function ReportScreen({
       report={{ id: Number(report.id), version: Number(report.version) }}
       beforeApprove={beforeApprove}
       onPending={setSending}
+      agentAway={away ? report.posted_by.tab : undefined}
       inline
     />
   );
