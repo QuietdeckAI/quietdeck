@@ -84,30 +84,19 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       # The browser tests run the real deck, with the web app's build embedded.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # VisualCI: e2e/screens.spec.ts writes the main screens to web/screenshots, which go up for comparison
-      # (visualci.yml). A change never fails this job: the pull request's VisualCI check waits for a review.
-      - name: VisualCI build
-        working-directory: .
-        continue-on-error: true # VisualCI being down never fails CI
-        env:
-          VISUALCI_TOKEN: ${{ secrets.VISUALCI_TOKEN }}
-        run: |
-          curl -fsSL https://visualci.com/install.sh | VISUALCI_INSTALL_DIR="$RUNNER_TEMP" sh
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          echo "VISUALCI_BUILD_ID=$("$RUNNER_TEMP/visualci" build create)" >> "$GITHUB_ENV"
       # The web app's build, then the browser tests against a release build of the deck.
       - run: scripts/ci web
         working-directory: .
-      - name: VisualCI upload
-        if: ${{ !cancelled() && env.VISUALCI_BUILD_ID != '' }}
-        working-directory: .
-        continue-on-error: true
-        env:
-          VISUALCI_TOKEN: ${{ secrets.VISUALCI_TOKEN }}
-        run: |
-          # The folder and threshold are named here as well as in visualci.yml: CLI 0.1.1 doesn't read its uploads.
-          visualci upload --platform chromium-linux --threshold 0.1 web/screenshots
-          visualci build finalize
+      # VisualCI: e2e/screens.spec.ts writes the main screens to web/screenshots, which go up for comparison
+      # (visualci.yml gives the threshold). A change never fails this job: the pull request's VisualCI check waits for a
+      # review. The action pins CLI 0.2.5 and skips pull requests from forks, which have no token.
+      - name: VisualCI
+        if: ${{ !cancelled() }}
+        continue-on-error: true # VisualCI being down never fails CI
+        uses: DocSpring/visualci/clients/github-action@11dba04708818916af8d702c512991e01fb7802f # 1 Dec 2026, CLI 0.2.5
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: web/screenshots --platform chromium-linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
