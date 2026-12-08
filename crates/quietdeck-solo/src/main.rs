@@ -195,7 +195,6 @@ fn deck_url(c: &SoloConfig) -> String {
     format!("http://127.0.0.1:{}", c.port)
 }
 
-/// The deck's own idea of its address. Passkeys need a host name rather than an IP address, and the gate takes both.
 /// The deck's settings for solo: on loopback at the configured port, local only, with none of Fleetlayer's.
 fn solo_env(
     c: &SoloConfig,
@@ -232,6 +231,7 @@ fn solo_env(
     }
 }
 
+/// The deck's own idea of its address. Passkeys need a host name rather than an IP address, and the gate takes both.
 fn public_url(c: &SoloConfig) -> String {
     format!("http://localhost:{}", c.port)
 }
