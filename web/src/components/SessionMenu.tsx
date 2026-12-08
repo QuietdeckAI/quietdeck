@@ -63,10 +63,19 @@ function useSessionAt(address: string): SessionRow | undefined {
 }
 
 /**
- * The terminal icon on a Work entry's panel, where an Inbox entry has the envelope: the session it's about by name
- * (tab@node), Fleetlayer's summary of it, Open transcript, and the person's marks: park it, snooze it, ignore it.
+ * A session's menu: the session by name (tab@node), Fleetlayer's summary of it, Open transcript, and the person's marks:
+ * park it, snooze it, ignore it. Its trigger is the terminal icon, or with `named` (a Work entry's `<Session>` line)
+ * the icon and the session's name: the tab in ink, `@machine` in grey.
  */
-export function SessionMenu({ session: address, about }: { session: string; about: string }) {
+export function SessionMenu({
+  session: address,
+  about,
+  named = false,
+}: {
+  session: string;
+  about: string;
+  named?: boolean;
+}) {
   const at = splitAddress(address);
   const session = useSessionAt(address);
   const marks = useSessionMarks().data ?? [];
@@ -86,13 +95,20 @@ export function SessionMenu({ session: address, about }: { session: string; abou
           aria-label={`The session ${address}: ${about}`}
           title={address}
           className={
-            "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted " +
+            "inline-flex shrink-0 items-center rounded-md text-muted " +
+            (named ? "h-7 max-w-full min-w-0 gap-1.5 px-1.5 text-sm " : "size-7 justify-center ") +
             "transition-[background-color,color,transform] duration-(--dur-quick) ease-(--ease-out) " +
             "hover:bg-paper-3 hover:text-ink active:translate-y-px " +
-            "data-[state=open]:bg-paper-3 data-[state=open]:text-ink [&_svg]:size-4"
+            "data-[state=open]:bg-paper-3 data-[state=open]:text-ink [&_svg]:size-4 [&_svg]:shrink-0"
           }
         >
           <SquareTerminal />
+          {named && (
+            <span className="min-w-0 truncate">
+              <span className="text-ink">{at.tab}</span>
+              <span className="text-neutral">@{at.node}</span>
+            </span>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" className="max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">

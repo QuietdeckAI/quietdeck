@@ -410,7 +410,8 @@ pub async fn approve_report(state: &AppState, req: quietdeck_types::decision::Ap
         )));
     }
     let changed = quietdeck_types::report::changes_waiting(&report.answers, report.version);
-    let work = doc.kind == quietdeck_types::document::DocumentKind::Work;
+    // History keeps the Inbox only: an Approve All on any other document is never snapshotted.
+    let snapshot = doc.id == quietdeck_types::document::INBOX_ID;
     let mut seen = std::collections::HashSet::new();
     let mut decisions = Vec::new();
     let mut held = Vec::new();
@@ -426,15 +427,15 @@ pub async fn approve_report(state: &AppState, req: quietdeck_types::decision::Ap
             if !matches!(card.state, CardState::Open | CardState::HandedOff) {
                 continue;
             }
-            // Closing a session is never swept up by Approve All: only its own ✓ closes one (Nathan, 29 Nov 2026:
-            // an Approve All closed the security session, which he never closes).
+            // Closing a session is never swept up by Approve All, on any document: only its own ✓ closes one (Nathan,
+            // 29 Nov 2026: an Approve All closed the security session, which he never closes).
             let closes = card.input.actions.iter().any(|a| {
                 matches!(
                     a,
                     quietdeck_types::action::Action::Session { op: quietdeck_types::action::SessionOp::Close, .. }
                 )
             });
-            if work && closes {
+            if closes {
                 held.push(quietdeck_types::decision::Skipped {
                     card_id: card.id,
                     reason: "closing a session needs its own ✓".into(),
@@ -463,14 +464,10 @@ pub async fn approve_report(state: &AppState, req: quietdeck_types::decision::Ap
     let mut a = approve_all_on(
         state,
         ApproveAll { cards: decisions, timeline: req.timeline, single: None, on_screen: req.on_screen },
-        !work,
+        snapshot,
     )
     .await?;
     a.skipped.extend(held);
-    // On a Work document, Approve All also clears the FYI list; it doesn't fail over it.
-    if work && let Err(e) = crate::reports::fyi_clear(state, &doc).await {
-        tracing::warn!(error = %e, "couldn't clear the FYI list on Approve All");
-    }
     Ok(a)
 }
 

@@ -151,35 +151,27 @@ const inboxMarkdown = `# Needs you
 <Default id="archive-all" cards="c_103">Archive all</Default>
 `;
 
-export const workCard = card(412, {
-  posted_by: { node: "agents", tab: "overseer", session_id: null },
-  account: "sessions",
-  thread_key: "search@agents",
-  sender: null,
-  subject: "search finished",
-  summary: "search finished and wrapped up",
-  actions: [{ type: "session", op: "close", to: { node: "agents", tab: "search", session_id: null }, text: null }],
-});
-
+// Work is status only (sc-11232): each entry names its question on Fleetlayer's Questions page, and its session
+// on a line of its own. No panels.
 const workMarkdown = `# Decisions
 
 1. **\`billing\` has a PR waiting for your review:** #482, the new PDF renderer. CI is green.
-   <Ask id="billing-review" options="Approved|Needs changes" other session="billing@laptop">Your review</Ask>
+   On the Questions page: q_203, from \`billing\`.
+   <Session name="billing@laptop"/>
 2. **\`mobile\` asks which push provider to use.** It suggests the platform's own, since nothing else needs a third
    party.
-   <Ask id="mobile-push" session="mobile@agents">Which push provider should \`mobile\` use?</Ask>
+   On the Questions page: q_204, from \`mobile\`.
+   <Session name="mobile@agents"/>
 3. **\`search\` finished and wrapped up.** p95 went from 420 ms to 95 ms. It proposes two stories, then closing.
-   <Default cards="c_412" session="search@agents">Create both stories, then close the session</Default>
+   On the Questions page: q_205, from \`search\`.
+   <Session name="search@agents"/>
 
 # Needs you
 
 1. **\`onboarding\` is blocked: it needs the email provider's sending key.** Create it in the provider's dashboard
    and paste it into the password manager item \`email-provider-sending-key\`.
-   <Ask id="onboarding-key" options="Done" session="onboarding@agents">Done when the key is in the item</Ask>
-
-## Today's tasks
-
-- **Renew the code-signing certificate** (due today)
+   On the Questions page: q_202, from \`onboarding\`.
+   <Session name="onboarding@agents"/>
 
 ## FYI
 
@@ -218,7 +210,7 @@ function inbox(doc: Document, markdown: string, cards: Card[]): Inbox {
 }
 
 export const inboxDoc = inbox(documents[0], inboxMarkdown, inboxCards);
-export const workDoc = inbox(documents[1], workMarkdown, [workCard]);
+export const workDoc = inbox(documents[1], workMarkdown, []);
 
 function row(tab: string, node: string, over: Partial<BoardRow>): BoardRow {
   return {

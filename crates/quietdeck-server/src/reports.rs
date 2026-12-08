@@ -585,7 +585,7 @@ async fn insert(tx: &mut sqlx::SqliteConnection, me: &SessionRef, doc: i64, mark
 }
 
 /// An answer from the Inbox: kept, and sent to the agent at once when its session is running.
-pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) -> AppResult<Report> {
+pub async fn answer(state: &AppState, a: ReportAnswerAdd) -> AppResult<Report> {
     a.validate().map_err(|e| AppError::BadRequest(e.to_string()))?;
     let Some(r) = open_row_by_id(&state.db, a.report_id).await? else {
         return Err(AppError::Conflict("the agent has started a new report: answer on that one".into()));
@@ -634,78 +634,6 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
     .fetch_one(&state.db)
     .await?;
     let to = SessionRef { node: r.posted_node, tab: r.posted_tab, session_id: None };
-    // His answer to a question about one session goes to that session itself, from the deck, so it counts as his
-    // own: relayed by the writer, a session rightly refuses to act as him on it (the overseer, 28 Nov 2026: a PR
-    // comment he approved with "Post it" wasn't posted). The writer still hears of it, to update the report.
-    let direct = match a.kind {
-        AnswerKind::Choice => quietdeck_types::report::session_ask(&r.markdown, &a.control),
-        _ => None,
-    }
-    .filter(|ask| ask.session != to.address());
-    if let Some(ask) = &direct {
-        sqlx::query("UPDATE report_answers SET ask = ? WHERE id = ?")
-            .bind(serde_json::to_string(ask).unwrap_or_default())
-            .bind(id.0)
-            .execute(&state.db)
-            .await?;
-    }
-    let direct_note = match &direct {
-        Some(ask) => {
-            // His own words first, typed into the session as his through Fleetlayer, so it acts on them as his
-            // (a message, however marked, reaches it as another session's). The deck's note with the question follows.
-            let person = owner_person(&state.db, person).await;
-            let line = typed_answer(ask, value);
-            let said = say_as_person(person.as_deref(), &ask.session, line.as_deref()).await;
-            // Busy (working, or something typed in its input line): typed in as soon as it's idle, never downgraded
-            // to a message it may not act on (Nathan's first live answer, 29 Nov 2026, went to a working session).
-            if let (Err(e), Some(person), Some(line)) = (&said, &person, &line)
-                && say_refusal(e) != Refusal::Final
-            {
-                let writer = to.address();
-                let wait = Wait { ask, value, person, line, writer: &writer, fallback: true, answer_id: None };
-                queue_say(&state.db, &wait, e, now_ms()).await?;
-                let why = match say_refusal(e) {
-                    Refusal::Typing => "its input line has text in it (someone may have left a draft there)",
-                    _ => "it's busy",
-                };
-                format!(
-                    "\n\nThe deck couldn't type his answer into {} yet: {why}. It types it in as his own words as soon \
-                     as it can (within 30 minutes, else it sends it as its own message and tells you): don't pass it \
-                     on.{}",
-                    ask.session,
-                    if say_refusal(e) == Refusal::Typing {
-                        " Show on Work that the session's input line has text in it."
-                    } else {
-                        ""
-                    }
-                )
-            } else if said.is_ok() {
-                // One line with the question in it, and nothing after it: a separate note arrives after the line
-                // and may be read as being about another question (the fleetlayer coordinator, 2 Dec 2026).
-                format!(
-                    "\n\nThe deck typed his answer into {} as his own words, with the question in the same line: \
-                     don't pass it on. Follow up there only on what it does next.",
-                    ask.session
-                )
-            } else {
-                let body = to_session(ask, value);
-                match crate::relay::send(&state.db, &state.hub, &ask.session, DeliveryKind::Deck, body).await {
-                    Ok(_) => format!(
-                        "\n\nThe deck has given his answer to {} itself, as a message from the deck (it couldn't type it \
-                     in as his: {}): don't pass it on. Follow up there only on what it does next.",
-                        ask.session,
-                        said.as_ref().err().map(String::as_str).unwrap_or("")
-                    ),
-                    Err(e) => format!(
-                        "\n\nThe deck couldn't give his answer to {} itself ({e}): pass it on when the session is back, \
-                     saying it's his answer from the Work tab.",
-                        ask.session
-                    ),
-                }
-            }
-        }
-        None => String::new(),
-    };
     let body = match a.kind {
         AnswerKind::Choice if panel => format!(
             "On the report (version {}), his answer to the question \"{}\" [{}]: {value}\n\nIt's in the question's \
@@ -768,7 +696,7 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
             a.control
         ),
         AnswerKind::Reply => unreachable!("refused above"),
-    } + &direct_note;
+    };
     match crate::relay::send(&state.db, &state.hub, &to.address(), DeliveryKind::Deck, body).await {
         Ok(_) => {
             sqlx::query("UPDATE report_answers SET picked_up_at = ? WHERE id = ?")
@@ -783,351 +711,6 @@ pub async fn answer(state: &AppState, a: ReportAnswerAdd, person: Option<&str>) 
     }
     state.changed(Changed::Cards);
     current(&state.db, doc).await?.ok_or_else(|| AppError::Unavailable("the report vanished".into()))
-}
-
-/// The line typed into a session as his own words when he answers its question on the Work tab: the question and
-/// his answer together, so the session can't take it for an answer to another of its questions. Fleetlayer adds no
-/// "From …" line in his own machines' sessions, so the line says itself where it comes from. None when there's
-/// nothing to type.
-fn typed_answer(ask: &quietdeck_types::report::SessionAsk, value: &str) -> Option<String> {
-    let one_line = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
-    let value = one_line(value);
-    if value.is_empty() {
-        return None;
-    }
-    // The line starts with "From", so an answer that starts with a slash or a bang is typed as words, not run.
-    crate::fleetlayer::say_line(&format!("From the Work tab, my answer to \"{}\": {value}", one_line(&ask.text)))
-}
-
-/// What a session reads when he answers its question on the Work tab and the deck couldn't type it in as his: the
-/// question as he saw it and his answer, delivered by the deck (through Fleetlayer as the Quietdeck service), never by
-/// another session.
-fn to_session(ask: &quietdeck_types::report::SessionAsk, value: &str) -> String {
-    let options =
-        if ask.options.is_empty() { String::new() } else { format!(" (options: {})", ask.options.join(", ")) };
-    format!(
-        "The deck's owner answered your question on the Work tab of his Quietdeck deck, signed in there. The deck \
-         delivers it directly, not through another session. If what it asks is something you'd only do on his word \
-         in this tab, say so here and wait for him.\n\nThe question, as he saw it: \"{}\"{options}\nHis answer: {value}",
-        ask.text
-    )
-}
-
-/// The owner's person ID at Fleetlayer's sign-in: this browser's, else the one their last sign-in through Fleetlayer
-/// recorded (a deck has one owner, and a passkey session carries none), else `QUIETDECK_FLEETLAYER_SIGNIN_OWNER` when
-/// it's an ID.
-async fn owner_person(db: &Db, person: Option<&str>) -> Option<String> {
-    if let Some(p) = person {
-        return Some(p.to_string());
-    }
-    let last: Option<(String,)> = sqlx::query_as(
-        "SELECT signin_sub FROM auth_sessions WHERE signin_sub IS NOT NULL ORDER BY last_seen_at DESC LIMIT 1",
-    )
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten();
-    last.map(|l| l.0).or_else(|| OWNER_PERSON.get().cloned())
-}
-
-/// `QUIETDECK_FLEETLAYER_SIGNIN_OWNER`, when it's a person ID (`p_…`) rather than a handle.
-pub static OWNER_PERSON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// Why Fleetlayer's say refused, for what the deck does next.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Refusal {
-    /// Working, waiting on a prompt, state unknown, Fleetlayer's limit on acts a minute, or its node restarting: try
-    /// again later.
-    Busy,
-    /// Its input line has text in it: waiting alone may not fix that, so the writer hears of it (and the deck keeps
-    /// trying).
-    Typing,
-    /// Not allowed, offline, not one line: no use waiting.
-    Final,
-}
-
-fn say_refusal(error: &str) -> Refusal {
-    // Fleetlayer's limit on acts a minute: 403 "… acted on 10 times in the last minute" until its 429 (29 Nov 2026).
-    let limited = error.starts_with("429") || (error.starts_with("403") && error.contains("in the last minute"));
-    // The session's node restarting (its link closed mid-call), or Fleetlayer itself not answering: a moment's wait.
-    let unreachable =
-        error.contains("connection closed before an answer") || error.starts_with("Fleetlayer didn't answer");
-    if error.starts_with("409") && (error.contains("input line") || error.contains("empty prompt")) {
-        Refusal::Typing
-    } else if error.starts_with("409") || limited || unreachable {
-        Refusal::Busy
-    } else {
-        Refusal::Final
-    }
-}
-
-/// How long an answer waits for a busy session before the deck sends it as its own message.
-const SAY_WAITS_MS: i64 = 30 * 60_000;
-/// A waiting answer is tried at most once a minute, and one per session at a time: Fleetlayer allows 10 acts on a
-/// session a minute, counting everyone's.
-const SAY_RETRY_MS: i64 = 60_000;
-
-/// One of his answers waiting to be typed into a session.
-struct Wait<'a> {
-    ask: &'a quietdeck_types::report::SessionAsk,
-    value: &'a str,
-    person: &'a str,
-    line: &'a str,
-    writer: &'a str,
-    /// Send it as the deck's own message if it can't be typed in (not when that message went already).
-    fallback: bool,
-    /// The answer, when it's being retyped: if it's never typed in, it may be retyped again.
-    answer_id: Option<i64>,
-}
-
-/// Queues an answer to be typed in once the session can take it; the same answer to the same question already
-/// waiting isn't queued twice. The same words to two questions are two answers (29 Nov 2026: "Merge it" on two PRs to
-/// one session, and the second was dropped as a repeat of the first).
-async fn queue_say(db: &Db, w: &Wait<'_>, error: &str, now: i64) -> AppResult<()> {
-    // The typed line holds the question, so nothing follows it ("" here; rows from before carry a note).
-    let note_said = "";
-    let (waiting,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM pending_says WHERE to_session = ? AND line = ? AND note_said = ?")
-            .bind(&w.ask.session)
-            .bind(w.line)
-            .bind(note_said)
-            .fetch_one(db)
-            .await?;
-    if waiting > 0 {
-        return Ok(());
-    }
-    sqlx::query(
-        "INSERT INTO pending_says (to_session, person, line, note_said, note_fallback, writer, created_at, error, \
-         next_at, told_writer, answer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&w.ask.session)
-    .bind(w.person)
-    .bind(w.line)
-    .bind(note_said)
-    .bind(if w.fallback { to_session(w.ask, w.value) } else { String::new() })
-    .bind(w.writer)
-    .bind(now)
-    .bind(error)
-    .bind(if error.is_empty() { now } else { now + SAY_RETRY_MS })
-    .bind(say_refusal(error) == Refusal::Typing)
-    .bind(w.answer_id)
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-/// Types waiting answers into sessions that have gone idle, checked every 15 seconds.
-pub async fn pending_says_ticker(state: AppState) {
-    loop {
-        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
-        if let Err(e) = pending_says(&state, now_ms()).await {
-            tracing::warn!(error = %e, "typing waiting answers in");
-        }
-    }
-}
-
-type PendingSay = (i64, String, String, String, String, String, String, i64, bool, Option<i64>);
-
-pub async fn pending_says(state: &AppState, now: i64) -> AppResult<()> {
-    let rows: Vec<PendingSay> = sqlx::query_as(
-        "SELECT id, to_session, person, line, note_said, note_fallback, writer, created_at, told_writer, answer_id \
-         FROM pending_says WHERE next_at <= ? ORDER BY id",
-    )
-    .bind(now)
-    .fetch_all(&state.db)
-    .await?;
-    let mut tried = std::collections::HashSet::new();
-    for (id, to, person, line, note_said, note_fallback, writer, created_at, told_writer, answer_id) in rows {
-        if !tried.insert(to.clone()) {
-            continue;
-        }
-        let said = match crate::fleetlayer::SAYER.get() {
-            Some(sayer) => sayer.say(&person, &to, &line).await,
-            None => Err("no delegate token".into()),
-        };
-        let (note, tell_writer) = match &said {
-            Ok(()) => (note_said, None),
-            Err(e) if say_refusal(e) != Refusal::Final && now - created_at < SAY_WAITS_MS => {
-                let typing = say_refusal(e) == Refusal::Typing;
-                sqlx::query("UPDATE pending_says SET error = ?, next_at = ?, told_writer = ? WHERE id = ?")
-                    .bind(e)
-                    .bind(now + SAY_RETRY_MS)
-                    .bind(told_writer || typing)
-                    .bind(id)
-                    .execute(&state.db)
-                    .await?;
-                if typing && !told_writer {
-                    let text = format!(
-                        "From the deck: it can't type his Work answer (\"{line}\") into {to} yet because the session's \
-                         input line has text in it ({e}). Show that on Work; the deck keeps trying for 30 minutes."
-                    );
-                    let _ = crate::relay::send(&state.db, &state.hub, &writer, DeliveryKind::Deck, text).await;
-                }
-                continue;
-            }
-            Err(e) if note_fallback.is_empty() => {
-                if let Some(answer) = answer_id {
-                    sqlx::query("UPDATE report_answers SET retyped_at = NULL WHERE id = ?")
-                        .bind(answer)
-                        .execute(&state.db)
-                        .await?;
-                }
-                (
-                    String::new(),
-                    Some(format!(
-                        "From the deck: it couldn't type his Work answer (\"{line}\") into {to} again as his own words \
-                         ({e}). The session has the deck's message with it from before. Show that on Work; once \
-                         what stopped it is fixed, retype it again (`POST /report/answers/retype`)."
-                    )),
-                )
-            }
-            Err(e) => (
-                note_fallback,
-                Some(format!(
-                    "From the deck: it couldn't type his Work answer (\"{line}\") into {to} as his own words ({e}), so \
-                     it sent it as its own message. Show that on Work if the session doesn't act on it."
-                )),
-            ),
-        };
-        tracing::info!(%to, typed = said.is_ok(), "a waiting Work answer went to its session");
-        if !note.is_empty()
-            && let Err(e) = crate::relay::send(&state.db, &state.hub, &to, DeliveryKind::Deck, note).await
-        {
-            tracing::warn!(%to, error = %e, "the note with a waiting Work answer");
-        }
-        if let Some(text) = tell_writer {
-            let _ = crate::relay::send(&state.db, &state.hub, &writer, DeliveryKind::Deck, text).await;
-        }
-        sqlx::query("DELETE FROM pending_says WHERE id = ?").bind(id).execute(&state.db).await?;
-    }
-    Ok(())
-}
-
-/// Types one of his Work answers into its session again as his own words, when typing it in failed and the deck sent
-/// it as its own message instead (one the session may rightly not act on). Within a day of it, only to the session its
-/// question named (in the document now, else as stored with the answer), and not again once it's been typed in (or
-/// while it waits to be).
-/// Returns where it goes.
-pub async fn retype(state: &AppState, doc: &Document, answer_id: i64) -> AppResult<String> {
-    let row: Option<RetypeRow> = sqlx::query_as(
-        "SELECT a.report_id, a.control, a.kind, a.value, a.answered_at, a.retyped_at, a.ask FROM report_answers a \
-         JOIN reports r ON r.id = a.report_id WHERE a.id = ? AND r.document_id = ?",
-    )
-    .bind(answer_id)
-    .bind(doc.id)
-    .fetch_optional(&state.db)
-    .await?;
-    let Some((report_id, control, kind, value, answered_at, retyped_at, stored)) = row else {
-        return Err(AppError::NotFound(format!("no answer {answer_id} on {}", doc.slug)));
-    };
-    if kind != "choice" {
-        return Err(AppError::BadRequest("only an answer to a question is typed in".into()));
-    }
-    if retyped_at.is_some() {
-        return Err(AppError::Conflict("that answer was typed in again already, or is waiting to be".into()));
-    }
-    let now = now_ms();
-    if now - answered_at > RETYPE_WITHIN_MS {
-        return Err(AppError::Conflict("that answer is over a day old: ask him again".into()));
-    }
-    let Some(r) = open_row_by_id(&state.db, report_id).await? else {
-        return Err(AppError::Conflict("that answer's report is closed: ask him again".into()));
-    };
-    // The question as the document has it now, else as it was when he answered (the writer may have taken it off).
-    let ask = quietdeck_types::report::session_ask(&r.markdown, &control)
-        .or_else(|| stored.and_then(|j| serde_json::from_str(&j).ok()))
-        .ok_or_else(|| {
-            AppError::Conflict(format!(
-                "the document no longer has the question [{control}] for a session: put it back"
-            ))
-        })?;
-    let line = typed_answer(&ask, &value).ok_or_else(|| AppError::BadRequest("not one line of text".into()))?;
-    let person = owner_person(&state.db, None)
-        .await
-        .ok_or_else(|| AppError::Conflict("he hasn't signed in through Fleetlayer".into()))?;
-    let writer = SessionRef { node: r.posted_node, tab: r.posted_tab, session_id: None }.address();
-    let wait = Wait {
-        ask: &ask,
-        value: &value,
-        person: &person,
-        line: &line,
-        writer: &writer,
-        fallback: false,
-        answer_id: Some(answer_id),
-    };
-    queue_say(&state.db, &wait, "", now).await?;
-    sqlx::query("UPDATE report_answers SET retyped_at = ? WHERE id = ?")
-        .bind(now)
-        .bind(answer_id)
-        .execute(&state.db)
-        .await?;
-    Ok(ask.session)
-}
-
-const RETYPE_WITHIN_MS: i64 = 24 * 3_600_000;
-
-/// An answer to retype: its report, control, kind, words, when, when retyped, and the question as stored.
-type RetypeRow = (i64, String, String, String, i64, Option<i64>, Option<String>);
-
-/// His answer typed into the session as his own words, when the deck has a delegate token and he signed in through
-/// Fleetlayer. Why not, otherwise: the deck then sends it as its own message.
-async fn say_as_person(person: Option<&str>, to: &str, line: Option<&str>) -> Result<(), String> {
-    let sayer = crate::fleetlayer::SAYER.get().ok_or("no delegate token")?;
-    let person = person.ok_or("not signed in through Fleetlayer")?;
-    let line = line.ok_or("not one line of text")?;
-    sayer.say(person, to, line).await.inspect_err(|e| tracing::info!(to, error = %e, "typing his answer in"))
-}
-
-/// He sent mail on these Gmail threads himself: every open report's `<Ask thread="…">` that names one of them and
-/// has no answer yet is answered for him, as if he'd pressed its button ("Done" when the question offers it), so the
-/// agent that wrote it takes the entry off (Nathan, 28 Nov: "if i send it myself in Gmail … mark this off the list
-/// automatically"). Returns how many were answered.
-pub async fn sent_threads(state: &AppState, threads: &[String]) -> AppResult<usize> {
-    if threads.is_empty() {
-        return Ok(0);
-    }
-    let rows: Vec<ReportRow> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!("{ROW} WHERE closed_at IS NULL ORDER BY id")))
-            .fetch_all(&state.db)
-            .await?;
-    let mut answered = 0;
-    for r in rows {
-        for ask in quietdeck_types::report::sent_asks(&r.markdown) {
-            if !ask.threads.iter().any(|t| threads.contains(t)) {
-                continue;
-            }
-            let (already,): (i64,) = sqlx::query_as(
-                "SELECT COUNT(*) FROM report_answers WHERE report_id = ? AND control = ? AND kind = 'choice'",
-            )
-            .bind(r.id)
-            .bind(&ask.key)
-            .fetch_one(&state.db)
-            .await?;
-            if already > 0 {
-                continue;
-            }
-            let value = ask
-                .options
-                .iter()
-                .find(|o| o.eq_ignore_ascii_case("done"))
-                .cloned()
-                .unwrap_or_else(|| "Sent: he sent it in Gmail".to_string());
-            let add = ReportAnswerAdd {
-                report_id: r.id,
-                report_version: r.version,
-                control: ask.key.clone(),
-                kind: AnswerKind::Choice,
-                about: ask.text.clone(),
-                value,
-                cards: None,
-            };
-            match answer(state, add, None).await {
-                Ok(_) => answered += 1,
-                Err(e) => tracing::warn!(report = r.id, ask = %ask.key, error = %e, "answering an Ask for sent mail"),
-            }
-        }
-    }
-    Ok(answered)
 }
 
 /// His messages that didn't reach the agent when he wrote them wait for `quietdeck report answers`; this tells the
@@ -1418,6 +1001,31 @@ mod tests {
     use super::*;
     use quietdeck_types::report::ReportSet;
 
+    /// A Work document written by `overseer@agents`.
+    async fn work_doc(state: &AppState) -> Document {
+        let add = quietdeck_types::document::DocumentAdd {
+            slug: "work".into(),
+            name: "Work".into(),
+            tab: "Work".into(),
+            kind: DocumentKind::Work,
+            writer_node: Some("agents".into()),
+            writer_tab: Some("overseer".into()),
+            position: None,
+        };
+        crate::documents::add(state, add).await.unwrap()
+    }
+
+    /// Approve All on this version of the report, as the page on screen asks.
+    async fn approve_report_now(state: &AppState, r: &Report) -> quietdeck_types::decision::Approving {
+        let req = quietdeck_types::decision::ApproveReport {
+            report_id: r.id,
+            report_version: r.version,
+            timeline: vec![],
+            on_screen: None,
+        };
+        crate::ops::approve_report(state, req).await.unwrap()
+    }
+
     fn me() -> SessionRef {
         SessionRef { node: "n1".into(), tab: "email triage".into(), session_id: Some("s1".into()) }
     }
@@ -1515,7 +1123,6 @@ mod tests {
                 value: "forward it to api instead".into(),
                 cards: None,
             },
-            None,
         )
         .await
         .unwrap();
@@ -1568,7 +1175,6 @@ mod tests {
                 value: "Up to $2k".into(),
                 cards: None,
             },
-            None,
         )
         .await
         .unwrap();
@@ -1597,7 +1203,6 @@ mod tests {
                 value: "Which device was it?".into(),
                 cards: None,
             },
-            None,
         )
         .await
         .unwrap();
@@ -1618,45 +1223,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mail_he_sends_himself_answers_the_question_waiting_for_it_once() {
-        let state = AppState::for_tests().await;
-        let md = "- <Ask id=\"patronus\" options=\"Done\" thread=\"t1\">Done when you've sent the Patronus reply</Ask>\n\
-                  - <Ask id=\"fp\" thread=\"t2\">Send the FinancePals reply?</Ask>\n\
-                  - <Ask id=\"other\" options=\"Done\">Done when the key is in</Ask>\n";
-        let r = super::set(
-            &state,
-            &me(),
-            &inbox(&state.db).await.unwrap(),
-            ReportSet { markdown: md.into(), base: None, new: true, change: None },
-        )
-        .await
-        .unwrap();
-        assert_eq!(sent_threads(&state, &["t9".into()]).await.unwrap(), 0, "another thread answers nothing");
-        assert_eq!(sent_threads(&state, &["t1".into(), "t2".into()]).await.unwrap(), 2);
-        assert_eq!(sent_threads(&state, &["t1".into()]).await.unwrap(), 0, "answered once");
-        let r = current(&state.db, r.document_id).await.unwrap().unwrap();
-        let got: Vec<(&str, &str)> = r.answers.iter().map(|a| (a.control.as_str(), a.value.as_str())).collect();
-        assert_eq!(got, [("patronus", "Done"), ("fp", "Sent: he sent it in Gmail")]);
-    }
-
-    #[tokio::test]
     async fn the_inbox_is_done_while_a_card_on_work_still_waits() {
         let state = AppState::for_tests().await;
         let overseer = SessionRef { node: "agents".into(), tab: "overseer".into(), session_id: None };
-        let work = crate::documents::add(
-            &state,
-            quietdeck_types::document::DocumentAdd {
-                slug: "work".into(),
-                name: "Work".into(),
-                tab: "Work".into(),
-                kind: DocumentKind::Work,
-                writer_node: Some("agents".into()),
-                writer_tab: Some("overseer".into()),
-                position: None,
-            },
-        )
-        .await
-        .unwrap();
+        let work = work_doc(&state).await;
         let close: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
             "account": "sessions", "thread_key": "t9", "subject": "s", "summary": "x", "section": "actions",
             "reason": "r", "actions": [{"type": "session", "op": "close", "to": {"node": "mac", "tab": "research"}}]}))
@@ -1673,24 +1243,40 @@ mod tests {
         assert!(err.contains("cards still wait"), "{err}");
     }
 
+    /// Retyping a Work answer is deprecated (sc-11232): still routed and marked so in the spec, it answers 409 with why.
     #[tokio::test]
-    async fn a_work_document_sits_beside_the_inbox_and_approve_all_clears_its_fyi() {
+    async fn the_deprecated_retype_route_answers_conflict() {
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+
+        let state = crate::state::AppState::for_tests().await;
+        let code = crate::store::nodes::create_enrolment_code(&state.db).await.unwrap();
+        let node = crate::store::nodes::enrol(&state.db, &code.code, "laptop").await.unwrap();
+        let (router, spec) = crate::openapi::routes(state.clone());
+        let app = router.with_state(state);
+        assert_eq!(spec["paths"]["/api/v1/report/answers/retype"]["post"]["deprecated"], serde_json::json!(true));
+        assert!(spec["paths"]["/api/v1/report/answers"]["post"].get("deprecated").is_none());
+        let post = |token: Option<&str>| {
+            let mut req =
+                axum::http::Request::post("/api/v1/report/answers/retype").header("content-type", "application/json");
+            if let Some(t) = token {
+                req = req.header("authorization", format!("Bearer {t}"));
+            }
+            req.body(axum::body::Body::from(r#"{"answer_id": 7}"#)).unwrap()
+        };
+        assert_eq!(app.clone().oneshot(post(None)).await.unwrap().status(), 401, "still signed in first");
+        let res = app.oneshot(post(Some(&node.token))).await.unwrap();
+        assert_eq!(res.status(), 409);
+        let body: serde_json::Value =
+            serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(body["error"], crate::api::RETYPE_GONE, "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_work_document_sits_beside_the_inbox_and_approve_all_leaves_its_fyi() {
         let state = AppState::for_tests().await;
         let overseer = SessionRef { node: "agents".into(), tab: "overseer".into(), session_id: None };
-        let work = crate::documents::add(
-            &state,
-            quietdeck_types::document::DocumentAdd {
-                slug: "work".into(),
-                name: "Work".into(),
-                tab: "Work".into(),
-                kind: DocumentKind::Work,
-                writer_node: Some("agents".into()),
-                writer_tab: Some("overseer".into()),
-                position: None,
-            },
-        )
-        .await
-        .unwrap();
+        let work = work_doc(&state).await;
         let input = |thread: &str| -> quietdeck_types::card::CardInput {
             serde_json::from_value(serde_json::json!({"account": "personal", "thread_key": thread, "subject": "s",
                 "summary": "x", "section": "actions", "reason": "r",
@@ -1699,12 +1285,6 @@ mod tests {
         };
         let open = quietdeck_types::card::CardState::Open;
         let mail = crate::store::cards::add(&state.db, &me(), &input("t1"), open, None).await.unwrap().card;
-        let session = crate::store::cards::add(&state.db, &overseer, &input("t2"), open, None).await.unwrap().card;
-        let close_input: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
-            "account": "work", "thread_key": "t3", "subject": "s", "summary": "x", "section": "actions", "reason": "r",
-            "actions": [{"type": "session", "op": "close", "to": {"node": "mac", "tab": "security"}}]}))
-        .unwrap();
-        let close = crate::store::cards::add(&state.db, &overseer, &close_input, open, None).await.unwrap().card;
         let inbox_doc = inbox(&state.db).await.unwrap();
         super::set(
             &state,
@@ -1725,15 +1305,17 @@ mod tests {
             .await
             .is_err()
         );
-        let md = format!(
-            "# Needs you\n\n1. **enterprise:** wrap it up?\n   <Default cards=\"c_{}\">Wrap up session</Default>\n\
-             2. **security:** close it?\n   <Default cards=\"c_{}\">Close the session</Default>\n\n\
-             ## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n",
-            session.id, close.id
-        );
-        let w = super::set(&state, &overseer, &work, ReportSet { markdown: md, base: None, new: false, change: None })
-            .await
-            .unwrap();
+        // Work is status only: entries with their session lines, and an FYI part.
+        let md = "# Needs you\n\n1. **`enterprise` finished.** On the Questions page: q_3, from `enterprise`.\n   \
+                  <Session name=\"enterprise@mac\"/>\n\n## FYI\n\n- `ci` finished: green.\n- `docs` shipped.\n";
+        let w = super::set(
+            &state,
+            &overseer,
+            &work,
+            ReportSet { markdown: md.into(), base: None, new: false, change: None },
+        )
+        .await
+        .unwrap();
         assert_eq!(w.document_id, work.id);
         assert!(w.cards_not_in_report.is_empty());
         // Each document lists only its own unnamed cards.
@@ -1743,23 +1325,45 @@ mod tests {
         // A Work document is never replaced.
         let again = ReportSet { markdown: "# new".into(), base: None, new: true, change: None };
         assert!(super::set(&state, &overseer, &work, again).await.is_err());
-        let req = quietdeck_types::decision::ApproveReport {
-            report_id: w.id,
-            report_version: w.version,
-            timeline: vec![],
-            on_screen: None,
-        };
-        let a = crate::ops::approve_report(&state, req).await.unwrap();
-        // Closing a session is left for its own ✓, never swept up by Approve All.
-        assert_eq!(a.cards, vec![session.id]);
-        assert_eq!(a.skipped.iter().map(|s| s.card_id).collect::<Vec<_>>(), vec![close.id]);
+        // Approve All on Work has nothing to approve, keeps no History, and leaves the FYI list to its own Archive all.
+        assert!(approve_report_now(&state, &w).await.cards.is_empty());
         let w = current(&state.db, work.id).await.unwrap().unwrap();
-        assert!(!w.markdown.contains("`ci` finished"), "{}", w.markdown);
-        assert!(
-            !w.markdown.contains("## FYI") && w.markdown.contains("Wrap up session"),
-            "an empty FYI loses its heading"
-        );
+        assert!(w.markdown.contains("`ci` finished"), "{}", w.markdown);
         assert!(snapshots_between(&state.db, 0, i64::MAX).await.unwrap().is_empty(), "History keeps the Inbox only");
+        let cleared = super::fyi_clear(&state, &work).await.unwrap().unwrap();
+        assert!(!cleared.markdown.contains("## FYI") && cleared.markdown.contains("<Session name="));
+    }
+
+    #[tokio::test]
+    async fn approve_all_never_sweeps_up_a_session_close() {
+        let state = AppState::for_tests().await;
+        let open = quietdeck_types::card::CardState::Open;
+        let archive: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
+            "account": "personal", "thread_key": "t1", "subject": "s", "summary": "x", "section": "actions",
+            "reason": "r", "actions": [{"type": "archive", "account": "personal", "thread_id": "t1"}]}))
+        .unwrap();
+        let close: quietdeck_types::card::CardInput = serde_json::from_value(serde_json::json!({
+            "account": "sessions", "thread_key": "t2", "subject": "s", "summary": "x", "section": "actions",
+            "reason": "r", "actions": [{"type": "session", "op": "close", "to": {"node": "mac", "tab": "security"}}]}))
+        .unwrap();
+        let mail = crate::store::cards::add(&state.db, &me(), &archive, open, None).await.unwrap().card;
+        let close = crate::store::cards::add(&state.db, &me(), &close, open, None).await.unwrap().card;
+        let md = format!(
+            "1. **Receipt:** archive it.\n   <Default cards=\"c_{}\">Archive</Default>\n\
+             2. **security:** close it?\n   <Default cards=\"c_{}\">Close the session</Default>\n",
+            mail.id, close.id
+        );
+        let r = super::set(
+            &state,
+            &me(),
+            &inbox(&state.db).await.unwrap(),
+            ReportSet { markdown: md, base: None, new: true, change: None },
+        )
+        .await
+        .unwrap();
+        let a = approve_report_now(&state, &r).await;
+        assert_eq!(a.cards, vec![mail.id]);
+        assert_eq!(a.skipped.iter().map(|s| s.card_id).collect::<Vec<_>>(), vec![close.id]);
     }
 
     #[tokio::test]
@@ -1909,50 +1513,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_owners_person_comes_from_their_last_fleetlayer_sign_in_and_waiting_answers_never_stay_stuck() {
-        let state = AppState::for_tests().await;
-        assert_eq!(owner_person(&state.db, Some("p_here")).await.as_deref(), Some("p_here"));
-        sqlx::query("INSERT OR IGNORE INTO users (id, name, tailscale_login) VALUES (1, 'owner', 'owner')")
-            .execute(&state.db)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO auth_sessions (token_hash, user_id, device, created_at, last_seen_at, verified_at, signin_sub) \
-             VALUES ('h', 1, 'phone', 0, 5, 0, 'p_nathan')",
-        )
-        .execute(&state.db)
-        .await
-        .unwrap();
-        // A passkey session carries no person: the owner's last sign-in through Fleetlayer names them.
-        assert_eq!(owner_person(&state.db, None).await.as_deref(), Some("p_nathan"));
-
-        // Without a delegate token, a waiting answer goes as the deck's message at once, and the row goes.
-        sqlx::query(
-            "INSERT INTO pending_says (to_session, person, line, note_said, note_fallback, writer, created_at) \
-             VALUES ('planning@mac', 'p_nathan', 'Yes, do it', 'said', 'fallback', 'overseer@agents', ?)",
-        )
-        .bind(now_ms())
-        .execute(&state.db)
-        .await
-        .unwrap();
-        pending_says(&state, now_ms()).await.unwrap();
-        let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM pending_says").fetch_one(&state.db).await.unwrap();
-        assert_eq!(left, 0);
-        assert_eq!(say_refusal("409: planning@mac is working: try when it's idle"), Refusal::Busy);
-        assert_eq!(
-            say_refusal("403: planning@mac was acted on 10 times in the last minute: wait a little"),
-            Refusal::Busy
-        );
-        assert_eq!(
-            say_refusal("409: someone is typing in planning@mac (its input line isn't empty), so nothing was typed"),
-            Refusal::Typing
-        );
-        assert_eq!(say_refusal("429: planning@mac was acted on 10 times: wait a little"), Refusal::Busy);
-        assert_eq!(say_refusal("400: the connection closed before an answer came"), Refusal::Busy);
-        assert_eq!(say_refusal("403: person:nathan may not attach"), Refusal::Final);
-    }
-
-    #[tokio::test]
     async fn a_message_that_didnt_reach_the_agent_is_retried_until_it_does() {
         let state = AppState::for_tests().await;
         let set = ReportSet { markdown: "# Inbox".into(), base: None, new: true, change: None };
@@ -1977,125 +1537,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(marked, 0);
-    }
-
-    #[test]
-    fn a_typed_answer_carries_its_question_in_the_same_line() {
-        // The fleetlayer coordinator, 2 Dec 2026: "yes - with care", typed as Other, arrived as a bare line, and the
-        // note naming its question came after it, so it was nearly taken for the answer to another open question.
-        let ask = quietdeck_types::report::SessionAsk {
-            session: "fleetlayer@agents".into(),
-            text: "Laptop as a build\nmachine?".into(),
-            options: vec!["Yes, when it has room".into(), "No, keep it out".into()],
-        };
-        assert_eq!(
-            typed_answer(&ask, "  yes - with\n care ").as_deref(),
-            Some("From the Work tab, my answer to \"Laptop as a build machine?\": yes - with care")
-        );
-        assert_eq!(
-            typed_answer(&ask, "No, keep it out").as_deref(),
-            Some("From the Work tab, my answer to \"Laptop as a build machine?\": No, keep it out")
-        );
-        // Starting with a slash or a bang is harmless inside the line, but nothing is typed for an empty answer.
-        assert!(typed_answer(&ask, "/clear").unwrap().ends_with(": /clear"));
-        assert_eq!(typed_answer(&ask, "   "), None);
-    }
-
-    #[tokio::test]
-    async fn waiting_answers_back_off_and_a_failed_one_is_retyped_once() {
-        let state = AppState::for_tests().await;
-        sqlx::query("INSERT OR IGNORE INTO users (id, name, tailscale_login) VALUES (1, 'owner', 'owner')")
-            .execute(&state.db)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO auth_sessions (token_hash, user_id, device, created_at, last_seen_at, verified_at, signin_sub) \
-             VALUES ('h', 1, 'phone', 0, 5, 0, 'p_nathan')",
-        )
-        .execute(&state.db)
-        .await
-        .unwrap();
-        let ask = quietdeck_types::report::SessionAsk {
-            session: "spec@mac".into(),
-            text: "Push it?".into(),
-            options: vec!["Push it".into()],
-        };
-        let line = typed_answer(&ask, "Push it").unwrap();
-        let wait = Wait {
-            ask: &ask,
-            value: "Push it",
-            person: "p_nathan",
-            line: &line,
-            writer: "o@a",
-            fallback: true,
-            answer_id: None,
-        };
-        let now = now_ms();
-        let limited = "403: spec@mac was acted on 10 times in the last minute: wait a little";
-        queue_say(&state.db, &wait, limited, now).await.unwrap();
-        queue_say(&state.db, &wait, "409: spec@mac is working: try when it's idle", now).await.unwrap();
-        let count = || async {
-            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM pending_says").fetch_one(&state.db).await.unwrap().0
-        };
-        assert_eq!(count().await, 1, "the same answer waits once");
-        let other = quietdeck_types::report::SessionAsk {
-            session: "spec@mac".into(),
-            text: "Push the other one?".into(),
-            options: vec!["Push it".into()],
-        };
-        let other_line = typed_answer(&other, "Push it").unwrap();
-        let second = Wait { ask: &other, line: &other_line, ..wait };
-        queue_say(&state.db, &second, limited, now).await.unwrap();
-        assert_eq!(count().await, 2, "the same words to another question are another answer");
-        sqlx::query("DELETE FROM pending_says WHERE line LIKE '%other one%'").execute(&state.db).await.unwrap();
-        // Not tried again within the minute (Fleetlayer's limit on acts counts every try).
-        pending_says(&state, now + 30_000).await.unwrap();
-        assert_eq!(count().await, 1);
-        // Once due, a refusal that isn't worth waiting on (no delegate token here) ends it.
-        pending_says(&state, now + SAY_RETRY_MS).await.unwrap();
-        assert_eq!(count().await, 0);
-
-        let work = crate::documents::resolve(&state.db, None, Some(&me())).await.unwrap();
-        let md = "1. <Ask id=\"push\" options=\"Push it|Hold\" session=\"spec@mac\">Push it?</Ask>";
-        let set = ReportSet { markdown: md.into(), base: None, new: true, change: None };
-        let r = super::set(&state, &me(), &work, set).await.unwrap();
-        let (answer,): (i64,) = sqlx::query_as(
-            "INSERT INTO report_answers (report_id, report_version, control, kind, about, value, answered_at) \
-             VALUES (?, 1, 'push', 'choice', 'Push it?', 'Push it', ?) RETURNING id",
-        )
-        .bind(r.id)
-        .bind(now_ms())
-        .fetch_one(&state.db)
-        .await
-        .unwrap();
-        assert_eq!(retype(&state, &work, answer).await.unwrap(), "spec@mac");
-        let (note_fallback, next_at): (String, i64) =
-            sqlx::query_as("SELECT note_fallback, next_at FROM pending_says").fetch_one(&state.db).await.unwrap();
-        assert!(note_fallback.is_empty(), "the deck's message went before: not again");
-        assert!(next_at <= now_ms(), "tried at the next tick");
-        let again = retype(&state, &work, answer).await.unwrap_err();
-        assert!(again.to_string().contains("already"), "{again}");
-        pending_says(&state, now_ms()).await.unwrap();
-        assert_eq!(count().await, 0);
-        // It was never typed in (no delegate token here), so once what stopped it is fixed it can be retyped again.
-        assert_eq!(retype(&state, &work, answer).await.unwrap(), "spec@mac");
-
-        // The writer took the question off the page: the question stored with the answer still names the session.
-        let set = ReportSet { markdown: "1. Nothing waits.".into(), base: Some(r.version), new: false, change: None };
-        super::set(&state, &me(), &work, set).await.unwrap();
-        let stored = serde_json::to_string(&ask).unwrap();
-        let (gone,): (i64,) = sqlx::query_as(
-            "INSERT INTO report_answers (report_id, report_version, control, kind, about, value, answered_at, ask) \
-             VALUES (?, 1, 'push', 'choice', 'Push it?', 'Push it', ?, ?) RETURNING id",
-        )
-        .bind(r.id)
-        .bind(now_ms())
-        .bind(&stored)
-        .fetch_one(&state.db)
-        .await
-        .unwrap();
-        sqlx::query("DELETE FROM pending_says").execute(&state.db).await.unwrap();
-        assert_eq!(retype(&state, &work, gone).await.unwrap(), "spec@mac");
     }
 
     #[tokio::test]
@@ -2208,7 +1649,6 @@ mod tests {
                 value: "No".into(),
                 cards: None,
             },
-            None,
         )
         .await
         .unwrap();
@@ -2259,15 +1699,15 @@ mod tests {
             value: "DocSpring, Inc.".into(),
             cards: cards.map(str::to_string),
         };
-        let r = answer(&state, pick(Some(" c_5 ")), None).await.unwrap();
+        let r = answer(&state, pick(Some(" c_5 "))).await.unwrap();
         assert_eq!(r.answers[0].cards.as_deref(), Some("c_5"));
         assert_eq!(changes_for_card(&state.db, 5).await.unwrap(), vec!["Who should BizSpace invoice? DocSpring, Inc."]);
         assert!(changes_for_card(&state.db, 6).await.unwrap().is_empty());
 
         // Without cards, or with a value that names none, the answer stays on its question.
-        let r = answer(&state, pick(Some("soon")), None).await.unwrap();
+        let r = answer(&state, pick(Some("soon"))).await.unwrap();
         assert_eq!(r.answers[1].cards, None);
-        answer(&state, pick(None), None).await.unwrap();
+        answer(&state, pick(None)).await.unwrap();
         assert_eq!(changes_for_card(&state.db, 5).await.unwrap().len(), 1);
     }
 
@@ -2291,7 +1731,7 @@ mod tests {
             value: value.into(),
             cards: None,
         };
-        answer(&state, change("keep the Stripe one"), None).await.unwrap();
+        answer(&state, change("keep the Stripe one")).await.unwrap();
         snapshot(&state.db, "b1", &[7]).await.unwrap();
         let listed = snapshots_between(&state.db, 0, i64::MAX).await.unwrap();
         assert_eq!(listed.len(), 1);
@@ -2301,7 +1741,7 @@ mod tests {
         assert_eq!(first.round_answers[0].value, "keep the Stripe one");
 
         // The next Approve All lists only what was said after the first one.
-        answer(&state, change("and the Amex one"), None).await.unwrap();
+        answer(&state, change("and the Amex one")).await.unwrap();
         snapshot(&state.db, "b2", &[8, 9]).await.unwrap();
         let listed = snapshots_between(&state.db, 0, i64::MAX).await.unwrap();
         let second = snapshot_get(&state.db, listed.iter().find(|s| s.approved == 2).unwrap().id).await.unwrap();

@@ -51,7 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -281,6 +284,21 @@ private fun BlockView(block: Block, first: Boolean, inbox: Inbox, actions: Actio
     }
 }
 
+/** A Work entry's session (`<Session name="tab@node"/>`): its tab in ink, `@machine` in grey, as the web app names it. */
+@Composable
+private fun SessionName(address: String) {
+    val colours = Deck.colours
+    val tab = address.substringBeforeLast('@')
+    val node = address.substringAfterLast('@')
+    BasicText(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = colours.ink)) { append(tab) }
+            withStyle(SpanStyle(color = colours.neutral)) { append("@$node") }
+        },
+        style = Type.small,
+    )
+}
+
 @Composable
 internal fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
     val colours = Deck.colours
@@ -289,6 +307,7 @@ internal fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
         if (!item.bare) BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (item.text.isNotEmpty()) BasicText(spans(item.text), style = Type.body)
+            item.session?.let { SessionName(it) }
             for (tag in item.tags) {
                 when (tag) {
                     is Tag.Default -> DefaultView(tag, inbox, actions)

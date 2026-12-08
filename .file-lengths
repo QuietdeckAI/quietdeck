@@ -9,11 +9,10 @@
 1058 crates/quietdeck-server/src/api.rs
 849 crates/quietdeck-server/src/board.rs
 968 crates/quietdeck-server/src/openapi.rs
-822 crates/quietdeck-server/src/ops.rs
+819 crates/quietdeck-server/src/ops.rs
 882 crates/quietdeck-server/src/passkeys.rs
-2315 crates/quietdeck-server/src/reports.rs
+1755 crates/quietdeck-server/src/reports.rs
 1557 crates/quietdeck-server/src/store/decisions.rs
 923 crates/quietdeck-server/src/store/sessions.rs
-860 crates/quietdeck-types/src/report.rs
-1864 web/src/components/Report.tsx
+1832 web/src/components/Report.tsx
 814 web/src/screens/Settings.tsx

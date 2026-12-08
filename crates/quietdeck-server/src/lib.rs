@@ -172,18 +172,12 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         ),
         _ => {}
     }
-    match (&env.fleetlayer_url, &env.fleetlayer_delegate_token) {
-        (Some(url), Some(token)) => {
-            let _ = fleetlayer::SAYER.set(fleetlayer::Sayer::new(url, token)?);
-            tracing::info!("the person's Work answers are typed into sessions as theirs, through Fleetlayer");
-        }
-        (None, Some(_)) => tracing::warn!("QUIETDECK_FLEETLAYER_DELEGATE_TOKEN needs QUIETDECK_FLEETLAYER_URL"),
-        _ => {}
+    if env.fleetlayer_delegate_token.is_some() {
+        tracing::warn!(
+            "QUIETDECK_FLEETLAYER_DELEGATE_TOKEN is no longer used (the deck doesn't type Work answers into sessions any \
+             more): remove it, and revoke the Fleetlayer token"
+        );
     }
-    if let Some(owner) = env.fleetlayer_signin_owner.as_deref().map(str::trim).filter(|o| o.starts_with("p_")) {
-        let _ = reports::OWNER_PERSON.set(owner.to_string());
-    }
-    tokio::spawn(reports::pending_says_ticker(state.clone()));
     tokio::spawn(reports::nudge_ticker(state.clone()));
     ready.store(true, Ordering::SeqCst);
 

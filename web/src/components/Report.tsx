@@ -15,7 +15,8 @@ import {
 import { DraftRefusal, refusedClose } from "@/components/DraftRefusal";
 import { useInfo } from "@/components/AccountTabs";
 import { EmailMenu } from "@/components/EmailMenu";
-import { SessionMenu, useMarkSession } from "@/components/SessionMenu";
+import { useMarkSession } from "@/components/SessionMenu";
+import { Session, SessionName, sessionNames, withSessionTags } from "@/components/ReportSession";
 import { useSessionMarks } from "@/lib/documents";
 import type { Document } from "@/types/Document";
 import type { SessionMark } from "@/types/SessionMark";
@@ -261,7 +262,7 @@ type Ctx = {
   undoBatch?: (batch: string) => Promise<void>;
   /** Defaults whose cards the person changed (a change sent or typed): those wait for the agent, not an approval. */
   changed?: Set<string>;
-  /** The document it's on, when not the Inbox: Work entries have session menus and an FYI part. */
+  /** The document it's on, when not the Inbox: Work has session lines, item times, an FYI part and Parked. */
   doc?: Document;
 };
 
@@ -669,17 +670,7 @@ function ChatShortcuts({
   );
 }
 
-function Default({
-  id,
-  cards,
-  session,
-  children,
-}: {
-  id?: string;
-  cards?: string;
-  session?: string;
-  children?: ReactNode;
-}) {
+function Default({ id, cards, children }: { id?: string; cards?: string; children?: ReactNode }) {
   const { report, cards: byId, drafts, setDraft, kept, approveOne, undoBatch, changed } = useReport();
   const key = defaultKey(id, cards);
   const open = kept.open.has(key);
@@ -757,11 +748,7 @@ function Default({
         <ApprovedMark cards={cards} />
         <span className="min-w-0 flex-1 py-0.5 text-ink">{children}</span>
         {chatButton}
-        {session ? (
-          <SessionMenu session={session} about={about} />
-        ) : (
-          <EmailMenu about={about} cards={namedCards(cards, byId)} />
-        )}
+        <EmailMenu about={about} cards={namedCards(cards, byId)} />
         {approveOne && (
           <ApproveOne
             about={about}
@@ -916,14 +903,12 @@ function Ask({
   options,
   other,
   cards,
-  session,
   children,
 }: {
   id?: string;
   options?: string;
   other?: unknown;
   cards?: string;
-  session?: string;
   children?: ReactNode;
 }) {
   const choices = (options ?? "")
@@ -933,28 +918,11 @@ function Ask({
   const about = text(children).trim();
   // Called before any return, as every hook must be; a question panel (no options) has its own thread instead.
   const chat = useAskChat(id ?? about, about);
-  if (choices.length === 0)
-    return (
-      <QuestionPanel id={id} session={session}>
-        {children}
-      </QuestionPanel>
-    );
-  const ask = (
-    <ChoiceAsk id={id} choices={choices} other={other} cards={cards} chat={chat} chatInHeader={Boolean(session)}>
+  if (choices.length === 0) return <QuestionPanel id={id}>{children}</QuestionPanel>;
+  return (
+    <ChoiceAsk id={id} choices={choices} other={other} cards={cards} chat={chat}>
       {children}
     </ChoiceAsk>
-  );
-  if (!session) return ask;
-  // On Work, a choice about a session (a Done for something only he can do) sits in a panel with the session's menu,
-  // and the chat button sits beside that menu at the top right, as on a default.
-  return (
-    <span className="report-default relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5">
-      <span className="flex items-start gap-0.5">
-        <span className="min-w-0 flex-1 py-0.5 [&_.report-ask]:block">{ask}</span>
-        {chat.button}
-        <SessionMenu session={session} about={about} />
-      </span>
-    </span>
   );
 }
 
@@ -965,7 +933,6 @@ function ChoiceAsk({
   other,
   cards,
   chat,
-  chatInHeader,
   children,
 }: {
   id?: string;
@@ -974,8 +941,6 @@ function ChoiceAsk({
   cards?: string;
   /** The question's chat (its button and thread), from [`Ask`]. */
   chat: { button: ReactNode; body: ReactNode };
-  /** The button sits in the panel's top right, beside the session menu, rather than after the options. */
-  chatInHeader: boolean;
   children?: ReactNode;
 }) {
   const { report, kept } = useReport();
@@ -1048,7 +1013,7 @@ function ChoiceAsk({
           </Button>
         )}
         {undoWindow.pending && <UndoButton onClick={undo} label={`Undo the answer to: ${about}`} />}
-        {!chatInHeader && chat.button}
+        {chat.button}
       </span>
       {shown !== undefined && !choices.includes(shown) && <span className="block text-accent">You said: {shown}</span>}
       {sending !== null ? (
@@ -1195,7 +1160,7 @@ export function unansweredAsks(report: Report): string[] {
  * thread of its own, always open, where he answers in words and the agent replies. No approve check: Approve All
  * passes it by, and the agent takes it out or rewrites it once it's settled.
  */
-function QuestionPanel({ id, session, children }: { id?: string; session?: string; children?: ReactNode }) {
+function QuestionPanel({ id, children }: { id?: string; children?: ReactNode }) {
   const { report, kept } = useReport();
   const about = text(children).trim();
   const key = id ?? about;
@@ -1236,11 +1201,6 @@ function QuestionPanel({ id, session, children }: { id?: string; session?: strin
         <CircleHelp aria-hidden className="mt-[3px] size-4 shrink-0 text-accent" />
         <span className="min-w-0 flex-1 text-ink">{children}</span>
         {lastMine && <span className="mt-0.5 shrink-0 text-xs text-neutral">Answered</span>}
-        {session && (
-          <span className="-my-1">
-            <SessionMenu session={session} about={about} />
-          </span>
-        )}
       </span>
       <ThreadMessages thread={thread} ownKey={key} ownLabel={about} pending={sending} />
       {lastMine && !sending && newest?.kind !== "reply" && <ChatStatus answer={lastMine} />}
@@ -1363,12 +1323,20 @@ function Ago({ at }: { at?: string }) {
 
 const OPTIONS = {
   forceBlock: true,
-  overrides: { Default, Ask, FyiClear, Ago, a: Link, code: Code },
+  overrides: { Default, Ask, Session, FyiClear, Ago, a: Link, code: Code },
 };
 
 const SNAPSHOT_OPTIONS = {
   forceBlock: true,
-  overrides: { Default: SnapshotDefault, Ask: SnapshotAsk, FyiClear: () => null, Ago: () => null, a: Link, code: Code },
+  overrides: {
+    Default: SnapshotDefault,
+    Ask: SnapshotAsk,
+    Session: SessionName,
+    FyiClear: () => null,
+    Ago: () => null,
+    a: Link,
+    code: Code,
+  },
 };
 
 /** An agent's reply in a thread: inline Markdown, with no headings or blocks of the report's size. */
@@ -1401,7 +1369,7 @@ function withoutEmptyTop(markdown: string): string {
 }
 
 function onlyReportTags(markdown: string): string {
-  return markdown.replace(/<(?!\/?(?:Default|Ask|FyiClear|Ago)\b)/g, "&lt;");
+  return markdown.replace(/<(?!\/?(?:Default|Ask|Session|FyiClear|Ago)\b)/g, "&lt;");
 }
 
 /**
@@ -1515,8 +1483,8 @@ function withFyiPanel(markdown: string): string {
 }
 
 /**
- * Splits out the entries about parked sessions: each top-level list item (with its indented lines) whose panel names
- * a parked session (`session="tab@node"`). The rest stays in place.
+ * Splits out the entries about parked sessions: each top-level list item (with its indented lines) whose
+ * `<Session name="tab@node"/>` line names a parked session. The rest stays in place.
  */
 function splitParked(markdown: string, parked: Set<string>): { main: string; parked: Map<string, string[]> } {
   const out = new Map<string, string[]>();
@@ -1535,7 +1503,7 @@ function splitParked(markdown: string, parked: Set<string>): { main: string; par
       )
         j++;
       const item = lines.slice(i, j).join("\n");
-      const who = [...item.matchAll(/\bsession="([^"]+)"/g)].map((m) => m[1]).find((a) => parked.has(a));
+      const who = sessionNames(item).find((a) => parked.has(a));
       if (who) {
         out.set(who, [...(out.get(who) ?? []), item.replace(/^\d{1,3}\.\s/, "- ")]);
         i = j;
@@ -1599,7 +1567,7 @@ function ParkedPart({ marks, entries }: { marks: SessionMark[]; entries: Map<str
                 {(entries.get(address) ?? []).length > 0 && (
                   <div className="md report mt-2 text-sm opacity-80">
                     <Render options={SNAPSHOT_OPTIONS}>
-                      {onlyReportTags((entries.get(address) ?? []).join("\n"))}
+                      {onlyReportTags(withSessionTags((entries.get(address) ?? []).join("\n")))}
                     </Render>
                   </div>
                 )}
@@ -1712,7 +1680,7 @@ export function ReportBody({
         )}
         options={OPTIONS}
       >
-        {onlyReportTags(withoutEmptyTop(markdown))}
+        {onlyReportTags(withSessionTags(withoutEmptyTop(markdown)))}
       </Render>
       {work && only === undefined && <ParkedPart marks={parkedMarks} entries={parked} />}
     </ReportCtx>
@@ -1729,7 +1697,7 @@ export function ReportSnapshotBody({ report, cards }: { report: Report; cards: M
   return (
     <ReportCtx value={{ report, cards, sessions: running.data ?? [], drafts: {}, setDraft: noDraft, kept }}>
       <Render className="md report" options={SNAPSHOT_OPTIONS}>
-        {onlyReportTags(report.markdown)}
+        {onlyReportTags(withSessionTags(report.markdown))}
       </Render>
     </ReportCtx>
   );

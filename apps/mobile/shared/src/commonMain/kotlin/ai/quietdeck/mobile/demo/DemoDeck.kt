@@ -132,7 +132,8 @@ object DemoDeck {
                 "/sessions" -> ok(ListSerializer(SessionRow.serializer()), sessions())
                 "/report/approve" -> {
                     val req = DeckJson.decodeFromString(ApproveReport.serializer(), body())
-                    val which = if (req.report_id == state.work.report?.id) state.work else state.inbox
+                    // Work is status only, with nothing to approve: Approve All is the Inbox's.
+                    val which = state.inbox
                     // As the deck does: Approve All approves only the report the person saw.
                     if (req.report_version != which.report?.version) {
                         return@MockEngine respond(
@@ -144,14 +145,13 @@ object DemoDeck {
                     val cards = defaults(which).filter { it !in which.finished_cards }
                     val wait = if (cards.isNotEmpty() && cards.all { it in req.on_screen }) 1 else 5
                     val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards)
-                    if (which === state.work) state.work = which.copy(approving = approving) else state.inbox = which.copy(approving = approving)
+                    state.inbox = which.copy(approving = approving)
                     ok(Approving.serializer(), approving)
                 }
                 "/decisions/approve-all" -> {
                     val req = DeckJson.decodeFromString(ApproveAll.serializer(), body())
                     val ids = req.cards.map { it.card_id }
-                    val work = ids.any { it in state.work.cardsById }
-                    val which = if (work) state.work else state.inbox
+                    val which = state.inbox
                     // As the deck does: a card that changed since it was on screen is left alone.
                     val stale = req.cards.filter { d -> which.cardsById[d.card_id]?.version.let { it != null && it != d.version } }
                     val skipped = stale.map { d -> Skipped(d.card_id, "changed: version ${which.cardsById[d.card_id]?.version} is newer than the one on screen") }
@@ -159,22 +159,20 @@ object DemoDeck {
                     val wait = if (cards.all { it in req.on_screen.orEmpty() }) 1 else 5
                     val approving = Approving("demo-${++state.batches}", (Clock.System.now() + wait.seconds).toString(), cards, skipped)
                     if (cards.isEmpty()) return@MockEngine ok(Approving.serializer(), approving)
-                    if (work) state.work = which.copy(approving = approving) else state.inbox = which.copy(approving = approving)
+                    state.inbox = which.copy(approving = approving)
                     ok(Approving.serializer(), approving)
                 }
                 "/decisions/undo" -> {
                     state.inbox = state.inbox.copy(approving = null)
-                    state.work = state.work.copy(approving = null)
                     respond("null", headers = json)
                 }
                 "/decisions/stop" -> ok(StopResult.serializer(), StopResult())
                 "/report/answers" -> {
                     val add = DeckJson.decodeFromString(ReportAnswerAdd.serializer(), body())
                     val answer = ReportAnswer(++state.nextAnswer, add.report_version, add.control, add.kind, add.about, add.value, AT, cards = add.cards)
-                    val work = add.report_id == state.work.report?.id
-                    val which = if (work) state.work else state.inbox
+                    val which = state.inbox
                     val report = which.report!!.copy(answers = which.report.answers + answer)
-                    if (work) state.work = which.copy(report = report) else state.inbox = which.copy(report = report)
+                    state.inbox = which.copy(report = report)
                     ok(Report.serializer(), report)
                 }
                 else -> respond(
@@ -195,7 +193,6 @@ object DemoDeck {
             return inbox.copy(approving = null, finished_cards = inbox.finished_cards + a.cards)
         }
         state.inbox = done(state.inbox)
-        state.work = done(state.work)
     }
 
     /** The cards of a report's defaults that the person didn't change. */
@@ -273,13 +270,13 @@ object DemoDeck {
             version = 3,
             document_id = 2,
             markdown = """
-                # Work
-                ## Waiting on you
+                # Decisions
                 - **billing** asks whether to refund Harbour Lights' December charge in full (${'$'}400).
-                  <Ask id="refund" options="Refund in full|Refund half|Don't refund" other>Which refund?</Ask>
-                ## Working
+                  On the Questions page: q_12, from `billing`.
+                  <Session name="billing@server"/>
+                # FYI
                 - **website** has the new pricing page's PR open, CI green.
-                - **docs** finished the webhooks guide. <Default id="docs-wrap">wrap up the session</Default>
+                - **docs** finished the webhooks guide.
             """.trimIndent(),
             posted_by = SessionRef(node = "server", tab = "overseer"),
             updated_at = AT,

@@ -55,18 +55,18 @@ class OfflineTests {
         val files = MemoryFolder()
         val phone = OfflinePhone(files)
         val model = model(phone)
-        model.want("work")
-        val report = model.reports.first { it["work"]?.value?.report != null }["work"]!!.value!!.report!!
+        model.want("inbox")
+        val report = model.reports.first { it["inbox"]?.value?.report != null }["inbox"]!!.value!!.report!!
         phone.offline = true
-        model.answer("work", report, "refund", "choice", "Which refund?", "Refund half", "c_1")
+        model.answer("inbox", report, "signin", "choice", "Was this you?", "No", "c_102")
         model.outbox.first { it.size == 1 }
-        assertTrue(model.pending.value["work/refund"]!!.queued, "the item says Will send")
+        assertTrue(model.pending.value["inbox/signin"]!!.queued, "the item says Will send")
         assertNotNull(files.read(OutboxFile.FILE), "kept on the phone, in case the app closes")
 
         phone.offline = false
         model.outbox.first { it.isEmpty() }
-        val sent = model.reports.first { it["work"]?.value?.report?.answers?.isNotEmpty() == true }["work"]!!.value!!.report!!.answers
-        assertEquals("Refund half", sent.single().value)
+        val sent = model.reports.first { it["inbox"]?.value?.report?.answers.orEmpty().any { a -> a.control == "signin" } }["inbox"]!!.value!!.report!!.answers.filter { it.control == "signin" }
+        assertEquals("No", sent.single().value)
         assertTrue(model.pending.value.isEmpty())
         assertNull(files.read(OutboxFile.FILE))
     }
@@ -76,19 +76,19 @@ class OfflineTests {
         val files = MemoryFolder()
         val phone = OfflinePhone(files)
         val first = model(phone)
-        first.want("work")
-        val report = first.reports.first { it["work"]?.value?.report != null }["work"]!!.value!!.report!!
+        first.want("inbox")
+        val report = first.reports.first { it["inbox"]?.value?.report != null }["inbox"]!!.value!!.report!!
         phone.offline = true
-        first.answer("work", report, "refund", "choice", "Which refund?", "Refund whole", "c_1")
+        first.answer("inbox", report, "signin", "choice", "Was this you?", "Yes, that was me", "c_102")
         first.outbox.first { it.size == 1 }
         first.signOutQuietly()
 
         // Opened again, still offline: the answer is still waiting, on its item.
         val again = model(OfflinePhone(files, offline = true))
-        assertEquals("Refund whole", again.outbox.value.single().answer?.value)
-        assertTrue(again.pending.value["work/refund"]!!.queued)
+        assertEquals("Yes, that was me", again.outbox.value.single().answer?.value)
+        assertTrue(again.pending.value["inbox/signin"]!!.queued)
         // Taken back: out of the outbox and off the phone.
-        assertEquals("Refund whole", again.takeBack("work", "refund"))
+        assertEquals("Yes, that was me", again.takeBack("inbox", "signin"))
         assertTrue(again.outbox.value.isEmpty())
         assertNull(files.read(OutboxFile.FILE))
     }

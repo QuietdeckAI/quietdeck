@@ -3,7 +3,7 @@
 When ten agent sessions run at once, the hard part is knowing which ones are waiting on you. One is stopped on a
 permission prompt, one finished an hour ago and wants wrapping up, and one asked you a question before lunch. The
 **overseer** is an agent that watches them for you and keeps the [Work](../work.md) tab: what needs you at the top,
-progress and completions underneath, a thread under every entry.
+progress and completions underneath, and the session each entry is about.
 
 This guide assumes a full deck with a runner and a triage agent already working ([Getting started](../getting-started.md)),
 and sessions that run through [Fleetlayer](with-fleetlayer.md). Fleetlayer tells the deck when a
@@ -24,8 +24,8 @@ The overseer's instructions are a skill. Start from the
 [example skill](https://github.com/QuietdeckAI/quietdeck/blob/main/skills/overseer/SKILL.md): copy
 `skills/overseer` into your agent's skills folder (`~/.claude/skills/overseer` for Claude Code) and fill in the parts
 marked **yours**: where your tasks live, what your agents' wrap-up is called, which sessions to leave alone. It
-already covers what wakes the overseer, how little of a session to read, what goes in Needs you and what in FYI, and
-that it never starts or closes a session without your approval.
+already covers what wakes the overseer, how little of a session to read, what goes in Needs you and what in FYI, that
+every question for you goes through `fleetlayer ask`, and that it never starts or closes a session without your answer.
 
 To split Work into several documents ("Business" and "Personal", kept separate), say in the skill which sessions belong
 in which.
@@ -39,23 +39,12 @@ choose the kind **work**, and make `overseer@<machine>` its writer. Or, in the d
 quietdeck-server documents-add --slug work --name Work --tab Work --kind work --writer overseer@<machine>
 ```
 
-## 4. Share the runner
+## 4. Questions go through Fleetlayer
 
-The runner that carries out the triage agent's approved actions does the overseer's too. On the runner's machine, add
-the overseer to the runner's `agent` section, so it gets its own wake-ups and the cards it posted come back to it, and
-add `session` to `eligible`:
-
-```yaml
-runner:
-  enabled: true
-  agent:
-    tab: email triage@<machine>          # the triage agent, as before
-    tabs: [overseer@<machine>]
-  eligible: [archive, mark_read, label, draft, session]   # keep what you have, and add session
-```
-
-`session` covers the three session actions you approve under an entry: **Wrap up session**, **Message session** and
-**Close session**.
+Work is status only. When the overseer or a session needs your answer (a choice, a review, a wrap-up's stories, closing a
+session), it asks with `fleetlayer ask`, and you answer on Fleetlayer's **Questions** page. The entry on Work names the
+question and ends with the session's line, `<Session name="tab@machine"/>`, which the deck shows as the session's name
+with its menu. The overseer posts no cards, so the runner needs nothing more for it.
 
 ## 5. Blocked prompts
 
@@ -90,6 +79,6 @@ the overseer is being woken: point your uptime checks at it.
 ## What to try first
 
 - Leave a session on a permission prompt, and answer it from Work's form.
-- Let a session finish, approve **Wrap up session**, then approve the stories it proposes and **Close session**.
+- Let a session finish, answer the overseer's question about its wrap-up on the Questions page, and watch the entry go.
 - **Park** a project you won't touch this week, and **Unpark** it from the Parked section.
-- Ask the overseer in an entry's thread what a session did yesterday.
+- Ask the overseer in the chat box under Work what a session did yesterday.

@@ -357,7 +357,7 @@ async fn moved_since_told(db: &Db, node: &str, session_id: &str) -> sqlx::Result
     Ok(moved)
 }
 
-/// The sessions the writer's open Work report has entries for: every `session="<tab>@<node>"` in it.
+/// The sessions the writer's open Work report has entries for: every `<Session name="<tab>@<node>"/>` line in it.
 async fn sessions_on_work(db: &Db, node: &str, tab: &str) -> anyhow::Result<Vec<String>> {
     let markdown: Option<(String,)> = sqlx::query_as(
         "SELECT r.markdown FROM reports r JOIN documents d ON d.id = r.document_id WHERE r.closed_at IS NULL \
@@ -369,12 +369,7 @@ async fn sessions_on_work(db: &Db, node: &str, tab: &str) -> anyhow::Result<Vec<
     .fetch_optional(db)
     .await?;
     let Some((markdown,)) = markdown else { return Ok(vec![]) };
-    Ok(markdown
-        .split("session=\"")
-        .skip(1)
-        .filter_map(|rest| rest.split_once('"').map(|(s, _)| s.trim().to_string()))
-        .filter(|s| !s.is_empty())
-        .collect())
+    Ok(quietdeck_types::report::session_names(&markdown))
 }
 
 async fn runner_agents(db: &Db) -> anyhow::Result<Vec<(String, String)>> {
@@ -638,7 +633,8 @@ mod tests {
         .unwrap();
         let overseer =
             quietdeck_types::action::SessionRef { node: "laptop".into(), tab: "overseer".into(), session_id: None };
-        let md = "1. **`security`** asks to send batch 5.\n   <Ask id=\"b5\" options=\"Go|Hold\" session=\"security@laptop\">Send it?</Ask>\n";
+        let md = "1. **`security`** asks to send batch 5.\n   On the Questions page: q_5, from `security`.\n   \
+                  <Session name=\"security@laptop\"/>\n";
         let set = quietdeck_types::report::ReportSet { markdown: md.into(), base: None, new: false, change: None };
         crate::reports::set(&state, &overseer, &doc, set).await.unwrap();
         session(&state, "s1", "security", "working", now - 60_000).await; // on Work, just answered in its tab

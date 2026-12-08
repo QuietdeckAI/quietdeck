@@ -1337,7 +1337,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Type one of the owner's answers into its session again, after typing it in failed */
+        /**
+         * Deprecated
+         * @deprecated
+         */
         post: operations["report_answer_retype"];
         delete?: never;
         options?: never;

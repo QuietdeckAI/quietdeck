@@ -2,7 +2,7 @@ package ai.quietdeck.mobile.core
 
 /**
  * The triage report's Markdown, read into what the phone draws: headings, list items and paragraphs, with their
- * inline styles, and the report's own tags (`<Default>`, `<Ask>`) as parts of their item. The web app renders the same
+ * inline styles, and the report's own tags (`<Default>`, `<Ask>`, `<Session>`) as parts of their item. The web app renders the same
  * text with markdown-to-jsx (web/src/components/Report.tsx); this reads only what reports are written with.
  */
 sealed interface Block {
@@ -12,9 +12,17 @@ sealed interface Block {
 
     /**
      * A list item, at `depth` (0 for the top level), with its text and the report's tags written in it. `bare`: a
-     * paragraph that holds tags (an "Archive all" default under a list), shown with no bullet.
+     * paragraph that holds tags (an "Archive all" default under a list), shown with no bullet. `session`: the
+     * `tab@node` its `<Session name="…"/>` line names (a Work entry about one session), shown as the session's name.
      */
-    data class Item(val depth: Int, val ordered: Int?, val text: List<Span>, val tags: List<Tag>, val bare: Boolean = false) : Block
+    data class Item(
+        val depth: Int,
+        val ordered: Int?,
+        val text: List<Span>,
+        val tags: List<Tag>,
+        val bare: Boolean = false,
+        val session: String? = null,
+    ) : Block
 
     data object Rule : Block
 }
@@ -46,6 +54,7 @@ sealed interface Tag {
 
 object ReportText {
     private val tagPattern = Regex("""<(Default|Ask)\b([^>]*)>([\s\S]*?)</\1>""")
+    private val sessionPattern = Regex("""<Session\b([^>]*?)/?>(?:\s*</Session>)?""")
     private val attrPattern = Regex("""(\w+)(?:="([^"]*)")?""")
     // Compiled once: Kotlin/Native's Regex is slow to build, and a report is read on every change the deck sends.
     private val headingLine = Regex("^(#{1,6})\\s+(.*)$")
@@ -63,9 +72,11 @@ object ReportText {
         val blocks = mutableListOf<Block>()
         val paragraph = StringBuilder()
         fun flush() {
-            if (paragraph.isNotBlank()) {
+            // A session line outside an item has nothing to name, so it goes.
+            val raw = session(paragraph.toString()).first
+            if (raw.isNotBlank()) {
                 // A tag standing in a paragraph of its own works as it does in an item; it was shown as its source.
-                val (text, tags) = tags(paragraph.toString())
+                val (text, tags) = tags(raw)
                 blocks += if (tags.isEmpty()) Block.Paragraph(inline(text)) else Block.Item(0, null, inline(text), tags, bare = true)
             }
             paragraph.clear()
@@ -73,9 +84,10 @@ object ReportText {
         var current: Pair<String, Int>? = null // an item's raw text so far, and its line's indent
         var currentOrdered: Int? = null
         fun flushItem() {
-            val (raw, indent) = current ?: return
+            val (withSession, indent) = current ?: return
+            val (raw, session) = session(withSession)
             val (text, tags) = tags(raw)
-            blocks += Block.Item(depth = indent / 2, ordered = currentOrdered, text = inline(text.trim()), tags = tags)
+            blocks += Block.Item(depth = indent / 2, ordered = currentOrdered, text = inline(text.trim()), tags = tags, session = session)
             current = null
         }
         for (line in joinTags(markdown).lines()) {
@@ -123,6 +135,16 @@ object ReportText {
     /** A tag written across lines is read as one line, so the item it's in keeps it. */
     private fun joinTags(markdown: String): String =
         tagPattern.replace(markdown) { it.value.replace(lineBreak, " ") }
+
+    /** Takes `<Session name="tab@node"/>` lines out of an item's text: the text without them, and the first name. */
+    fun session(raw: String): Pair<String, String?> {
+        var name: String? = null
+        val text = sessionPattern.replace(raw) { m ->
+            if (name == null) name = attributes(m.groupValues[1])["name"]?.trim()?.takeIf { '@' in it }
+            ""
+        }
+        return text to name
+    }
 
     /** Takes the report's tags out of an item's text. */
     fun tags(raw: String): Pair<String, List<Tag>> {

@@ -11,8 +11,8 @@ useful, and nothing asking for attention that hasn't earned it.
 ## The rules in one screen
 
 1. **One idea per screen.** Its purpose fits in one sentence, and nothing on it argues with that sentence.
-2. **One primary action.** On the Inbox and Work that's Approve All. Everything else is a secondary button or a text
-   link.
+2. **One primary action.** On the Inbox that's Approve All. Work is status only, with nothing to approve: its questions
+   are answered on Fleetlayer's Questions page. Everything else is a secondary button or a text link.
 3. **Notices are toasts, never lines in the page** (Nathan, 25 Nov 2026: "they belong in toasts"). A condition that
    lasts gets a sticky toast with its one action, and an event gets a timed toast. Each says the fact plus the action,
    with no explanation.

@@ -460,22 +460,22 @@ async fn report_snapshot(
 
 async fn report_answer(
     State(state): State<AppState>,
-    owner: Owner,
+    _owner: Owner,
     Json(a): Json<quietdeck_types::report::ReportAnswerAdd>,
 ) -> AppResult<Json<quietdeck_types::report::Report>> {
-    Ok(Json(crate::reports::answer(&state, a, owner.person.as_deref()).await?))
+    Ok(Json(crate::reports::answer(&state, a).await?))
 }
 
+/// Deprecated (sc-11232): Work's questions are Fleetlayer's now, so it answers 409 with [`RETYPE_GONE`].
 async fn report_answer_retype(
-    State(state): State<AppState>,
-    Agent(me): Agent,
-    Query(q): Query<DocQuery>,
-    Json(req): Json<quietdeck_types::report::ReportRetype>,
+    Authed(_): Authed,
+    Query(_q): Query<DocQuery>,
+    Json(_req): Json<quietdeck_types::report::ReportRetype>,
 ) -> AppResult<Json<quietdeck_types::report::ReportRetyped>> {
-    let doc = crate::documents::resolve(&state.db, q.doc.as_deref(), Some(&me)).await?;
-    let session = crate::reports::retype(&state, &doc, req.answer_id).await?;
-    Ok(Json(quietdeck_types::report::ReportRetyped { session }))
+    Err(AppError::Conflict(RETYPE_GONE.into()))
 }
+
+pub(crate) const RETYPE_GONE: &str = "retyping is gone: questions go through Fleetlayer now (`fleetlayer ask`)";
 
 async fn report_answers_take(
     State(state): State<AppState>,
