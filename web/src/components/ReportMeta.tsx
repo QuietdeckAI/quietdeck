@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@/components/Header";
@@ -47,18 +47,9 @@ export function ReportMeta({ report }: { report: Report }) {
  * While the person reads: a toast that stays in the top right until what's held comes in, saying what waits, with
  * Triage now.
  */
-/**
- * While open cards are missing from the report: a toast that stays until the agent adds them, with Threads. On Work,
- * also Dismiss, which sets them aside without acting on them (the agent that posted each hears so); not on the Inbox,
- * where it would drop mail without archiving it.
- */
-function MissingToast({ ids, work }: { ids: number[]; work: boolean }) {
+/** While open cards are missing from the report: a toast that stays until the agent adds them, with Threads. */
+function MissingToast({ ids }: { ids: number[] }) {
   const count = ids.length;
-  const qc = useQueryClient();
-  const dismiss = useMutation({
-    mutationFn: () => Promise.all(ids.map((id) => api(`/api/cards/${id}/dismiss`, { method: "POST" }))),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox"] }),
-  });
   return (
     <div
       role="status"
@@ -66,30 +57,12 @@ function MissingToast({ ids, work }: { ids: number[]; work: boolean }) {
     >
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-ink">
-          {work
-            ? count === 1
-              ? "1 proposal isn't on the page yet"
-              : `${count} proposals aren't on the page yet`
-            : count === 1
-              ? "1 thread isn't in the report yet"
-              : `${count} threads aren't in the report yet`}
+          {count === 1 ? "1 thread isn't in the report yet" : `${count} threads aren't in the report yet`}
         </p>
-        {work && (
-          <Button
-            size="sm"
-            variant="quiet"
-            className="shrink-0"
-            disabled={dismiss.isPending}
-            onClick={() => dismiss.mutate()}
-          >
-            Dismiss
-          </Button>
-        )}
         <Button size="sm" variant="secondary" className="shrink-0" asChild>
           <Link to="/threads">Threads</Link>
         </Button>
       </div>
-      {dismiss.isError && <p className="mt-1.5 text-xs text-danger">{dismiss.error.message}</p>}
     </div>
   );
 }
@@ -155,15 +128,7 @@ function pointAt(cards: number[]) {
  * one scrolls to the default it's about. Changes from before the page opened aren't toasted.
  */
 // The toasts sit 16px below the 57px header, the same as their 16px right margin (right-4): top-[73px].
-export function ReportToasts({
-  report,
-  presence,
-  work = false,
-}: {
-  report: Report;
-  presence: Presence;
-  work?: boolean;
-}) {
+export function ReportToasts({ report, presence }: { report: Report; presence: Presence }) {
   const seen = useRef<Set<number> | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   useEffect(() => {
@@ -202,7 +167,7 @@ export function ReportToasts({
         <div className="pointer-events-none fixed top-[73px] right-4 z-30 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
           {failing && <SoloHealthToast problems={solo} />}
           {held && <HeldToast presence={presence} />}
-          {missing > 0 && <MissingToast ids={report.cards_not_in_report} work={work} />}
+          {missing > 0 && <MissingToast ids={report.cards_not_in_report} />}
         </div>
       )}
       {(toasts.length > 0 || notes.length > 0) && (

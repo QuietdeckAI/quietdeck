@@ -1,5 +1,5 @@
 //! The triage report: one living document the triage agent writes in Markdown and keeps up to date as mail arrives,
-//! which the Inbox shows as the person's whole view of a round. Two tags put controls in it:
+//! which the Inbox shows as the person's whole view of a round. A few tags put controls in it:
 //!
 //! - `<Default cards="c_1 c_2">forward both to the ads tab, then archive</Default>` shows "Default: …" with a
 //!   Change this button. Approve All approves the cards of every default the person didn't change.
@@ -8,6 +8,8 @@
 //!   and the answer also shows in the thread of the default that names them.
 //! - `<Ask id="budget">How much can I spend on the venue?</Ask>`, with no `options`, is a question panel: the question
 //!   with its own chat thread, which he answers in words. It has no approve check, and Approve All passes it by.
+//! - `<Session name="ci@laptop"/>`, on a line of its own under an entry, names the session the entry is about: the
+//!   deck shows its name with the session's menu. Work's writer uses it; Work holds no questions (they're Fleetlayer's).
 //!
 //! Everything else is Markdown; raw HTML shows as text.
 
@@ -455,86 +457,23 @@ pub fn ask_keys(markdown: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// An `<Ask>` about one session (`session="<tab>@<node>"`): its text and options as the person saw them, so the deck
-/// can hand his answer to that session itself.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionAsk {
-    pub text: String,
-    pub options: Vec<String>,
-    pub session: String,
-}
-
-/// The `<Ask>` with this key (its `id`, else its text), if it names a session.
-pub fn session_ask(markdown: &str, key: &str) -> Option<SessionAsk> {
+/// The sessions a document's entries are about: each `<Session name="<tab>@<node>"/>`, in the order they're written,
+/// once each. Work's writer puts one on a line of its own under every entry about a session; the deck shows the
+/// session's menu there, the overseer watch knows which sessions are on Work by them, and the Work tab moves a parked
+/// session's entries to its Parked part.
+pub fn session_names(markdown: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
     let mut rest = markdown;
-    while let Some(at) = rest.find("<Ask") {
-        rest = &rest[at + "<Ask".len()..];
-        if !rest.starts_with(|c: char| c.is_whitespace() || c == '>') {
-            continue;
-        }
-        let end = rest.find('>')?;
-        let attrs = &rest[..end];
-        let body = &rest[end + 1..];
-        let text = body.find("</Ask>").map(|c| body[..c].trim()).unwrap_or_default();
-        if attr(attrs, "id").unwrap_or(text) == key {
-            let session = attr(attrs, "session").map(str::trim).filter(|s| !s.is_empty())?;
-            return Some(SessionAsk {
-                text: text.to_string(),
-                options: attr(attrs, "options")
-                    .unwrap_or_default()
-                    .split('|')
-                    .map(str::trim)
-                    .filter(|o| !o.is_empty())
-                    .map(str::to_string)
-                    .collect(),
-                session: session.to_string(),
-            });
-        }
-        rest = &rest[end..];
-    }
-    None
-}
-
-/// An `<Ask>` that waits for an email the person sends himself (`thread="<Gmail thread ID>"`, several separated by
-/// spaces): its key, its text, its options and the threads. When one of those threads gets a message he sent, the deck
-/// answers it for him.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SentAsk {
-    pub key: String,
-    pub text: String,
-    pub options: Vec<String>,
-    pub threads: Vec<String>,
-}
-
-/// The `<Ask>`s that name a Gmail thread, in the order they're written.
-pub fn sent_asks(markdown: &str) -> Vec<SentAsk> {
-    let mut out = vec![];
-    let mut rest = markdown;
-    while let Some(at) = rest.find("<Ask") {
-        rest = &rest[at + "<Ask".len()..];
-        if !rest.starts_with(|c: char| c.is_whitespace() || c == '>') {
+    while let Some(at) = rest.find("<Session") {
+        rest = &rest[at + "<Session".len()..];
+        if !rest.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
             continue;
         }
         let Some(end) = rest.find('>') else { break };
-        let attrs = &rest[..end];
-        let body = &rest[end + 1..];
-        let text = body.find("</Ask>").map(|c| body[..c].trim()).unwrap_or_default();
-        if let Some(threads) = attr(attrs, "thread") {
-            let threads: Vec<String> = threads.split_whitespace().map(str::to_string).collect();
-            if !threads.is_empty() {
-                out.push(SentAsk {
-                    key: attr(attrs, "id").map(str::to_string).unwrap_or_else(|| text.to_string()),
-                    text: text.to_string(),
-                    options: attr(attrs, "options")
-                        .unwrap_or_default()
-                        .split('|')
-                        .map(str::trim)
-                        .filter(|o| !o.is_empty())
-                        .map(str::to_string)
-                        .collect(),
-                    threads,
-                });
-            }
+        if let Some(name) = attr(&rest[..end], "name").map(str::trim).filter(|n| n.contains('@'))
+            && !out.iter().any(|o| o == name)
+        {
+            out.push(name.to_string());
         }
         rest = &rest[end..];
     }
@@ -653,30 +592,12 @@ mod tests {
     }
 
     #[test]
-    fn an_ask_names_its_session() {
-        let md = "1. <Ask id=\"post\" options=\"Post it|Hold\" session=\"livesync@agents\">Post the PR comment?</Ask>\n\
-                  2. <Ask session=\"mobile@agents\">Which push provider?</Ask>\n3. <Ask id=\"x\" options=\"Go\">No session</Ask>";
-        let ask = session_ask(md, "post").unwrap();
-        assert_eq!(ask.session, "livesync@agents");
-        assert_eq!(ask.options, vec!["Post it", "Hold"]);
-        assert_eq!(ask.text, "Post the PR comment?");
-        let panel = session_ask(md, "Which push provider?").unwrap();
-        assert!(panel.options.is_empty());
-        assert_eq!(session_ask(md, "x"), None);
-        assert_eq!(session_ask(md, "missing"), None);
-    }
-
-    #[test]
-    fn asks_waiting_for_sent_mail_name_their_threads() {
-        let md = "- <Ask id=\"patronus\" options=\"Done\" thread=\"19a1 19a2\" session=\"x@y\">Done when you've sent the \
-                  Patronus reply</Ask>\n- <Ask id=\"other\" options=\"Yes|No\">No thread</Ask>\n\
-                  - <Ask thread=\"19b\">How much?</Ask>";
-        let asks = sent_asks(md);
-        assert_eq!(asks.len(), 2);
-        assert_eq!(asks[0].key, "patronus");
-        assert_eq!(asks[0].threads, ["19a1", "19a2"]);
-        assert_eq!(asks[0].options, ["Done"]);
-        assert_eq!((asks[1].key.as_str(), asks[1].options.len()), ("How much?", 0));
+    fn session_lines_name_the_sessions_entries_are_about() {
+        let md = "1. **`mobile` asks:** which provider?\n   <Question id=\"q_4\"/>\n   <Session name=\"mobile@agents\"/>\n\
+                  2. **`ds infra`:** a plan.\n    <Session name=\" ds infra@nathans-mac \" />\n\
+                  3. again\n   <Session name=\"mobile@agents\"></Session>\n<Sessions name=\"x@y\"/> <Session name=\"no node\"/>";
+        assert_eq!(session_names(md), ["mobile@agents", "ds infra@nathans-mac"]);
+        assert!(session_names("<Ask id=\"x\" session=\"a@b\">Old</Ask>").is_empty(), "only <Session> lines count");
     }
 
     #[test]

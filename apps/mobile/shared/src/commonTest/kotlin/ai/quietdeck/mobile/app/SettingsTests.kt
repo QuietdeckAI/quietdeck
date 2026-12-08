@@ -80,10 +80,10 @@ class SettingsTests {
         model.deckSettings.first { it.value != null }
         model.setUndoSeconds(0)
         model.deckSettings.first { !it.loading && it.value.undoSeconds == 0 }
-        model.want("work")
-        val report = model.reports.first { it["work"]?.value?.report != null }["work"]!!.value!!.report!!
+        model.want("inbox")
+        val report = model.reports.first { it["inbox"]?.value?.report != null }["inbox"]!!.value!!.report!!
         val asked = currentTime
-        model.answer("work", report, "refund", "choice", "Which refund?", "Refund half", "c_1")
+        model.answer("inbox", report, "signin", "choice", "Was this you?", "No", "c_102")
         // Off: sent at once, not after the 3 seconds it would otherwise wait (on the virtual clock, which only the
         // model's own waits move: the demo deck holds the event stream open, as a quiet deck does).
         model.pending.first { it.isEmpty() }

@@ -489,16 +489,19 @@ function ReportScreen({
         running={scoped.running}
         corner={<UpdatedAt at={report.updated_at} stacked />}
       >
-        <ApproveAllBar
-          inbox={scoped}
-          request={request}
-          report={{ id: Number(report.id), version: Number(report.version) }}
-          beforeApprove={beforeApprove}
-          onPending={setSending}
-          inline
-        />
+        {/* Work is status only, with nothing to approve: its questions are answered on Fleetlayer's Questions page. */}
+        {!work && (
+          <ApproveAllBar
+            inbox={scoped}
+            request={request}
+            report={{ id: Number(report.id), version: Number(report.version) }}
+            beforeApprove={beforeApprove}
+            onPending={setSending}
+            inline
+          />
+        )}
       </ReportChatBox>
-      <ReportToasts report={report} presence={inbox.presence} work={work} />
+      <ReportToasts report={report} presence={inbox.presence} />
     </div>
   );
 }

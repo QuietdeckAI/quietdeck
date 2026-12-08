@@ -2,7 +2,9 @@ package ai.quietdeck.mobile.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 class ReportTextTests {
     @Test
@@ -31,6 +33,30 @@ class ReportTextTests {
         assertEquals(listOf<Tag>(Tag.Ask("signin", listOf("Yes", "No, not me"), true, listOf(7L), "Was this you?")), tags)
         val (_, panel) = ReportText.tags("""<Ask id="budget">How much?</Ask>""")
         assertEquals(listOf<Tag>(Tag.Ask("budget", emptyList(), false, emptyList(), "How much?")), panel)
+    }
+
+    @Test
+    fun sessionAndQuestionLinesNameTheirsAndAreNeverShownAsText() {
+        val blocks = ReportText.parse(
+            """
+            # Decisions
+            1. **mobile asks:** which push provider?
+               <Question id="q_204"/>
+               <Session name="mobile@agents"/>
+            2. **No session here.**
+
+            <Session name="stray@agents"/>
+            <Question id="q_9"/>
+            """.trimIndent(),
+        )
+        assertEquals(3, blocks.size)
+        val item = assertIs<Block.Item>(blocks[1])
+        assertEquals("mobile@agents", item.session)
+        assertEquals("q_204", item.question)
+        assertEquals(emptyList(), item.tags, "neither line is a control: Focus leaves the entry out")
+        assertFalse(item.text.any { "Session" in it.text || "Question" in it.text }, "${item.text}")
+        assertNull(assertIs<Block.Item>(blocks[2]).session)
+        assertNull(assertIs<Block.Item>(blocks[2]).question)
     }
 
     @Test

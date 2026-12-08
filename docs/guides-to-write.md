@@ -639,3 +639,15 @@ build works again (4 December, sc-9230).
   plugin, which switches on its other rules too, and oxlint doesn't read Astro or HTML markup, so the lint is a
   `git grep` in `scripts/lint select`. Tested: screenshots of Settings in light and dark (trigger, open list,
   keyboard), the lint failing on a probe file, and CI's e2e. Now: AGENTS.md ("Dropdowns"), scripts/lint.
+- **Moving an agent's questions out of a status document into Fleetlayer (8 Dec 2026, sc-11232).** Nathan: "questions
+  is a fleetlayer feature, not a quietdeck one." Work had grown its own question machinery: panels with `session=`
+  (the deck typed his answer into that session as his own words through a delegate token, with a retry queue and a
+  retype route), `thread=` asks answered when he sent mail on a thread, and Done/Later tick-offs. Solved: every
+  question now goes through `fleetlayer ask` and its Questions page, the overseer writes Work as status only, and the
+  deck lost about 700 lines of answer-typing code. Footgun: two status features (the overseer watch's "started working
+  again" and the Parked part) had quietly been reading `session="…"` out of the panels, so they stopped working the
+  day the panels went. The fix was an explicit, non-interactive marker, `<Session name="tab@node"/>`, that the deck
+  shows as the session's name with its menu. Lesson: when a document's controls go, look for anything else that was
+  reading their attributes. Tested: the watch's test on a `<Session>` line, the types' parser test, the phone's parser
+  test, the Work screenshots. Now: docs/work.md, skills/overseer/SKILL.md. Open: removing
+  `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` and revoking its token (deprecated, a no-op for one release).

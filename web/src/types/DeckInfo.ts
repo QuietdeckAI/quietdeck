@@ -29,4 +29,9 @@ solo: boolean,
  * Quietdeck solo: the actions its runner carries out once the person approves them. A card proposing another is
  * refused when posted. Absent on other decks.
  */
-actions?: Array<ActionType>, };
+actions?: Array<ActionType>, 
+/**
+ * Fleetlayer's dashboard (`https://dashboard.example.com`, QUIETDECK_FLEETLAYER_DASHBOARD_URL), where Work's
+ * `<Question id="q_…"/>` lines link to its Questions page. Absent when it isn't set: the line is plain text then.
+ */
+fleetlayer_dashboard_url?: string, };

@@ -11,8 +11,8 @@ useful, and nothing asking for attention that hasn't earned it.
 ## The rules in one screen
 
 1. **One idea per screen.** Its purpose fits in one sentence, and nothing on it argues with that sentence.
-2. **One primary action.** On the Inbox and Work that's Approve All. Everything else is a secondary button or a text
-   link.
+2. **One primary action.** On the Inbox that's Approve All. Work is status only, with nothing to approve: its questions
+   are answered on Fleetlayer's Questions page. Everything else is a secondary button or a text link.
 3. **Notices are toasts, never lines in the page** (Nathan, 25 Nov 2026: "they belong in toasts"). A condition that
    lasts gets a sticky toast with its one action, and an event gets a timed toast. Each says the fact plus the action,
    with no explanation.
@@ -48,7 +48,8 @@ document).
 - **The homepage says what you get, not how it works** (Nathan, 30 Nov 2026: "show the value, not how it works").
   Rules, stages and thresholds go in the docs.
 - **A session is named as the person sees it:** the tab name in the ink colour, with `@machine` in neutral grey, in sans.
-  Mono only when it's a command or a path.
+  Mono only when it's a command or a path. Name it once: a Work entry's title names the session in plain sans, and the
+  `<Session>` line under it says only "on machine" beside the terminal icon, with the session's menu.
 
 ## The system
 

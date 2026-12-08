@@ -250,6 +250,13 @@
   display: block;
   margin-top: 0.7rem;
 }
+/* A Work entry's question and session lines (`<Question id="q_…"/>`, `<Session name="tab@node"/>`): the link to answer
+   it, and "on machine" with the session's menu, each on a line of its own under the entry's text. */
+.report-answer-link,
+.report-session {
+  margin-top: 0.35rem;
+}
+
 /* A default for a whole list sits under it, lined up with the list's text like a default inside one item. Not in
    the Archive part: Archive all covers every list there. */
 /* A default on its own after a list is the group's default (one for several items, like Archive all): flush left,
@@ -299,8 +306,8 @@
 }
 /* Items to act on stand apart from each other, so each headline, its words and its default read as one block (Nathan,
    30 Nov 2026: the action panels were "bunched up with the bullet point items"; the layout should breathe). */
-.report li:has(.report-default, .report-ask) + li,
-.report li + li:has(.report-default, .report-ask) {
+.report li:has(.report-default, .report-ask, .report-session) + li,
+.report li + li:has(.report-default, .report-ask, .report-session) {
   margin-top: 1.75rem;
 }
 .md a {

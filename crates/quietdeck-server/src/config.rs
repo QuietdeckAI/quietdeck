@@ -16,6 +16,10 @@ pub struct Env {
     /// Fleetlayer's control plane, for the summaries its plugin writes on machines that use it.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_URL")]
     pub fleetlayer_url: Option<String>,
+    /// Fleetlayer's dashboard (`https://dashboard.example.com`), where Work's question lines link to its Questions page.
+    /// Unset, they're plain text.
+    #[arg(long, env = "QUIETDECK_FLEETLAYER_DASHBOARD_URL")]
+    pub fleetlayer_dashboard_url: Option<String>,
     /// A read-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-deck --scope read`).
     #[arg(long, env = "QUIETDECK_FLEETLAYER_TOKEN", hide_env_values = true)]
     pub fleetlayer_token: Option<String>,
@@ -24,10 +28,10 @@ pub struct Env {
     /// the session's node only where Fleetlayer doesn't know the session.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_SEND_TOKEN", hide_env_values = true)]
     pub fleetlayer_send_token: Option<String>,
-    /// A delegate-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-delegate --scope delegate`): the
-    /// person's answers on the Work tab are typed into the session they're about as the person's own words (`POST
-    /// /v1/sessions/say` with the signed-in person's ID), so a session acts on them as his. Keep it with the deck only.
-    #[arg(long, env = "QUIETDECK_FLEETLAYER_DELEGATE_TOKEN", hide_env_values = true)]
+    /// Deprecated, and does nothing (sc-11232): the deck used it to type the person's Work answers into sessions as
+    /// theirs. Work holds no questions now (they're Fleetlayer's), so the deck only warns that it's set. It goes in a
+    /// later release.
+    #[arg(long, env = "QUIETDECK_FLEETLAYER_DELEGATE_TOKEN", hide_env_values = true, hide = true)]
     pub fleetlayer_delegate_token: Option<String>,
     /// An approve-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-approve --scope approve --owner
     /// <person>`): Fleetlayer's access requests and admin windows show on the Work tab, decided there as that person.

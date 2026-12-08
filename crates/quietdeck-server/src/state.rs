@@ -37,6 +37,8 @@ pub struct AppState {
     pub runner_health: Arc<std::sync::Mutex<RunnerHealthByNode>>,
     /// Quietdeck solo's deck (QUIETDECK_LOCAL_ONLY).
     pub solo: bool,
+    /// Fleetlayer's dashboard, for Work's links to its Questions page (QUIETDECK_FLEETLAYER_DASHBOARD_URL).
+    pub fleetlayer_dashboard_url: Option<String>,
 }
 
 pub type RunnerHealthByNode = std::collections::HashMap<String, (quietdeck_types::node::RunnerHealth, jiff::Timestamp)>;
@@ -75,6 +77,7 @@ impl AppState {
             stopping: tokio::sync::watch::channel(false).1,
             runner_health: Arc::default(),
             solo: false,
+            fleetlayer_dashboard_url: None,
         }
     }
 }

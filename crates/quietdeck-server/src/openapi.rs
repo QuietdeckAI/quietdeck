@@ -36,7 +36,7 @@ use crate::{api, passkeys};
 
 /// `info.version`: the minor version goes up with each additive change, the patch version with fixes to the
 /// description alone. A breaking change is a new `/api/v2`, never a new major version of v1.
-pub const API_VERSION: &str = "1.19.0";
+pub const API_VERSION: &str = "1.21.0";
 
 /// The versioned prefix the spec describes.
 pub const V1: &str = "/api/v1";
@@ -71,6 +71,8 @@ pub struct Doc {
     pub tag: &'static str,
     pub summary: &'static str,
     pub ui: Option<&'static str>,
+    /// Kept in v1 for clients that still call it, but nothing new should (`deprecated` in the spec).
+    pub deprecated: bool,
 }
 
 const fn op(
@@ -80,7 +82,7 @@ const fn op(
     tag: &'static str,
     summary: &'static str,
 ) -> Doc {
-    Doc { method, path, id, tag, summary, ui: None }
+    Doc { method, path, id, tag, summary, ui: None, deprecated: false }
 }
 
 const fn ui(
@@ -91,7 +93,12 @@ const fn ui(
     tag: &'static str,
     summary: &'static str,
 ) -> Doc {
-    Doc { method, path, id, tag, summary, ui: Some(ui) }
+    Doc { method, path, id, tag, summary, ui: Some(ui), deprecated: false }
+}
+
+/// The same operation, marked deprecated: still answered within v1 (`api/README.md`), but nothing new should call it.
+const fn deprecated(doc: Doc) -> Doc {
+    Doc { deprecated: true, ..doc }
 }
 
 /// The tags, in the reference's order, with what each covers.
@@ -306,14 +313,7 @@ pub const OPERATIONS: &[Doc] = &[
     ),
     ui("report", "post", "/report/answers", "report_answer", "report", "The owner answers a question in the report"),
     ui("report", "post", "/report/answers/take", "report_answers_take", "report", "The triage agent takes the answers"),
-    ui(
-        "report",
-        "post",
-        "/report/answers/retype",
-        "report_answer_retype",
-        "report",
-        "Type one of the owner's answers into its session again, after typing it in failed",
-    ),
+    deprecated(ui("report", "post", "/report/answers/retype", "report_answer_retype", "report", "Deprecated")),
     ui("report", "post", "/report/chat", "report_chat", "report", "The owner writes to the triage agent from the report"),
     ui("report", "post", "/report/replies", "report_reply", "report", "The triage agent replies in the report"),
     ui("report", "post", "/chat/reply", "chat_reply", "report", "The triage agent replies in the report's chat"),
@@ -540,7 +540,7 @@ fn describe(spec: &mut Value, card_input: Value, changed: Value) {
         if let Some(ui) = doc.ui {
             operation[UI_EXTENSION] = json!(ui);
         }
-        if doc.tag == "leases" || doc.tag == "hooks" {
+        if doc.deprecated || doc.tag == "leases" || doc.tag == "hooks" {
             operation["deprecated"] = json!(true);
         }
     }

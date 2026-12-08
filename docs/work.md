@@ -4,7 +4,7 @@ The Inbox is one document: what came in today, what needs you at the top, the re
 under every item. **Work** is the same kind of document for what your agents are doing. It lists what's waiting on
 you, what's finished and what's still running. An agent called the **overseer** keeps it up to date.
 
-![The Work tab: a session blocked on a multiple-choice prompt at the top; then under Needs you, a session waiting for a key only you can add, a pull request to review, a finished session to wrap up, a question with an answer box, and a session proposing stories and closing; then today's tasks, an FYI list with Archive all, and one parked session](https://quietdeck.ai/images/work.png)
+![The Work tab: a session blocked on a multiple-choice prompt at the top; then under Decisions and Needs you, a pull request to review, a question about a push provider, a finished session and a session waiting for a key only you can add, each naming its question on the Questions page and its session; then an FYI list with Archive all, and one parked session](https://quietdeck.ai/images/work.png)
 
 ## Documents and tabs
 
@@ -15,16 +15,16 @@ writes it. There are two kinds:
 - **Work:** your agents' work, written by the overseer. Add it in **Settings**, under **Documents**.
 
 You name tabs and documents yourself, and nest documents under a tab: Work could hold "Business", "Personal" and
-"Side projects", each kept separate by the overseer's instructions. A tab with one document shows no sub-tabs. Each
-document has its own **Approve All**.
+"Side projects", each kept separate by the overseer's instructions. A tab with one document shows no sub-tabs.
 
 [Quietdeck solo](solo.md) has one document, the Inbox, unless you add Work.
 
-## Question panels
+## Questions live in Fleetlayer
 
-Some entries ask you something instead of proposing an action. A **question panel** has no approve check, just a
-question and its own thread. Some offer answers as buttons, with a box for anything else. Others ask an open question and
-take a written answer. You answer in the thread, and the agent updates the entry. The Inbox has them too.
+Work is status only: it has nothing to press or approve. When an agent needs your answer, it asks with `fleetlayer ask`,
+and the question waits on [Fleetlayer](https://fleetlayer.ai)'s **Questions** page, where you answer it. The entry on
+Work says what it's about, with a link: **Answer on the Questions page →** (the question's id is in its tooltip). Your answer goes straight to the session that asked, and
+the overseer takes the entry off once that session has acted on it.
 
 ## Blocked on a prompt
 
@@ -36,42 +36,32 @@ Your answer is typed into the session.
 
 Under that, the overseer writes **Needs you**:
 
-- **A question** an agent is asking you.
+- **A question** an agent is asking you, with its link to the Questions page.
 - **A finished session** waiting to be wrapped up.
 - **Work waiting for your review:** a pull request, a draft.
-- **Your tasks** due today, or already started.
-- **Things only you can do:** paste a key into your password manager, touch a security key. These have a **Done** in
-  their thread, or the overseer marks them done when it sees the result.
+- **Your tasks** due soon, or already started.
+- **Things only you can do:** paste a key into your password manager, touch a security key. The overseer takes them
+  off when it sees the result.
 
 ## The FYI list
 
 Under what needs you comes an **FYI** list: progress and completions ("The release session shipped 0.4.2"), under its
-own **Archive all**. Approve All clears the FYI lines.
+own **Archive all**, which clears the FYI lines.
 
-Work is never wiped after Approve All. It's an ongoing document. Entries stay until they're done or no longer matter,
+Work is never wiped. It's an ongoing document. Entries stay until they're done or no longer matter,
 and the overseer prunes it as it goes.
 
 ## Each entry is a session
 
-Most entries are about one agent session. Where an Inbox item has a mail icon, a Work entry has a session icon. Its
-menu shows the session's name (`tab@machine`) and a summary of what it's doing, with **Open transcript**, **Park**,
-**Snooze until…** and **Ignore this session**.
-
-What you can approve under an entry:
-
-- **Wrap up session:** asks the session to run its wrap-up: list loose ends, propose stories and comments. The
-  overseer reads the result and puts those proposals under the entry, with **Close session** last.
-- **Message session:** passes your words on.
-- **Close session.**
-- **Create a story, or comment on one.**
-
-The overseer never starts or closes a session without your approval.
+Most entries are about one agent session: its title names the session, and a line under it says which machine it's on
+("on laptop"), which opens the session's menu. The menu shows Fleetlayer's summary of what the session is doing, with **Open transcript**, **Park**, **Snooze
+until…** and **Ignore this session**. The overseer writes that line as `<Session name="tab@machine"/>` under the entry.
 
 ## Parking
 
 Not everything needs doing this week. **Park** a session to put it away indefinitely, or **Snooze until…** a date.
-Parked sessions sit in a collapsed **Parked** section at the bottom of Work, each with **Unpark**. A snoozed one comes
-back on its date.
+Parked sessions sit in a collapsed **Parked** section at the bottom of Work, each with its entries and **Unpark**. A
+snoozed one comes back on its date.
 
 ## The overseer
 
@@ -83,10 +73,10 @@ one idle for more than six hours. It also reads your task list for today.
 It leaves out the triage agent and any session you mark with **Ignore this session**, unless one of them is stuck on
 a prompt.
 
-You chat with it in Work's threads. It answers from what it's read, or passes your message on to the session.
+You chat with it in the box under Work. It answers from what it's read, or passes your message on to the session.
 
-The overseer shares the runner with the triage agent. The runner carries out what you approve and hands anything it
-can't do back to the agent that posted the entry. [Set up an overseer](guides/overseer.md) walks through it.
+The overseer never starts or closes a session without your answer on the Questions page. [Set up an
+overseer](guides/overseer.md) walks through it.
 
 ## The Status board
 

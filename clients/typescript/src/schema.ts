@@ -1337,7 +1337,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Type one of the owner's answers into its session again, after typing it in failed */
+        /**
+         * Deprecated
+         * @deprecated
+         */
         post: operations["report_answer_retype"];
         delete?: never;
         options?: never;
@@ -2702,6 +2705,11 @@ export interface components {
             caller: components["schemas"]["Caller"];
             /** @description The release running: the commit it was built from (scripts/build-images passes it), or None for a local build. */
             commit?: string | null;
+            /**
+             * @description Fleetlayer's dashboard (`https://dashboard.example.com`, QUIETDECK_FLEETLAYER_DASHBOARD_URL), where Work's
+             *     `<Question id="q_…"/>` lines link to its Questions page. Absent when it isn't set: the line is plain text then.
+             */
+            fleetlayer_dashboard_url?: string | null;
             settings: components["schemas"]["Settings"];
             /**
              * @description Quietdeck solo: the deck on the person's own machine. The Inbox then polls `/api/solo/health` and warns when

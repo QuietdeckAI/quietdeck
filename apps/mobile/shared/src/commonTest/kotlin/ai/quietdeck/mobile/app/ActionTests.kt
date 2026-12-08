@@ -41,28 +41,28 @@ class ActionTests {
     @Test
     fun anAnswerWaitsOutItsWindowThenSends() = runTest {
         val model = model()
-        model.want("work")
-        val report = model.report("work").report!!
-        model.answer("work", report, "refund", "choice", "Which refund?", "Refund half", "c_1")
-        assertEquals("Refund half", model.pending.value["work/refund"]?.answer?.value)
-        val sent = model.reports.first { it["work"]?.value?.report?.answers?.isNotEmpty() == true }["work"]!!.value!!.report!!.answers
-        assertEquals("refund", sent.single().control)
-        assertEquals("Refund half", sent.single().value)
+        model.want("inbox")
+        val report = model.report("inbox").report!!
+        model.answer("inbox", report, "signin", "choice", "Was this you?", "No", "c_102")
+        assertEquals("No", model.pending.value["inbox/signin"]?.answer?.value)
+        val sent = model.reports.first { it["inbox"]?.value?.report?.answers.orEmpty().any { a -> a.control == "signin" } }["inbox"]!!.value!!.report!!.answers.filter { it.control == "signin" }
+        assertEquals("signin", sent.single().control)
+        assertEquals("No", sent.single().value)
         assertTrue(model.pending.value.isEmpty())
     }
 
     @Test
     fun undoTakesAnAnswerBackBeforeItSends() = runTest {
         val model = model(undoMs = 1_000)
-        model.want("work")
-        val report = model.report("work").report!!
-        model.answer("work", report, "docs-wrap", "change", "wrap up the session", "Leave it open")
-        assertEquals("Leave it open", model.takeBack("work", "docs-wrap"))
-        assertNull(model.takeBack("work", "docs-wrap"))
+        model.want("inbox")
+        val report = model.report("inbox").report!!
+        model.answer("inbox", report, "renewal", "change", "reply that it does, from the drafted text, then archive", "Ask about next year too")
+        assertEquals("Ask about next year too", model.takeBack("inbox", "renewal"))
+        assertNull(model.takeBack("inbox", "renewal"))
         delay(1_300)
-        model.refreshReport("work")
-        model.reports.first { it["work"]?.loading == false }
-        assertTrue(model.reports.value["work"]!!.value!!.report!!.answers.isEmpty())
+        model.refreshReport("inbox")
+        model.reports.first { it["inbox"]?.loading == false }
+        assertTrue(model.reports.value["inbox"]!!.value!!.report!!.answers.none { it.control == "renewal" })
     }
 
     @Test

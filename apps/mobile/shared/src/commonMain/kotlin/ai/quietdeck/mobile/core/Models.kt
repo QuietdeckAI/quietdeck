@@ -97,6 +97,10 @@ data class Approving(val batch: String, val release_at: String, val cards: List<
 @Serializable
 data class ApproveReport(val report_id: Long, val report_version: Long, val timeline: List<Long>, val on_screen: List<Long>)
 
+/** The part of the deck's `/info` the phone reads: Fleetlayer's dashboard, where Work's question lines link to. */
+@Serializable
+data class DeckInfo(val fleetlayer_dashboard_url: String? = null)
+
 /** What a deck says it is at `/.well-known/quietdeck`, before anyone signs in. */
 @Serializable
 data class DeckIdentity(val service: String = "", val version: String = "", val api: String = "", val phone_signin: String = "/phone")

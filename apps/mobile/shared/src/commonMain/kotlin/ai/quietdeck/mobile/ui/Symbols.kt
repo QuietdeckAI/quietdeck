@@ -112,6 +112,15 @@ object Symbols {
         }
     }
 
+    /** A terminal in a rounded square, as the web app's session menu draws it (lucide's square-terminal shape). */
+    val terminal = symbol("terminal") {
+        stroke(2f) {
+            roundRect(3f, 3f, 21f, 21f, 2f)
+            moveTo(7f, 11f); lineTo(9f, 9f); lineTo(7f, 7f)
+            moveTo(11f, 13f); lineTo(15f, 13f)
+        }
+    }
+
     /** A document's own tab (one the deck adds beyond the Inbox and Work): doc.text.fill */
     val document = symbol("document") {
         fill(evenOdd = true) {
