@@ -1079,9 +1079,7 @@ async fn enroll(code: String, deck: String, name: Option<String>, token_file: Op
             yaml.display()
         );
     }
-    println!(
-        "Start the node: quietdeck-node (or install its service: https://quietdeck.ai/docs/run-your-own-deck/#enrol-a-machine)."
-    );
+    println!("Start the node: quietdeck-node (or install its service: quietdeck.ai/docs/run-your-own-deck).");
     Ok(())
 }
 
