@@ -41,6 +41,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -294,6 +295,8 @@ private fun Activity(loading: StateFlow<Boolean>) {
         }
     }
     LaunchedEffect(visible) { snapshotFlow { visible.targetState || visible.currentState || !visible.isIdle }.collect { spinning.value = it } }
+    // Gone from the screen mid-fade (another tab, signed out): not spinning, or every later screenshot waits its 20 s.
+    DisposableEffect(Unit) { onDispose { spinning.value = false } }
     AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(400))) {
         Spinner(size = 18.dp)
     }
