@@ -1,5 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { type SetupProblem, setupProblem } from "@/lib/setupProblems";
 import type { DeckInfo } from "@/types/DeckInfo";
 
 /** `/api/solo/health`: what's wrong with the runner or its agent, in words. */
@@ -32,25 +35,69 @@ export function useSoloProblems(): string[] {
   return health.data?.problems ?? [];
 }
 
-/** A toast that stays while the runner or its agent is failing, and goes once they recover. */
+/**
+ * A toast that stays while the runner or its agent is failing, and goes once they recover: the first problem in one
+ * line with its fix, and Details for the raw text (and any more problems).
+ */
 export function SoloHealthToast({ problems }: { problems: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [first, ...more] = problems.map(setupProblem);
   return (
     <div
       role="alert"
-      className="toast-in pointer-events-auto rounded-lg border border-rule-strong bg-paper-3 py-2.5 pr-2.5 pl-3.5 text-sm shadow-lg shadow-black/30"
+      // As wide as its words, up to the stack's width: a short notice covers as little of the report as it can.
+      className="toast-in pointer-events-auto ml-auto w-fit max-w-full rounded-lg border border-rule-strong bg-paper-3 py-2 pr-2 pl-3.5 text-sm shadow-lg shadow-black/30"
     >
-      <ul className="space-y-1">
-        {problems.map((p) => (
-          <li key={p} className="text-danger">
-            {p}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-1 text-xs text-neutral">
-        Run <code>quietdeck-solo status</code> on this machine for more.
-      </p>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-ink">
+          {first.text} <Fix problem={first} />
+        </p>
+        <Button size="sm" variant="quiet" className="shrink-0" aria-expanded={open} onClick={() => setOpen(!open)}>
+          Details
+        </Button>
+      </div>
+      {open && (
+        <div className="mt-2 max-h-64 overflow-y-auto border-t border-rule pt-2 pr-1">
+          <Raw text={first.raw} />
+          {more.length > 0 && <p className="mt-3 text-xs text-neutral">And {more.length} more:</p>}
+          {more.map((p) => (
+            <div key={p.raw} className="mt-2">
+              <p className="text-ink">{p.text}</p>
+              <Raw text={p.raw} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
+}
+
+/** "Run `the command`." or a link to the docs that say how. */
+function Fix({ problem }: { problem: SetupProblem }) {
+  if (problem.command)
+    return (
+      <>
+        Run <code className="rounded-sm bg-paper px-1 font-mono text-[0.9em] break-all">{problem.command}</code>
+        {problem.after ?? "."}
+      </>
+    );
+  if (problem.link)
+    return (
+      <a
+        href={problem.link.href}
+        target="_blank"
+        rel="noreferrer"
+        className="whitespace-nowrap text-accent underline underline-offset-2"
+      >
+        {problem.link.label}
+      </a>
+    );
+  return null;
+}
+
+/** What the deck said, word for word: often a tool's own multi-line error. */
+function Raw({ text }: { text: string }) {
+  return <pre className="mt-1 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{text}</pre>;
 }
 
 /** The same toast where there's no report yet (a new solo deck, the moment it matters most), in the same place. */

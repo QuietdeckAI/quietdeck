@@ -362,3 +362,25 @@ export const sessions: SessionRow[] = [
     status_changed_at: ago(22),
   }),
 ];
+
+/** The agents that write the Inbox and Work, running, for every screen but Sessions (whose list stays as above). */
+export const runningSessions: SessionRow[] = [
+  ...sessions,
+  session("triage", "agents", { status: "idle", sentence: "Triaged the morning's mail.", status_changed_at: ago(5) }),
+  session("overseer", "agents", { status: "idle", sentence: "Updated Work.", status_changed_at: ago(6) }),
+];
+
+/** A new solo deck with a setup problem (sc-11181): gog has no Google OAuth client yet, Claude Code isn't signed
+ * in, and the agent that wrote the report isn't running. The first problem is gog's own multi-line error. */
+export const soloInfo: DeckInfo = { ...info, solo: true };
+export const soloHealth = {
+  ok: false,
+  problems: [
+    "Mail check failing: Personal: gog gmail messages search failed (exit 1): OAuth client credentials missing " +
+      "(OAuth client ID JSON).\nDownload from: https://console.cloud.google.com/apis/credentials (Create Credentials " +
+      "→ OAuth client ID → Desktop app → Download JSON)\nThen run: gog auth credentials <credentials.json> " +
+      "(expected at /home/sam/.config/gogcli/credentials.json)",
+    "Agent's last turn failed 3 min ago: the turn ended in an error: Not logged in · Please run /login",
+  ],
+  runner: null,
+};

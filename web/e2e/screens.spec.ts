@@ -11,6 +11,8 @@ const screens: Record<string, string> = {
   // The Inbox before its first report, and with the sample mail it offers loaded (sc-11177).
   "first-run": "/",
   samples: "/",
+  // The Inbox on a solo deck with a setup problem: one sticky toast, and a chat box that can't message (sc-11181).
+  setup: "/",
   work: "/work",
   status: "/status",
   sessions: "/sessions",
@@ -22,16 +24,18 @@ async function fakeDeck(page: Page, screen: () => string) {
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
     const doc = url.searchParams.get("doc");
+    const setup = screen() === "setup";
     const json: Record<string, unknown> = {
       "/api/auth/state": f.auth,
-      "/api/info": f.info,
+      "/api/info": setup ? f.soloInfo : f.info,
+      "/api/solo/health": f.soloHealth,
       "/api/settings": f.settings,
       "/api/documents": f.documents,
       "/api/mail/badges": f.badges,
       "/api/inbox":
         doc === "work" ? f.workDoc : ({ "first-run": f.firstRunDoc, samples: f.samplesDoc }[screen()] ?? f.inboxDoc),
       "/api/board": f.board,
-      "/api/sessions": f.sessions,
+      "/api/sessions": screen() === "sessions" ? f.sessions : setup ? [] : f.runningSessions,
     };
     if (url.pathname === "/api/events") {
       return route.fulfill({ status: 200, contentType: "text/event-stream", body: ": quiet\n\n" });
