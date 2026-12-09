@@ -3,13 +3,21 @@
 import type { AuthState } from "../src/types/AuthState";
 import type { Board } from "../src/types/Board";
 import type { BoardRow } from "../src/types/BoardRow";
+import type { ActionRecord } from "../src/types/ActionRecord";
 import type { Card } from "../src/types/Card";
 import type { DeckInfo } from "../src/types/DeckInfo";
 import type { Document } from "../src/types/Document";
+import type { History } from "../src/types/History";
 import type { Inbox } from "../src/types/Inbox";
 import type { MailBadges } from "../src/types/MailBadges";
+import type { PingsView } from "../src/types/PingsView";
+import type { ReadingRule } from "../src/types/ReadingRule";
+import type { Rule } from "../src/types/Rule";
+import type { RulesView } from "../src/types/RulesView";
 import type { Settings } from "../src/types/Settings";
 import type { SessionRow } from "../src/types/SessionRow";
+import type { ThreadWatch } from "../src/types/ThreadWatch";
+import type { TimelineEntry } from "../src/types/TimelineEntry";
 
 /** The browser's clock in every shot: Tuesday 1 December 2026, 10:30 UTC. */
 export const NOW = Date.parse("2026-12-01T10:30:00Z");
@@ -393,4 +401,200 @@ export const soloHealth = {
     "Agent's last turn failed 3 min ago: the turn ended in an error: Not logged in · Please run /login",
   ],
   runner: null,
+};
+
+function rule(id: number, over: Partial<Rule>): Rule {
+  return {
+    id,
+    mode: "strict",
+    instruction: null,
+    criteria: { account: null, from_address: null, from_domain: null, subject_contains: null, list_id: null },
+    action_template: { types: ["archive"], target: null },
+    session_ref: null,
+    project: null,
+    topic: null,
+    known_sender_domains: [],
+    status: "active",
+    archived_reason: null,
+    match_count: 0,
+    last_matched_at: null,
+    created_from_card_id: null,
+    builtin: false,
+    ...over,
+  };
+}
+
+/** The Rules screen: two rules in use, one archived, and the projects' policies from deck.yaml (sc-11706). */
+export const rulesView: RulesView = {
+  rules: [
+    rule(1, {
+      mode: "fuzzy",
+      instruction: "Archive receipts that were paid by direct debit",
+      known_sender_domains: ["water.example.com"],
+      match_count: 12,
+      last_matched_at: ago(60 * 26),
+    }),
+    rule(2, {
+      criteria: {
+        account: "personal",
+        from_address: null,
+        from_domain: null,
+        subject_contains: null,
+        list_id: "news.rust.example.com",
+      },
+      action_template: { types: ["archive", "mark_read"], target: null },
+      match_count: 40,
+      last_matched_at: ago(90),
+    }),
+    rule(3, {
+      criteria: {
+        account: null,
+        from_address: "alerts@uptime.example.com",
+        from_domain: null,
+        subject_contains: "is down",
+        list_id: null,
+      },
+      action_template: { types: ["forward"], target: { node: "agents", tab: "onboarding", session_id: null } },
+      status: "archived",
+      archived_reason: "the uptime checks moved to the status page",
+    }),
+  ],
+  policies: [
+    {
+      name: "home",
+      dirs: ["/home/sam/code/home"],
+      accounts: ["personal"],
+      automatic: ["archive", "mark_read", "label"],
+    },
+    { name: "billing", dirs: ["/home/sam/code/billing"], accounts: [], automatic: [] },
+  ],
+  session_starts_per_day: 6,
+};
+
+export const readingRules: ReadingRule[] = [
+  {
+    id: 1,
+    enabled: true,
+    match_count: 3,
+    last_matched_at: ago(60 * 5),
+    name: "Critical alerts",
+    source: "matrix",
+    account: "Infrastructure Alerts",
+    from: null,
+    text_regex: "(?i)\\(critical\\)",
+    label: null,
+  },
+];
+
+export const watches: ThreadWatch[] = [
+  {
+    id: 1,
+    account: "personal",
+    thread_key: "thread-101",
+    subject: "Coffee on Thursday?",
+    created_at: ago(45),
+    active: true,
+  },
+];
+
+export const pings: PingsView = {
+  weekly_budget: 5,
+  last_week: 1,
+  pings: [
+    {
+      id: 1,
+      sent_by: { node: "agents", tab: "onboarding", session_id: null },
+      title: "Sending key needed",
+      body: "Welcome emails are blocked until the email provider's sending key is in the password manager.",
+      link: null,
+      reason: "New accounts get no welcome email until it's there.",
+      account: null,
+      sent_at: ago(60 * 3),
+      result: "Delivered to 1 device",
+      feedback: null,
+      feedback_at: null,
+      feedback_picked_up_at: null,
+    },
+  ],
+};
+
+function record(id: number, cardId: number, action: ActionRecord["action"], over: Partial<ActionRecord>): ActionRecord {
+  return {
+    id,
+    card_id: cardId,
+    card_version: 1,
+    seq: 0,
+    action,
+    status: "done",
+    run_by: "runner",
+    outcome: null,
+    error: null,
+    started_at: ago(30),
+    finished_at: ago(30),
+    ...over,
+  };
+}
+
+function entry(id: number, min: number, over: Partial<TimelineEntry>): TimelineEntry {
+  return {
+    id,
+    account: "personal",
+    kind: "auto_action",
+    source: "runner",
+    refs: [],
+    text: "",
+    count: 1,
+    created_at: ago(min),
+    read_at: ago(min),
+    ...over,
+  };
+}
+
+const archive = (thread: string) => ({ type: "archive" as const, account: "personal", thread_id: thread });
+
+/** History's Actions view (sc-11706): today and yesterday, cards done and failed, and the runner's automatic
+ * actions. */
+export const history: History = {
+  since: ago(60 * 24 * 7),
+  until: ago(0),
+  cards: [
+    card(201, {
+      state: "done",
+      updated_at: ago(35),
+      sender: { name: "Ellen Park", address: "ellen@example.org" },
+      subject: "Coffee on Thursday?",
+      action_records: [
+        record(1, 201, inboxCards[0].actions[0], { run_by: "agent", finished_at: ago(35) }),
+        record(2, 201, archive("thread-201"), { seq: 1, finished_at: ago(35) }),
+      ],
+    }),
+    card(202, {
+      state: "done",
+      updated_at: ago(40),
+      sender: { name: "Weekly Rust", address: "news@rust.example.com" },
+      subject: "This week in Rust",
+      action_records: [1, 2, 3, 4].map((i) => record(10 + i, 202, archive(`thread-20${i}`), { seq: i })),
+    }),
+    card(203, {
+      state: "failed",
+      updated_at: ago(60 * 20),
+      sender: { name: "Northwind Hosting", address: "billing@northwind.example.com" },
+      subject: "Your receipt",
+      action_records: [
+        record(
+          20,
+          203,
+          { type: "label", account: "personal", thread_id: "thread-203", add: ["Receipts"], remove: [] },
+          { status: "failed", error: "the label Receipts doesn't exist", finished_at: ago(60 * 20) },
+        ),
+      ],
+    }),
+  ],
+  entries: [
+    entry(1, 15, { text: "Archived “Your December bill” from City Water (rule: receipts paid by direct debit)" }),
+    entry(2, 60 * 3, { kind: "session_resumed", source: "deck", text: "Resumed onboarding on agents" }),
+    entry(3, 60 * 22, { text: "Archived a newsletter from Weekly Rust", count: 3 }),
+  ],
+  comments: [],
+  snapshots: [],
 };

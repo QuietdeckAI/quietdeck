@@ -19,6 +19,11 @@ export async function fakeDeck(page: Page, screen: () => string) {
       "/api/inbox":
         doc === "work" ? f.workDoc : ({ "first-run": f.firstRunDoc, samples: f.samplesDoc }[screen()] ?? f.inboxDoc),
       "/api/board": f.board,
+      "/api/history": f.history,
+      "/api/rules": f.rulesView,
+      "/api/reading-rules": f.readingRules,
+      "/api/watches": f.watches,
+      "/api/pings": f.pings,
       "/api/sessions": screen() === "sessions" ? f.sessions : setup ? [] : f.runningSessions,
     };
     if (url.pathname === "/api/events") {

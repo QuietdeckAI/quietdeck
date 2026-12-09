@@ -17,6 +17,8 @@ const screens: Record<string, string> = {
   work: "/work",
   status: "/status",
   sessions: "/sessions",
+  history: "/history",
+  rules: "/rules",
 };
 
 const sizes = {

@@ -143,8 +143,8 @@ Quietdeck acts for its person: it sends mail, replies and approves as them. So w
 
 ## Surfaces
 
-- **Web:** these tokens and components, with VisualCI on Inbox, Work, Status and Sessions at 1440 and 390, light and
-  dark (AGENTS.md, "VisualCI").
+- **Web:** these tokens and components, with VisualCI on Inbox, Work, Status, Sessions, History and Rules at 1440
+  and 390, light and dark (AGENTS.md, "VisualCI").
 - **Phone:** Compose Multiplatform, drawn to match the web (the same palette, fonts and words) rather than stock
   Material. Its screenshots go through VisualCI's `ios` builds.
 - **Site:** quietdeck.ai shares the palette and fonts. One promise in the hero, real screenshots from the demo deck,
