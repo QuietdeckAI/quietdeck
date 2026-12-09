@@ -213,16 +213,9 @@ jobs:
             exit 0
           fi
           # During a rolling deploy the old deck keeps serving on the migrated database for a few seconds: a migration
-          # may only add. "[allow-destructive-migration]" in the commit message overrides, when the running deck no
-          # longer uses what it removes.
-          destructive=$(git diff --name-only --diff-filter=AM -z "$deployed" "$GITHUB_SHA" -- crates/quietdeck-server/migrations |
-            xargs -0 -r grep -l -i -E '\b(DROP|RENAME)\b' || true)
-          if [ -n "$destructive" ] &&
-            ! git log --format=%B "$deployed..$GITHUB_SHA" | grep -q '\[allow-destructive-migration\]'; then
-            echo "$destructive"
-            echo "::error::A migration drops or renames something the running deck may still use: split it (add now, remove in a later deploy)"
-            exit 1
-          fi
+          # may only add. "[allow-destructive-migration]" in a commit message overrides, when the running deck no
+          # longer uses what it removes. The same check as the pull request's Lint (scripts/check-migrations).
+          scripts/check-migrations --destructive "$deployed" "$GITHUB_SHA"
           echo "newer=true" >>"$GITHUB_OUTPUT"
       - name: Commit the digest
         if: steps.order.outputs.newer == 'true'
