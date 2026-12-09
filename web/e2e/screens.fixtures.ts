@@ -140,6 +140,10 @@ const inboxMarkdown = `# Needs you
    <Default cards="c_101">Reply that Thursday at 10 works</Default>
 2. **The December water bill is $48.20,** paid by direct debit on the 12th.
    <Default cards="c_102">Archive</Default>
+3. **The dentist confirmed Tuesday at 9.**
+   <Default cards="c_104">Add it to the calendar</Default>
+4. **Priya asked for the deck,** and you sent it from Gmail.
+   <Default cards="c_105">Reply with the deck attached</Default>
 
 ---
 
@@ -211,10 +215,16 @@ function inbox(doc: Document, markdown: string, cards: Card[]): Inbox {
     },
     presence,
     finished_cards: [],
+    closed_cards: [],
   };
 }
 
-export const inboxDoc = inbox(documents[0], inboxMarkdown, inboxCards);
+// c_104 was carried out (the green check); c_105 was answered in Gmail, so it's closed without one (sc-11157).
+export const inboxDoc = {
+  ...inbox(documents[0], inboxMarkdown, inboxCards),
+  finished_cards: [104],
+  closed_cards: [105],
+};
 export const workDoc = inbox(documents[1], workMarkdown, []);
 
 /** The Inbox before its first report, which offers sample mail. */

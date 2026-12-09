@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Markdown as Render } from "markdown-to-jsx/react";
-import { Check, CircleHelp, Loader2, MessageSquare, MessageSquareText, Undo2 } from "lucide-react";
+import { Check, CircleHelp, Loader2, MessageSquare, MessageSquareText, Minus, Undo2 } from "lucide-react";
 import {
   Children,
   createContext,
@@ -34,6 +34,7 @@ import { api } from "@/lib/api";
 import { agoWords, clock, stampWithZone } from "@/lib/format";
 import { useNow } from "@/components/ReportMeta";
 import { cn, enterSends } from "@/lib/utils";
+import { allResolved, type DefaultMark, defaultMark } from "@/lib/marks";
 import type { Approving } from "@/types/Approving";
 import type { Card } from "@/types/Card";
 import { notify } from "@/lib/notes";
@@ -151,9 +152,10 @@ type Ctx = {
   kept: KeptFields;
   /** The cards the last Approve All sent: their defaults show a spinner, then a check (or a failure). */
   approved?: Set<number>;
-  /** Cards the deck says were carried out after an approval: their defaults keep the check after a reload, a
-   * report edit, or on another device. */
+  /** Cards the deck carried out (`finished_cards`): the only ones whose defaults get the check, on every device. */
   finished?: Set<number>;
+  /** Cards resolved without being carried out (`closed_cards`): their defaults get the neutral mark. */
+  closed?: Set<number>;
   /**
    * Approve one default's cards on their own, as Approve All would (same undo window), or undefined where nothing
    * can be approved (History's snapshot). Resolves once the deck has the batch.
@@ -401,16 +403,6 @@ function ThreadMessages({
 }
 
 /**
- * `<Default cards="c_1 c_2">forward, then archive</Default>`: the text in a compact box of its own, which marks it as
- * the default without a label. The chat button at its right edge opens the default's conversation inside the box: his
- * messages on the right, the agent's replies on the left, and a box to say more. Closed, the box shows the newest
- * message. The item's headline stays the only bold text in it.
- */
-/**
- * Left of a default's text, for the cards the last Approve All sent: a spinner while they're carried out, a green
- * check once all are done, red if one failed. Above the busy darkening, so it stays bright.
- */
-/**
  * Approve this default's cards on their own, at the right end of its panel; Approve All still takes everything
  * that's left. Gone once nothing in it waits for approval; greyed out while a change to it is typed or with the
  * agent, since then the agent rewrites it first.
@@ -475,12 +467,10 @@ function ApproveOne({
   );
 }
 
-function ApprovedMark({ cards }: { cards: string | undefined }) {
-  const { cards: byId, approved, finished } = useReport();
-  const ids = cardIds(cards);
+/** Left of a default's text, as `defaultMark` decides (`fresh`: approved here, so the check arrives), each labelled. */
+function ApprovedMark({ mark, fresh }: { mark: DefaultMark; fresh: boolean }) {
   const base = "relative z-10 mt-1 mr-1.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full";
-  // A failed action stays marked, whether or not it came from the last Approve All, until it's retried or handled.
-  if (ids.some((id) => byId.get(id)?.state === "failed"))
+  if (mark === "failed")
     return (
       <span
         className={cn(base, "bg-[oklch(48%_0.12_28)] text-[10px] leading-none font-bold text-white")}
@@ -491,26 +481,10 @@ function ApprovedMark({ cards }: { cards: string | undefined }) {
         !
       </span>
     );
-  // Carried out after an approval, as the deck records it: the check stays, whatever this browser remembers.
-  if (ids.length > 0 && ids.every((id) => finished?.has(id)))
-    return (
-      <span className={cn(base, "bg-[oklch(52%_0.1_150)] text-white")} title="Done" role="img" aria-label="Done">
-        <Check className="size-2.5" strokeWidth={4} aria-hidden />
-      </span>
-    );
-  const mine = ids.filter((id) => approved?.has(id));
-  if (mine.length === 0) return null;
-  // During the undo window nothing has started (the cards are still open): no mark until it's really being done.
-  if (mine.every((id) => byId.get(id)?.state === "open")) return null;
-  // A finished card leaves the Inbox's list, so one that's gone is done.
-  const done = mine.every((id) => {
-    const state = byId.get(id)?.state ?? "done";
-    return state === "done" || state === "automatic" || state === "handled_elsewhere";
-  });
-  if (done)
+  if (mark === "done")
     return (
       <span
-        className={cn(base, "check-in bg-[oklch(52%_0.1_150)] text-white")}
+        className={cn(base, fresh && "check-in", "bg-[oklch(52%_0.1_150)] text-white")}
         title="Done"
         role="img"
         aria-label="Done"
@@ -518,13 +492,18 @@ function ApprovedMark({ cards }: { cards: string | undefined }) {
         <Check className="size-2.5" strokeWidth={4} aria-hidden />
       </span>
     );
-  // A spinner only while something is still being carried out. Stopped partway (Stop after the undo window), the
-  // cards that didn't run are open again: no mark, and the next Approve All takes them.
-  const inProgress = mine.some((id) => {
-    const state = byId.get(id)?.state;
-    return state === "approved" || state === "executing" || state === "handed_off" || state === "revising";
-  });
-  if (!inProgress) return null;
+  if (mark === "closed")
+    return (
+      <span
+        className={cn(base, "border border-rule-strong text-neutral")}
+        title="Closed"
+        role="img"
+        aria-label="Closed"
+      >
+        <Minus className="size-2.5" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (mark !== "working") return null;
   return (
     <span className={cn(base, "text-accent")} title="Being carried out" role="img" aria-label="Being carried out">
       <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -571,8 +550,17 @@ function ChatShortcuts({
   );
 }
 
+/**
+ * `<Default cards="c_1 c_2">forward, then archive</Default>`: the text in a compact box of its own, which marks it as
+ * the default without a label. The chat button at its right edge opens the default's conversation inside the box: his
+ * messages on the right, the agent's replies on the left, and a box to say more. Closed, the box shows the newest
+ * message. The item's headline stays the only bold text in it.
+ */
 function Default({ id, cards, children }: { id?: string; cards?: string; children?: ReactNode }) {
-  const { report, cards: byId, drafts, setDraft, kept, approveOne, undoBatch, changed } = useReport();
+  const { report, cards: byId, drafts, setDraft, kept, approveOne, undoBatch, changed, ...marks } = useReport();
+  const mark = defaultMark(cardIds(cards), byId, marks.approved, marks.finished, marks.closed);
+  // Finished or closed, it no longer asks for anything: its item goes quiet (app.css), its actions faint.
+  const resolved = mark === "done" || mark === "closed";
   const key = defaultKey(id, cards);
   const open = kept.open.has(key);
   const setOpen = (on: boolean) => kept.setOpen(key, on);
@@ -644,12 +632,17 @@ function Default({ id, cards, children }: { id?: string; cards?: string; childre
     <span
       className="report-default relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5"
       data-card-ids={cardIds(cards).join(" ")}
+      data-resolved={resolved || undefined}
     >
       <span className="-my-0.5 flex items-start gap-0.5">
-        <ApprovedMark cards={cards} />
-        <span className="min-w-0 flex-1 py-0.5 text-ink">{children}</span>
-        {!report.sample && chatButton}
-        {!report.sample && <EmailMenu about={about} cards={namedCards(cards, byId)} />}
+        <ApprovedMark mark={mark} fresh={cardIds(cards).some((id) => marks.approved?.has(id))} />
+        <span className={cn("min-w-0 flex-1 py-0.5", resolved ? "text-muted" : "text-ink")}>{children}</span>
+        <span
+          className={cn("flex gap-0.5", resolved && !open && "opacity-40 hover:opacity-100 focus-within:opacity-100")}
+        >
+          {!report.sample && chatButton}
+          {!report.sample && <EmailMenu about={about} cards={namedCards(cards, byId)} />}
+        </span>
         {approveOne && (
           <ApproveOne
             about={about}
@@ -1308,20 +1301,6 @@ function archiveAllCards(markdown: string): number[] {
 const ARCHIVE_GONE_AFTER_MS = 1320;
 
 /**
- * Whether every one of these cards has been carried out after an approval: the deck says so (`finished`), or this
- * browser approved it and it's done or gone from the list. ApprovedMark's green check shows exactly then.
- */
-function cardsDone(ids: number[], byId: Map<number, Card>, approved?: Set<number>, finished?: Set<number>): boolean {
-  if (ids.length === 0) return false;
-  return ids.every((id) => {
-    if (finished?.has(id)) return true;
-    if (!approved?.has(id)) return false;
-    const state = byId.get(id)?.state ?? "done";
-    return state === "done" || state === "automatic" || state === "handled_elsewhere";
-  });
-}
-
-/**
  * The Inbox without its Archive part (Nathan, 1 Dec 2026: "i dont want to see it checked, i want to see that list
  * gone"): from the `# Archive` heading (and the `---` above it) to the `<Default id="archive-all">` line. It stays
  * through the undo window and while the archives run, shows its green check once they're done, and goes a second
@@ -1497,6 +1476,7 @@ export function ReportBody({
   undoBatch,
   changed,
   finished,
+  closed,
   doc,
   only,
 }: {
@@ -1511,6 +1491,7 @@ export function ReportBody({
   undoBatch?: (batch: string) => Promise<void>;
   changed?: Set<string>;
   finished?: Set<number>;
+  closed?: Set<number>;
   doc?: Document;
   /** One part of the report in place of the whole (the Focus screen's item), with the same answers and cards. */
   only?: string;
@@ -1524,7 +1505,7 @@ export function ReportBody({
   const { main, parked } = splitParked(timed, new Set(parkedMarks.map((m) => `${m.tab}@${m.node}`)));
   const archiveIds = work ? [] : archiveAllCards(report.markdown);
   const archiveDone =
-    cardsDone(archiveIds, cards, approved, finished) && !archiveIds.some((id) => cards.get(id)?.state === "failed");
+    allResolved(archiveIds, finished, closed) && !archiveIds.some((id) => cards.get(id)?.state === "failed");
   const [archiveGone, setArchiveGone] = useState(false);
   useEffect(() => {
     if (!archiveDone) {
@@ -1550,6 +1531,7 @@ export function ReportBody({
         undoBatch,
         changed,
         finished,
+        closed,
         doc,
       }}
     >

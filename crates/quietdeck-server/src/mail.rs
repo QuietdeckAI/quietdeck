@@ -438,6 +438,9 @@ mod tests {
         assert_eq!(state_of(&state, single).await, "done");
         assert_eq!(state_of(&state, group).await, "open");
         assert_eq!(state_of(&state, running).await, "executing");
+        // Done by him in Gmail, not by Quietdeck: the neutral mark, never the check (sc-11157).
+        let marks = crate::store::cards::marks_of(&state.db, &[single, group, running]).await.unwrap();
+        assert_eq!(marks, (vec![], vec![single]));
 
         // t2 came back with new mail before t3 was archived: the group stays.
         assert!(threads_left(&state, &[], &[left("t2")]).await.unwrap().is_empty());

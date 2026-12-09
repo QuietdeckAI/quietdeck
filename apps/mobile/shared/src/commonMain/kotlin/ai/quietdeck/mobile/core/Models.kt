@@ -193,6 +193,8 @@ data class Inbox(
     val running: Boolean = false,
     val report: Report? = null,
     val finished_cards: List<Long> = emptyList(),
+    /** Cards resolved without being carried out (archived or answered in Gmail, dismissed): the neutral mark. */
+    val closed_cards: List<Long> = emptyList(),
 ) {
     /** Every card the Inbox holds, by ID: the report's defaults name them. */
     val cardsById: Map<Long, Card> by lazy { (actions + suggestions + archive_list + sent).associateBy { it.id } }

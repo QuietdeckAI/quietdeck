@@ -257,6 +257,11 @@
 .report li:has(.report-default) > strong:first-child {
   color: var(--color-ink);
 }
+/* A finished or closed item no longer asks for anything (sc-11157): its headline goes quiet too, so it doesn't read as
+   work under "Needs you". Its number stays, so the list doesn't jump. */
+.report li:has(.report-default[data-resolved]) > strong:first-child {
+  color: var(--color-muted);
+}
 
 /* An item's default always starts its own line, so the eye finds it in the same place every time. */
 .report-default {

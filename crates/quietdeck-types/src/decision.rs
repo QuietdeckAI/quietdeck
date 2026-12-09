@@ -183,10 +183,14 @@ pub struct Inbox {
     /// Whether the person is reading the Inbox, and what the runner holds meanwhile.
     #[serde(default)]
     pub presence: crate::reading::Presence,
-    /// Cards the report names that were carried out after an approval (done, or done by a rule): their defaults keep
-    /// the green check on every device and after the report changes, without the browser having to remember.
+    /// Cards the report names that were carried out: approved (by the person or a rule) and every action finished.
+    /// Only their defaults get the green check, on every device and after the report changes.
     #[serde(default)]
     pub finished_cards: Vec<i64>,
+    /// Cards the report names that were resolved without being carried out (archived or answered in Gmail,
+    /// dismissed, handled another way): their defaults get the neutral "Closed" mark, never the check.
+    #[serde(default)]
+    pub closed_cards: Vec<i64>,
 }
 
 #[cfg(test)]

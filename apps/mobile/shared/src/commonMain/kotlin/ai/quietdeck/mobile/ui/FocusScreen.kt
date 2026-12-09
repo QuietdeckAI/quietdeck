@@ -78,6 +78,7 @@ fun FocusScreen(model: AppModel, contentPadding: PaddingValues) {
             val report = inbox.report ?: return@flatMap emptyList()
             if (report.finished) return@flatMap emptyList()
             parsed[doc.slug]?.focus.orEmpty().map { Entry(doc, inbox, it, Focus.status(it, inbox, approved)) }
+                .filter { it.status != FocusStatus.Closed }
         }
     }
     val loading = documents.value == null || docs.any { reports[it.slug]?.value == null }
@@ -110,7 +111,7 @@ fun FocusScreen(model: AppModel, contentPadding: PaddingValues) {
         }
         item(key = "tabs") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                for (t in FocusStatus.entries) {
+                for (t in FocusStatus.lists) {
                     val n = entries.count { it.status == t }
                     val on = t == tab
                     Column(Modifier.width(IntrinsicSize.Max).clickable { tab = t }) {
@@ -131,7 +132,7 @@ fun FocusScreen(model: AppModel, contentPadding: PaddingValues) {
                     when (tab) {
                         FocusStatus.Needs -> "Nothing needs you."
                         FocusStatus.Working -> "Nothing in progress."
-                        FocusStatus.Done -> "Nothing done yet."
+                        FocusStatus.Done, FocusStatus.Closed -> "Nothing done yet."
                     },
                 )
             }
@@ -168,6 +169,7 @@ private fun StatusMark(status: FocusStatus) {
             FocusStatus.Needs -> Box(Modifier.size(8.dp).background(colours.accent, CircleShape))
             FocusStatus.Working -> BasicText("…", style = Type.label.copy(color = colours.accentText))
             FocusStatus.Done -> BasicText("✓", style = Type.label.copy(color = colours.ok))
+            FocusStatus.Closed -> BasicText("–", style = Type.label.copy(color = colours.neutral))
         }
     }
 }

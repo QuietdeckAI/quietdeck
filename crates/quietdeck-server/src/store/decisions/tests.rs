@@ -2,6 +2,8 @@ use super::*;
 use quietdeck_types::card::CardInput;
 use serde_json::json;
 
+mod marks;
+
 fn agent() -> SessionRef {
     SessionRef { node: "server".into(), tab: "email triage".into(), session_id: Some("s1".into()) }
 }
