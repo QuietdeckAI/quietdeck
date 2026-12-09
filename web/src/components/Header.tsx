@@ -127,26 +127,25 @@ function TabFace({ s, chevron }: { s: Pick<Screen, "label" | "count" | "current"
 }
 
 /**
- * How many tabs stay in the row, and how wide the menu's button is, given `room` and the ruler's widths: each tab's,
- * then the button with each tab's name, then with "More", then the count pill. The fold doesn't depend on which screen
- * is current: the button is as wide as the widest name it could take (any folded tab's, or "More"), with the pill when
- * a folded tab has a count, so the same tabs stay in the row on every screen and only the button's name changes
- * (sc-11481). That width depends on the fold, so each fold is tried with the button it would itself need, from the
- * fullest row down; the first that fits is the answer. Folding one more tab never makes the button narrower, so the
- * answer is stable.
+ * How many tabs stay in the row, given `room` and the ruler's widths: each tab's, then the menu's button with each
+ * tab's name, then with "More", then the count pill. The fold doesn't depend on which screen is current: it leaves room
+ * for the widest name the button could take (any folded tab's, or "More"), with the pill when a folded tab has a count,
+ * so the same tabs stay in the row on every screen and only the button's name changes (sc-11481). That width depends
+ * on the fold, so each fold is tried with the button it would itself need, from the fullest row down; the first that
+ * fits is the answer. Folding one more tab never makes the button narrower, so the answer is stable.
  */
-function fit(links: Screen[], room: number, w: number[]): { shown: number; button: number } {
+function fit(links: Screen[], room: number, w: number[]): number {
   const n = links.length;
-  if (w.length !== 2 * n + 2) return { shown: n, button: 0 };
+  if (w.length !== 2 * n + 2) return n;
   const row = (k: number) => w.slice(0, k).reduce((a, b) => a + b, 0) + GAP * Math.max(k - 1, 0);
-  if (row(n) <= room) return { shown: n, button: 0 };
+  if (row(n) <= room) return n;
   const button = (k: number) => {
     const name = Math.max(w[2 * n], ...w.slice(n + k, 2 * n));
     return links.slice(k).some((l) => l.count) ? name + GAP + w[2 * n + 1] : name;
   };
   let k = n - 1;
   while (k > 0 && row(k) + GAP + button(k) > room) k--;
-  return { shown: k, button: button(k) };
+  return k;
 }
 
 /**
@@ -171,7 +170,7 @@ function Screens({ links }: { links: Screen[] }) {
     if (ruler.current) watch.observe(ruler.current);
     return () => watch.disconnect();
   }, []);
-  const { shown, button } = size ? fit(links, size.room, size.widths) : { shown: links.length, button: 0 };
+  const shown = size ? fit(links, size.room, size.widths) : links.length;
   const folded = links.slice(shown);
   const current = folded.find((l) => l.current);
   const foldedCount = folded.reduce((a, l) => a + (l.count ?? 0), 0);
@@ -194,7 +193,9 @@ function Screens({ links }: { links: Screen[] }) {
           <Count n={links.reduce((a, l) => a + (l.count ?? 0), 0) || 1} />
         </span>
       </div>
-      <nav className="flex min-w-0 items-center gap-1" aria-label="Screens">
+      {/* With a fold, the row fills the width: the tabs start where they always do, and the spare width goes before
+          the menu's button. Without one, it sits at the header's end. */}
+      <nav className={cn("flex min-w-0 items-center gap-1", folded.length > 0 && "flex-1")} aria-label="Screens">
         {links.slice(0, shown).map((l) => (
           <Link
             key={l.to}
@@ -211,9 +212,7 @@ function Screens({ links }: { links: Screen[] }) {
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={current ? `More screens, now on ${current.label}` : "More screens"}
-              // As wide as its widest name, so the tabs before it don't move between screens.
-              style={{ minWidth: button }}
-              className={cn(tab, "cursor-pointer justify-end data-[state=open]:text-ink", current && "text-ink")}
+              className={cn(tab, "ml-auto cursor-pointer data-[state=open]:text-ink", current && "text-ink")}
             >
               <TabFace s={{ label: current?.label ?? "More", count: foldedCount, current: !!current }} chevron />
             </DropdownMenuTrigger>
