@@ -12,9 +12,9 @@
 #   for a few seconds, so a migration may only add. Split one that removes (add now, remove in a later deploy), or,
 #   when the running deck no longer uses what it removes, say so with "[allow-destructive-migration]" and the reason
 #   in a commit message. Against a base, the migrations the branch adds since its merge base are checked, and the
-#   marker counts in the branch's commits or in $MIGRATIONS_PR_BODY (CI's Lint gives the pull request's body). The
-#   deploy job runs the same check with --destructive, from the commit production runs to the one it deploys, and
-#   reads only commit messages: a squash merge's message is made of the commits', so put the marker in a commit.
+#   marker counts in the branch's commit messages only. The deploy job runs the same check with --destructive, from the
+#   commit production runs to the one it deploys. Only commit messages, never a pull request's body: a squash merge's
+#   message is made of the commits', so a marker in the body would pass the pull request and still stop the deploy.
 #
 #   scripts/check-migrations [<base commit>]   an empty or all-zero base only checks the numbering; a missing one fails
 #   scripts/check-migrations --destructive <from> <to>   only the drop and rename check, for CI's deploy job
@@ -31,7 +31,7 @@ fail() {
 num() { echo $((10#${1:0:4})); }
 
 # The migrations added or changed from <from> to <to> (the working tree when empty) that drop or rename, allowed only
-# by the marker in a commit message from <from> to HEAD or <to>, or in $MIGRATIONS_PR_BODY.
+# by the marker in a commit message from <from> to HEAD or <to>.
 destructive() {
   local from=$1 to=$2 found
   found=$(git diff --name-only --diff-filter=AM -z "$from" ${to:+"$to"} -- "$dir" |
@@ -42,19 +42,12 @@ destructive() {
     echo "check-migrations: $(paste -sd " " <<<"$found") drops or renames, allowed by $marker in a commit message."
     return 0
   fi
-  if grep -qF -- "$marker" <<<"${MIGRATIONS_PR_BODY-}"; then
-    echo "check-migrations: $(paste -sd " " <<<"$found") drops or renames, allowed by $marker in the pull request."
-    local warn="the deploy reads only commit messages: put $marker and the reason in a commit too, or main's deploy stops it"
-    [ -z "${GITHUB_ACTIONS-}" ] || warn="::warning::$warn"
-    echo "$warn"
-    return 0
-  fi
   echo "$found"
-  local msg="A migration drops or renames something the running deck may still use: split it (add now, remove in a later deploy)"
+  local msg="A migration drops or renames something the running deck may still use: split it (add now, remove in a later deploy), or, if the running deck no longer uses it, add a commit whose message carries $marker and why (an empty commit works: git commit --allow-empty)"
   if [ -n "${GITHUB_ACTIONS-}" ]; then
     echo "::error::$msg"
   else
-    echo "check-migrations: $msg, or, when the running deck no longer uses it, put $marker and the reason in a commit message" >&2
+    echo "check-migrations: $msg" >&2
   fi
   exit 1
 }

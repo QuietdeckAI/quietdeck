@@ -50,9 +50,6 @@ jobs:
           # check-migrations compares with the pull request's base, or the push's previous commit (none on the daily
           # run, which only checks the numbering).
           MIGRATIONS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          # A pull request's body may carry [allow-destructive-migration] for a migration that drops or renames
-          # (scripts/check-migrations reads it from here, never from the script's text).
-          MIGRATIONS_PR_BODY: ${{ github.event.pull_request.body }}
           # The daily run checks the docs' web links too (lychee); lychee reads GitHub's links with the token.
           LINKS_ONLINE: ${{ github.event_name == 'schedule' && '1' || '' }}
           GITHUB_TOKEN: ${{ github.token }}

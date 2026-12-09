@@ -71,7 +71,7 @@ run_links() {
 
 # The deck's migrations: numbered in order, the ones already on $MIGRATIONS_BASE (CI's base commit; default
 # origin/main) neither renamed nor changed, and none the branch adds dropping or renaming without
-# [allow-destructive-migration] in a commit message or $MIGRATIONS_PR_BODY.
+# [allow-destructive-migration] and the reason in one of the branch's commit messages.
 run_migrations() { scripts/check-migrations "${MIGRATIONS_BASE-origin/main}"; }
 # What the client's npm package holds, and that no crate can be published (scripts/check-package-contents).
 run_packages() { scripts/check-package-contents; }

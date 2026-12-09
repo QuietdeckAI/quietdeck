@@ -705,11 +705,13 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   carrying the override marker (1a3dc03). Solved: the drop and rename check moved into `scripts/check-migrations`, and
   the pull request's Lint runs it on the migrations the branch adds since its merge base, so the split can still happen
   before the merge; the deploy job calls the same script (`--destructive <deployed> <commit>`), so there's one copy.
-  The marker counts in the branch's commit messages or the pull request's body, which reaches the script through an
-  env var, never interpolated into the step's script (template injection). Footguns: the deploy reads only commit
-  messages, and the repo's squash merge builds its message from the commits, so a marker only in the body passes the
-  pull request and still stops the deploy (the check warns); and `git log | grep -q` under `pipefail` fails on a match,
-  because grep exits early and git log dies of SIGPIPE. Tested: a throwaway branch with a DROP migration failed without
-  the marker and passed with it, main's migrations pass, and the deploy mode fails 0034 from f833b59 to 6bdd203 and
+  The marker counts only in the branch's commit messages, as at deploy; the failure says to add a commit carrying it
+  and why (`git commit --allow-empty` works). Footguns: a first version also accepted the pull request's body, but the
+  repo's squash merge builds its message from the commits, so a marker only in the body passed the pull request and
+  still stopped the deploy, the same trap again: the check before the merge must accept exactly what the one after it
+  does. A commit that merely quotes the marker (in a message about the check) counts as an override for everything
+  deployed with it, so write about it without the literal string. And `git log | grep -q` under `pipefail` fails on a
+  match, because grep exits early and git log dies of SIGPIPE. Tested: a throwaway branch with a DROP migration failed
+  without the marker and passed with it in a commit, main's migrations pass, and the deploy mode fails 0034 from f833b59 to 6bdd203 and
   passes it to 1a3dc03, as the deploy job did. Now: `scripts/check-migrations`, `.github/workflows/lint.yml`, ci.yml's
   deploy job. The general lesson: give every check that can only be fixed before a merge a run on the pull request.
