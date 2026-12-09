@@ -28,11 +28,6 @@ pub struct Env {
     /// the session's node only where Fleetlayer doesn't know the session.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_SEND_TOKEN", hide_env_values = true)]
     pub fleetlayer_send_token: Option<String>,
-    /// Deprecated, and does nothing (sc-11232): the deck used it to type the person's Work answers into sessions as
-    /// theirs. Work holds no questions now (they're Fleetlayer's), so the deck only warns that it's set. It goes in a
-    /// later release.
-    #[arg(long, env = "QUIETDECK_FLEETLAYER_DELEGATE_TOKEN", hide_env_values = true, hide = true)]
-    pub fleetlayer_delegate_token: Option<String>,
     /// An approve-scoped Fleetlayer token (`fleetlayer-control token add quietdeck-approve --scope approve --owner
     /// <person>`): Fleetlayer's access requests and admin windows show on the Work tab, decided there as that person.
     /// Keep it with the deck only, where no agent can read it: whoever reads it can approve any request but a window.
