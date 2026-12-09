@@ -3,9 +3,11 @@
 import type { AuthState } from "../src/types/AuthState";
 import type { Board } from "../src/types/Board";
 import type { BoardRow } from "../src/types/BoardRow";
+import type { ActionRecord } from "../src/types/ActionRecord";
 import type { Card } from "../src/types/Card";
 import type { DeckInfo } from "../src/types/DeckInfo";
 import type { Document } from "../src/types/Document";
+import type { History } from "../src/types/History";
 import type { Inbox } from "../src/types/Inbox";
 import type { MailBadges } from "../src/types/MailBadges";
 import type { PingsView } from "../src/types/PingsView";
@@ -15,6 +17,7 @@ import type { RulesView } from "../src/types/RulesView";
 import type { Settings } from "../src/types/Settings";
 import type { SessionRow } from "../src/types/SessionRow";
 import type { ThreadWatch } from "../src/types/ThreadWatch";
+import type { TimelineEntry } from "../src/types/TimelineEntry";
 
 /** The browser's clock in every shot: Tuesday 1 December 2026, 10:30 UTC. */
 export const NOW = Date.parse("2026-12-01T10:30:00Z");
@@ -513,4 +516,85 @@ export const pings: PingsView = {
       feedback_picked_up_at: null,
     },
   ],
+};
+
+function record(id: number, cardId: number, action: ActionRecord["action"], over: Partial<ActionRecord>): ActionRecord {
+  return {
+    id,
+    card_id: cardId,
+    card_version: 1,
+    seq: 0,
+    action,
+    status: "done",
+    run_by: "runner",
+    outcome: null,
+    error: null,
+    started_at: ago(30),
+    finished_at: ago(30),
+    ...over,
+  };
+}
+
+function entry(id: number, min: number, over: Partial<TimelineEntry>): TimelineEntry {
+  return {
+    id,
+    account: "personal",
+    kind: "auto_action",
+    source: "runner",
+    refs: [],
+    text: "",
+    count: 1,
+    created_at: ago(min),
+    read_at: ago(min),
+    ...over,
+  };
+}
+
+const archive = (thread: string) => ({ type: "archive" as const, account: "personal", thread_id: thread });
+
+/** History's Actions view (sc-11706): today and yesterday, cards done and failed, and the runner's automatic
+ * actions. */
+export const history: History = {
+  since: ago(60 * 24 * 7),
+  until: ago(0),
+  cards: [
+    card(201, {
+      state: "done",
+      updated_at: ago(35),
+      sender: { name: "Ellen Park", address: "ellen@example.org" },
+      subject: "Coffee on Thursday?",
+      action_records: [
+        record(1, 201, inboxCards[0].actions[0], { run_by: "agent", finished_at: ago(35) }),
+        record(2, 201, archive("thread-201"), { seq: 1, finished_at: ago(35) }),
+      ],
+    }),
+    card(202, {
+      state: "done",
+      updated_at: ago(40),
+      sender: { name: "Weekly Rust", address: "news@rust.example.com" },
+      subject: "This week in Rust",
+      action_records: [1, 2, 3, 4].map((i) => record(10 + i, 202, archive(`thread-20${i}`), { seq: i })),
+    }),
+    card(203, {
+      state: "failed",
+      updated_at: ago(60 * 20),
+      sender: { name: "Northwind Hosting", address: "billing@northwind.example.com" },
+      subject: "Your receipt",
+      action_records: [
+        record(
+          20,
+          203,
+          { type: "label", account: "personal", thread_id: "thread-203", add: ["Receipts"], remove: [] },
+          { status: "failed", error: "the label Receipts doesn't exist", finished_at: ago(60 * 20) },
+        ),
+      ],
+    }),
+  ],
+  entries: [
+    entry(1, 15, { text: "Archived “Your December bill” from City Water (rule: receipts paid by direct debit)" }),
+    entry(2, 60 * 3, { kind: "session_resumed", source: "deck", text: "Resumed onboarding on agents" }),
+    entry(3, 60 * 22, { text: "Archived a newsletter from Weekly Rust", count: 3 }),
+  ],
+  comments: [],
+  snapshots: [],
 };
