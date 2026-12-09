@@ -1,12 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { agoShort, stampWithZone } from "@/lib/format";
-import { SoloHealthToast, useSoloProblems } from "@/components/SoloHealth";
-import { dismissNote, useNotes } from "@/lib/notes";
+import { SoloHealthToast, useSoloDismiss, useSoloProblems } from "@/components/SoloHealth";
+import { DismissButton, Toast, toastClass, useStickyDismiss } from "@/components/Toasts";
 import { cn } from "@/lib/utils";
 import type { Presence } from "@/types/Presence";
 import type { Report } from "@/types/Report";
@@ -43,18 +42,11 @@ export function ReportMeta({ report }: { report: Report }) {
   );
 }
 
-/**
- * While the person reads: a toast that stays in the top right until what's held comes in, saying what waits, with
- * Triage now.
- */
 /** While open cards are missing from the report: a toast that stays until the agent adds them, with Threads. */
-function MissingToast({ ids }: { ids: number[] }) {
+function MissingToast({ ids, onDismiss }: { ids: number[]; onDismiss: () => void }) {
   const count = ids.length;
   return (
-    <div
-      role="status"
-      className="toast-in pointer-events-auto rounded-lg border border-rule-strong bg-paper-3 py-2.5 pr-2.5 pl-3.5 text-sm shadow-lg shadow-black/30"
-    >
+    <div role="status" className={cn(toastClass, "pr-2.5")}>
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-ink">
           {count === 1 ? "1 thread isn't in the report yet" : `${count} threads aren't in the report yet`}
@@ -62,12 +54,14 @@ function MissingToast({ ids }: { ids: number[] }) {
         <Button size="sm" variant="secondary" className="shrink-0" asChild>
           <Link to="/threads">Threads</Link>
         </Button>
+        <DismissButton onClick={onDismiss} />
       </div>
     </div>
   );
 }
 
-function HeldToast({ presence }: { presence: Presence }) {
+/** While the person reads: a sticky toast until what's held comes in, saying what waits, with Triage now. */
+function HeldToast({ presence, onDismiss }: { presence: Presence; onDismiss: () => void }) {
   // Triage now hides the toast at once, as the deck will once the held items go: no "Triaging" in between. It comes
   // back only if more arrive while it's still holding, or if the deck refused.
   const [hiddenAt, setHiddenAt] = useState<number | null>(null);
@@ -77,10 +71,7 @@ function HeldToast({ presence }: { presence: Presence }) {
   });
   if (hiddenAt !== null && presence.held_count <= hiddenAt) return null;
   return (
-    <div
-      role="status"
-      className="toast-in pointer-events-auto rounded-lg border border-rule-strong bg-paper-3 py-2.5 pr-2.5 pl-3.5 text-sm shadow-lg shadow-black/30"
-    >
+    <div role="status" className={cn(toastClass, "pr-2.5")}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-ink">
@@ -99,6 +90,7 @@ function HeldToast({ presence }: { presence: Presence }) {
         >
           Triage now
         </Button>
+        <DismissButton onClick={onDismiss} />
       </div>
     </div>
   );
@@ -124,10 +116,10 @@ function pointAt(cards: number[]) {
 }
 
 /**
- * Every change to the report while the page is open, as a toast in the bottom right saying what changed. Pressing
- * one scrolls to the default it's about. Changes from before the page opened aren't toasted.
+ * Every change to the report while the page is open, as a toast saying what changed, under the sticky toasts (what's
+ * failing, what's held, what's missing). Pressing one scrolls to the default it's about. Changes from before the page
+ * opened aren't toasted.
  */
-// The toasts sit 16px below the 57px header, the same as their 16px right margin (right-4): top-[73px].
 export function ReportToasts({ report, presence }: { report: Report; presence: Presence }) {
   const seen = useRef<Set<number> | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -153,99 +145,50 @@ export function ReportToasts({ report, presence }: { report: Report; presence: P
     return () => window.clearTimeout(timer);
   }, [toasts]);
   const dismiss = (id: number) => setToasts((all) => all.filter((t) => Number(t.id) !== id));
-  const notes = useNotes();
-  const held = presence.held_count > 0;
   const missing = report.cards_not_in_report.length;
   // Quietdeck solo: the runner or its agent failing. Always empty on other decks.
   const solo = useSoloProblems();
-  const failing = solo.length > 0;
-  // How many toasts stay put in the top right; on a phone the change toasts go below them.
-  const sticky = (failing ? 1 : 0) + (held ? 1 : 0) + (missing > 0 ? 1 : 0);
+  const soloX = useSoloDismiss(solo);
+  // More held, or other threads missing, is a new problem: its toast comes back.
+  const heldX = useStickyDismiss("held", presence.held_count > 0 ? String(presence.held_count) : null);
+  const missingX = useStickyDismiss("missing", missing > 0 ? report.cards_not_in_report.join(",") : null);
   return (
-    <>
-      {(failing || held || missing > 0) && (
-        <div className="pointer-events-none fixed top-[73px] right-4 z-30 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
-          {failing && <SoloHealthToast problems={solo} />}
-          {held && <HeldToast presence={presence} />}
-          {missing > 0 && <MissingToast ids={report.cards_not_in_report} />}
+    <Toast>
+      {solo.length > 0 && !soloX.hidden && <SoloHealthToast problems={solo} onDismiss={soloX.dismiss} />}
+      {presence.held_count > 0 && !heldX.hidden && <HeldToast presence={presence} onDismiss={heldX.dismiss} />}
+      {missing > 0 && !missingX.hidden && (
+        <MissingToast ids={report.cards_not_in_report} onDismiss={missingX.dismiss} />
+      )}
+      {toasts.length > 1 && (
+        <div className="pointer-events-auto flex justify-end">
+          <button
+            type="button"
+            onClick={() => setToasts([])}
+            className="rounded px-1 text-xs text-neutral hover:text-ink"
+          >
+            Dismiss All
+          </button>
         </div>
       )}
-      {(toasts.length > 0 || notes.length > 0) && (
-        <ol
-          aria-live="polite"
-          className={
-            // Above the chat bar on a wide screen; under the header on a phone (below the waiting toast), where the bar is
-            // taller.
-            "pointer-events-none fixed right-4 z-30 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 " +
-            (sticky === 0
-              ? "top-[73px] "
-              : sticky === 1
-                ? "top-[169px] "
-                : sticky === 2
-                  ? "top-[265px] "
-                  : "top-[361px] ") +
-            "sm:top-auto sm:bottom-24"
-          }
-        >
-          {toasts.length > 1 && (
-            <li className="pointer-events-auto flex justify-end">
-              <button
-                type="button"
-                onClick={() => setToasts([])}
-                className="rounded px-1 text-xs text-neutral hover:text-ink"
-              >
-                Dismiss All
-              </button>
-            </li>
-          )}
-          {notes.map((n) => (
-            <li
-              key={`n${n.id}`}
-              role={n.error ? "alert" : "status"}
-              className="toast-in pointer-events-auto flex items-start gap-2 rounded-lg border border-rule-strong bg-paper-3 py-2.5 pr-2 pl-3.5 text-sm shadow-lg shadow-black/30"
-            >
-              <span className={cn("min-w-0 flex-1 py-1", n.error ? "text-danger" : "text-ink")}>{n.text}</span>
-              <button
-                type="button"
-                aria-label="Dismiss"
-                onClick={() => dismissNote(n.id)}
-                className="rounded p-1 text-neutral hover:text-ink"
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </li>
-          ))}
-          {toasts.map((t) => (
-            <li
-              key={String(t.id)}
-              className="toast-in pointer-events-auto flex items-start gap-2 rounded-lg border border-rule-strong bg-paper-3 py-2.5 pr-2 pl-3.5 text-sm shadow-lg shadow-black/30"
-            >
-              <button
-                type="button"
-                className="min-w-0 flex-1 text-left"
-                onClick={() => {
-                  pointAt(t.cards.map(Number));
-                  dismiss(Number(t.id));
-                }}
-              >
-                {/* A reply to the person's chat is headed by the agent that wrote the report. */}
-                <span className="block text-xs text-neutral">
-                  {t.reply ? report.posted_by.tab : "Inbox changed"} · {agoShort(t.at)}
-                </span>
-                <span className="mt-0.5 block text-ink">{t.summary}</span>
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss"
-                onClick={() => dismiss(Number(t.id))}
-                className="rounded p-1 text-neutral hover:text-ink"
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-    </>
+      {toasts.map((t) => (
+        <div key={String(t.id)} role="status" className={cn(toastClass, "flex items-start gap-2")}>
+          <button
+            type="button"
+            className="min-w-0 flex-1 text-left"
+            onClick={() => {
+              pointAt(t.cards.map(Number));
+              dismiss(Number(t.id));
+            }}
+          >
+            {/* A reply to the person's chat is headed by the agent that wrote the report. */}
+            <span className="block text-xs text-neutral">
+              {t.reply ? report.posted_by.tab : "Inbox changed"} · {agoShort(t.at)}
+            </span>
+            <span className="mt-0.5 block text-ink">{t.summary}</span>
+          </button>
+          <DismissButton onClick={() => dismiss(Number(t.id))} />
+        </div>
+      ))}
+    </Toast>
   );
 }

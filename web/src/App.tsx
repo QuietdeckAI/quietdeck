@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Header } from "@/components/Header";
+import { Toasts } from "@/components/Toasts";
 import { api, setSignedOutHandler } from "@/lib/api";
 import { useDeckEvents } from "@/lib/events";
 import { navigate, usePath } from "@/lib/route";
@@ -53,6 +54,7 @@ export function App() {
     // so its bar sits at the bottom with no scroll), without adding up pixel heights that rounding can upset.
     <div className="flex min-h-dvh flex-col">
       <Header />
+      <Toasts />
       {/* The rest of the screen, as a column: the Inbox grows to fill it (flex-1). Every screen's root is full width
           here (w-full), so a centred `mx-auto max-w-*` root lays out as it would in a plain block. */}
       <div className="flex flex-1 flex-col [&>*]:w-full">

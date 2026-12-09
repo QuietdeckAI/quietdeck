@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Short notices as toasts (never lines in the page): "Sending to quietdeck triage…", "Sent to quietdeck triage.", an
- * error. One store for the page; ReportToasts shows them in the bottom-right stack with the Inbox's change toasts.
+ * error. One store for the page; Toasts shows them on every screen, under any sticky ones.
  */
 export type Note = { id: number; text: string; error: boolean; until: number | null };
 

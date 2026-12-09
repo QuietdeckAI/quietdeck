@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { DismissButton, Toast, toastClass, useStickyDismiss } from "@/components/Toasts";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { type SetupProblem, setupProblem } from "@/lib/setupProblems";
+import { cn } from "@/lib/utils";
 import type { DeckInfo } from "@/types/DeckInfo";
 
 /** `/api/solo/health`: what's wrong with the runner or its agent, in words. */
@@ -35,18 +37,24 @@ export function useSoloProblems(): string[] {
   return health.data?.problems ?? [];
 }
 
+/** The setup problem toast's ×, until the problems change. */
+export function useSoloDismiss(problems: string[]) {
+  return useStickyDismiss("solo", problems.length > 0 ? problems.join("\n") : null);
+}
+
 /**
  * A toast that stays while the runner or its agent is failing, and goes once they recover: the first problem in one
  * line with its fix, and Details for the raw text (and any more problems).
  */
-export function SoloHealthToast({ problems }: { problems: string[] }) {
+export function SoloHealthToast({ problems, onDismiss }: { problems: string[]; onDismiss: () => void }) {
   const [open, setOpen] = useState(false);
   const [first, ...more] = problems.map(setupProblem);
   return (
     <div
       role="alert"
-      // As wide as its words, up to the stack's width: a short notice covers as little of the report as it can.
-      className="toast-in pointer-events-auto ml-auto w-fit max-w-full rounded-lg border border-rule-strong bg-paper-3 py-2 pr-2 pl-3.5 text-sm shadow-lg shadow-black/30"
+      // On a wide screen as wide as its words, up to the stack's width: a short notice covers as little of the report as
+      // it can. On a phone it spans the column, as the others do.
+      className={cn(toastClass, "py-2 sm:ml-auto sm:w-fit sm:max-w-full")}
     >
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-ink">
@@ -55,6 +63,7 @@ export function SoloHealthToast({ problems }: { problems: string[] }) {
         <Button size="sm" variant="quiet" className="shrink-0" aria-expanded={open} onClick={() => setOpen(!open)}>
           Details
         </Button>
+        <DismissButton onClick={onDismiss} />
       </div>
       {open && (
         <div className="mt-2 max-h-64 overflow-y-auto border-t border-rule pt-2 pr-1">
@@ -103,10 +112,11 @@ function Raw({ text }: { text: string }) {
 /** The same toast where there's no report yet (a new solo deck, the moment it matters most), in the same place. */
 export function SoloHealthStack() {
   const problems = useSoloProblems();
-  if (problems.length === 0) return null;
+  const { hidden, dismiss } = useSoloDismiss(problems);
+  if (problems.length === 0 || hidden) return null;
   return (
-    <div className="pointer-events-none fixed top-[73px] right-4 z-30 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
-      <SoloHealthToast problems={problems} />
-    </div>
+    <Toast>
+      <SoloHealthToast problems={problems} onDismiss={dismiss} />
+    </Toast>
   );
 }

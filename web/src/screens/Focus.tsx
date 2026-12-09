@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/components/Header";
 import { changedKeys, ReportBody } from "@/components/Report";
+import { Toast, toastClass } from "@/components/Toasts";
 import { api, query } from "@/lib/api";
 import { useDocuments } from "@/lib/documents";
 import { type ReportItem, reportItems } from "@/lib/items";
@@ -129,24 +130,21 @@ export function FocusScreen() {
     navigate(back);
   };
   const toast = done && (
-    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-4">
-      <div
-        role="status"
-        className="arrive pointer-events-auto flex min-w-0 items-center gap-3 rounded-full border border-rule bg-paper-2 py-1.5 pr-1.5 pl-4 text-sm shadow-lg shadow-black/10"
-      >
+    <Toast>
+      <div role="status" className={cn(toastClass, "flex items-center gap-2")}>
         <Check className="size-4 shrink-0 text-ok" aria-hidden />
-        <span className="min-w-0 truncate text-ink">{done.label}</span>
+        <span className="min-w-0 flex-1 truncate text-ink">{done.label}</span>
         {done.batch && (
           <button
             type="button"
             onClick={() => void undo()}
-            className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-muted hover:bg-paper-3 hover:text-ink"
+            className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-muted hover:bg-paper-2 hover:text-ink"
           >
             <Kbd>Z</Kbd> Undo
           </button>
         )}
       </div>
-    </div>
+    </Toast>
   );
   const [, , slug, key] = path.split("/").map(decodeURIComponent);
   if (slug && key) {
