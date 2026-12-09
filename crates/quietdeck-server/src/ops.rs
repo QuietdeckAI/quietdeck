@@ -530,6 +530,9 @@ pub async fn inbox(state: &AppState, account: Option<&str>) -> AppResult<Inbox> 
 
 /// The Inbox's data with another document's report in it: the web app shows every document the same way.
 pub async fn inbox_for(state: &AppState, account: Option<&str>, doc: i64) -> AppResult<Inbox> {
+    let report = crate::reports::current(&state.db, doc).await?;
+    let named = report.as_ref().map(|r| quietdeck_types::report::default_cards(&r.markdown).0).unwrap_or_default();
+    let (finished_cards, closed_cards) = cards::marks_of(&state.db, &named).await?;
     let mut inbox = Inbox {
         actions: vec![],
         suggestions: vec![],
@@ -541,14 +544,11 @@ pub async fn inbox_for(state: &AppState, account: Option<&str>, doc: i64) -> App
         running: decisions::running(&state.db).await?,
         last_agent_at: decisions::last_agent_at(&state.db).await?.map(crate::db::ts),
         rule_offers: vec![],
-        report: crate::reports::current(&state.db, doc).await?,
+        report,
         presence: crate::reading::current(&state.db).await?,
-        finished_cards: vec![],
+        finished_cards,
+        closed_cards,
     };
-    if let Some(report) = &inbox.report {
-        let (named, _) = quietdeck_types::report::default_cards(&report.markdown);
-        inbox.finished_cards = cards::finished_of(&state.db, &named).await?;
-    }
     if let Some(a) = account {
         inbox.timeline.retain(|e| e.account.as_deref() == Some(a));
     }

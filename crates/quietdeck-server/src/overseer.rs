@@ -543,6 +543,8 @@ mod tests {
             async move { crate::store::cards::get(&db, id).await.unwrap().unwrap().state }
         };
         assert_eq!(state_of(old).await, quietdeck_types::card::CardState::HandledElsewhere);
+        // Nothing was closed by Quietdeck: its default gets the neutral mark, not the check (sc-11157).
+        assert_eq!(crate::store::cards::marks_of(&state.db, &[old]).await.unwrap(), (vec![], vec![old]));
         // A session the deck has never seen isn't known to have ended.
         assert_eq!(state_of(unseen).await, quietdeck_types::card::CardState::Open);
     }

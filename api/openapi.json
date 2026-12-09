@@ -3112,9 +3112,18 @@
             },
             "type": "array"
           },
+          "closed_cards": {
+            "default": [],
+            "description": "Cards the report names that were resolved without being carried out (archived or answered in Gmail,\ndismissed, handled another way): their defaults get the neutral \"Closed\" mark, never the check.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "finished_cards": {
             "default": [],
-            "description": "Cards the report names that were carried out after an approval (done, or done by a rule): their defaults keep\nthe green check on every device and after the report changes, without the browser having to remember.",
+            "description": "Cards the report names that were carried out: approved (by the person or a rule) and every action finished.\nOnly their defaults get the green check, on every device and after the report changes.",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -6806,7 +6815,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.26.0"
+    "version": "1.27.0"
   },
   "openapi": "3.1.0",
   "paths": {

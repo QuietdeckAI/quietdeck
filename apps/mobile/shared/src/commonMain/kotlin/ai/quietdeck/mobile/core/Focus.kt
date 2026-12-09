@@ -1,10 +1,16 @@
 package ai.quietdeck.mobile.core
 
-/** Where an item stands, as Focus's three lists have it. */
+/** Where an item stands, as Focus's three lists have it. A closed item (resolved without being carried out) is in none. */
 enum class FocusStatus(val label: String) {
     Needs("Needs you"),
     Working("In progress"),
     Done("Done"),
+    Closed("Closed"),
+    ;
+
+    companion object {
+        val lists = listOf(Needs, Working, Done)
+    }
 }
 
 /**
@@ -24,7 +30,6 @@ data class FocusItem(
 
 object Focus {
     private const val TITLE_MAX = 90
-    private val FINISHED = setOf("done", "automatic", "handled_elsewhere", "later")
     val WORKING = setOf("approved", "executing", "handed_off", "revising")
 
     private val firstSentence = Regex("^(.{20,}?[.?!])\\s+(\\S.*)$")
@@ -91,12 +96,19 @@ object Focus {
 
     /**
      * Needs you while a question is unanswered or a card is still open; in progress while a card is being carried out
-     * (or `approved` here a moment ago); done once every card is finished.
+     * (or `approved` here a moment ago); done only once every card was carried out (`finished_cards`), and closed once
+     * everything is resolved another way or left for later (sc-11157: a check he hadn't earned made him doubt them all).
      */
     fun status(item: FocusItem, inbox: Inbox, approved: Set<Long> = emptySet()): FocusStatus {
         val answers = inbox.report?.answers.orEmpty()
         val openAsk = item.asks.any { a -> answers.none { it.control == a && it.kind == "choice" } }
-        val states = item.cards.map { id -> if (id in inbox.finished_cards) "done" else inbox.cardsById[id]?.state ?: "done" }
+        val states = item.cards.map { id ->
+            when (id) {
+                in inbox.finished_cards -> "done"
+                in inbox.closed_cards -> "closed"
+                else -> inbox.cardsById[id]?.state ?: "gone"
+            }
+        }
         if (openAsk || states.any { it == "open" || it == "failed" }) {
             if (!openAsk && item.cards.isNotEmpty() && item.cards.all { it in approved }) return FocusStatus.Working
             if (!openAsk && inbox.approving?.cards?.let { c -> item.cards.isNotEmpty() && item.cards.all { it in c } } == true) return FocusStatus.Working
@@ -104,6 +116,6 @@ object Focus {
         }
         if (item.cards.isEmpty() && item.asks.isEmpty()) return FocusStatus.Needs
         if (states.any { it in WORKING }) return FocusStatus.Working
-        return if (states.all { it in FINISHED }) FocusStatus.Done else FocusStatus.Needs
+        return if (states.all { it == "done" }) FocusStatus.Done else FocusStatus.Closed
     }
 }

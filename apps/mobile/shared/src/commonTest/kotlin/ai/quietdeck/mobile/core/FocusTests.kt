@@ -20,6 +20,8 @@ class FocusTests {
         assertEquals(FocusStatus.Needs, Focus.status(items[0], inbox))
         assertEquals(FocusStatus.Done, Focus.status(items[0], inbox.copy(finished_cards = listOf(101L))))
         assertEquals(FocusStatus.Working, Focus.status(items[0], inbox, approved = setOf(101L)))
+        // Resolved without being carried out (answered in Gmail, dismissed): closed, never Done (sc-11157).
+        assertEquals(FocusStatus.Closed, Focus.status(items[0], inbox.copy(closed_cards = listOf(101L))))
         val answered = inbox.copy(
             finished_cards = listOf(102L),
             report = inbox.report!!.copy(answers = listOf(ReportAnswer(9, 12, "signin", "choice", value = "No"))),

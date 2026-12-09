@@ -307,7 +307,10 @@ mod tests {
         let waiting = approve_all(&state, &r).await;
         assert!(waiting.is_empty(), "no agent or runner is told: {waiting:?}");
         let after = crate::reports::current(&state.db, INBOX_ID).await.unwrap().unwrap();
-        for id in quietdeck_types::report::default_cards(&after.markdown).0 {
+        // Approved, so each default gets its check, though nothing was sent (sc-11157).
+        let named = quietdeck_types::report::default_cards(&after.markdown).0;
+        assert_eq!(crate::store::cards::marks_of(&state.db, &named).await.unwrap(), (named.clone(), vec![]));
+        for id in named {
             let card = crate::store::cards::get(&state.db, id).await.unwrap().unwrap();
             assert_eq!(card.state, CardState::Done);
             assert_eq!(card.recheck_note.as_deref(), Some(NOTHING_SENT));

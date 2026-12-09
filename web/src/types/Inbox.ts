@@ -40,7 +40,12 @@ report: Report | null,
  */
 presence: Presence, 
 /**
- * Cards the report names that were carried out after an approval (done, or done by a rule): their defaults keep
- * the green check on every device and after the report changes, without the browser having to remember.
+ * Cards the report names that were carried out: approved (by the person or a rule) and every action finished.
+ * Only their defaults get the green check, on every device and after the report changes.
  */
-finished_cards: Array<number>, };
+finished_cards: Array<number>, 
+/**
+ * Cards the report names that were resolved without being carried out (archived or answered in Gmail,
+ * dismissed, handled another way): their defaults get the neutral "Closed" mark, never the check.
+ */
+closed_cards: Array<number>, };

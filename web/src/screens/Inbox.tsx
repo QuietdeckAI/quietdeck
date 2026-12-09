@@ -479,6 +479,7 @@ function ReportScreen({
             undoBatch={undoBatch}
             changed={changed}
             finished={new Set(inbox.finished_cards.map(Number))}
+            closed={new Set(inbox.closed_cards.map(Number))}
             doc={doc}
           />
         </div>

@@ -6,6 +6,7 @@ import { changedKeys, ReportBody } from "@/components/Report";
 import { api, query } from "@/lib/api";
 import { useDocuments } from "@/lib/documents";
 import { type ReportItem, reportItems } from "@/lib/items";
+import { type ItemStatus, itemStatus } from "@/lib/marks";
 import { notify } from "@/lib/notes";
 import { navigate, usePath } from "@/lib/route";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,8 @@ import type { Report } from "@/types/Report";
 // another way to read them, not another copy (Nathan, 30 Nov 2026, after Savannah Feder's Dream: "a proper inbox
 // view where you click each item to open it").
 
-type Status = "needs" | "working" | "done";
+// "closed" items (resolved without being carried out) are in no tab: they leave Focus (sc-11157).
+type Status = ItemStatus;
 
 /** Where an item comes from, as the header names it: the tab ("Inbox", "Work"), with the document when it has its own
  * name ("Work · DocSpring"). */
@@ -40,23 +42,11 @@ type Entry = {
   path: string;
 };
 
-const FINISHED = new Set(["done", "automatic", "handled_elsewhere", "later"]);
-const WORKING = new Set(["approved", "executing", "handed_off", "revising"]);
-
 function statusOf(item: ReportItem, inbox: Inbox, approved: Set<number>): Status {
-  const byId = cardsById(inbox);
-  const finished = new Set(inbox.finished_cards.map(Number));
   const answers = inbox.report?.answers ?? [];
-  const openAsk = item.asks.some((a) => !answers.some((x) => x.control === a && x.kind === "choice"));
-  const states = item.cards.map((id) => (finished.has(id) ? "done" : (byId.get(id)?.state ?? "done")));
-  if (openAsk || states.some((s) => s === "open" || s === "failed")) {
-    // Approved here a moment ago, before the deck's answer: already on its way.
-    if (!openAsk && item.cards.every((id) => approved.has(id))) return "working";
-    return "needs";
-  }
-  if (item.cards.length === 0 && item.asks.length === 0) return "needs";
-  if (states.some((s) => WORKING.has(s))) return "working";
-  return states.every((s) => FINISHED.has(s)) ? "done" : "needs";
+  const answered = (ask: string) => answers.some((x) => x.control === ask && x.kind === "choice");
+  const finished = new Set(inbox.finished_cards.map(Number));
+  return itemStatus(item, cardsById(inbox), answered, approved, finished, new Set(inbox.closed_cards.map(Number)));
 }
 
 /** The documents' inboxes, under the same keys as the Inbox and Work pages, so one event refreshes both. */
@@ -528,7 +518,7 @@ function ItemView({
             "rounded-full px-2.5 py-0.5",
             status === "needs"
               ? "bg-accent/12 text-accent"
-              : status === "working"
+              : status === "working" || status === "closed"
                 ? "bg-paper-3 text-muted"
                 : "bg-ok/12 text-ok",
           )}
@@ -539,7 +529,9 @@ function ItemView({
               : "Needs you"
             : status === "working"
               ? "In progress"
-              : "Done"}
+              : status === "closed"
+                ? "Closed"
+                : "Done"}
         </span>
       </div>
 
@@ -554,6 +546,7 @@ function ItemView({
           undoBatch={undoBatch}
           changed={changed}
           finished={new Set(inbox.finished_cards.map(Number))}
+          closed={new Set(inbox.closed_cards.map(Number))}
           doc={doc}
           only={item.body}
         />

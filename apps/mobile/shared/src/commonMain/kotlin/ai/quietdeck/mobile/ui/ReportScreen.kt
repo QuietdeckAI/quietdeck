@@ -387,6 +387,8 @@ private fun Waiting(value: String, queued: Boolean, undo: () -> Unit) {
 private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
     val colours = Deck.colours
     val done = tag.cards.isNotEmpty() && tag.cards.all { it in inbox.finished_cards }
+    // Resolved without being carried out (archived or answered in Gmail, dismissed): a neutral mark, never the check.
+    val closed = !done && tag.cards.isNotEmpty() && tag.cards.all { it in inbox.finished_cards || it in inbox.closed_cards }
     val key = tag.id ?: "cards:${tag.cards.joinToString(" ") { "c_$it" }}"
     val thread = actions.report.answers.filter {
         it.control == key || (it.cards != null && ReportText.cardIds(it.cards).any { c -> c in tag.cards })
@@ -396,13 +398,15 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
     val waiting = actions.waiting(key)
     Panel {
         Row(verticalAlignment = Alignment.Top) {
-            BasicText(if (done) "✓" else "→", style = Type.body.copy(color = if (done) colours.ok else colours.accentText), modifier = Modifier.width(20.dp))
+            val mark = if (done) "✓" else if (closed) "–" else "→"
+            val markColour = if (done) colours.ok else if (closed) colours.neutral else colours.accentText
+            BasicText(mark, style = Type.body.copy(color = markColour), modifier = Modifier.width(20.dp))
             BasicText(
                 inline(tag.about),
-                style = Type.body.copy(color = if (done) colours.neutral else colours.ink),
+                style = Type.body.copy(color = if (done || closed) colours.neutral else colours.ink),
                 modifier = Modifier.weight(1f),
             )
-            if (!done && !open && waiting == null) {
+            if (!done && !closed && !open && waiting == null) {
                 BasicText(
                     "Change",
                     style = Type.small.copy(color = colours.accentText),
