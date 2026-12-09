@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Toast, toastClass } from "@/components/Toasts";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { type SetupProblem, setupProblem } from "@/lib/setupProblems";
+import { cn } from "@/lib/utils";
 import type { DeckInfo } from "@/types/DeckInfo";
 
 /** `/api/solo/health`: what's wrong with the runner or its agent, in words. */
@@ -46,7 +48,7 @@ export function SoloHealthToast({ problems }: { problems: string[] }) {
     <div
       role="alert"
       // As wide as its words, up to the stack's width: a short notice covers as little of the report as it can.
-      className="toast-in pointer-events-auto ml-auto w-fit max-w-full rounded-lg border border-rule-strong bg-paper-3 py-2 pr-2 pl-3.5 text-sm shadow-lg shadow-black/30"
+      className={cn(toastClass, "ml-auto w-fit max-w-full py-2")}
     >
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-ink">
@@ -105,8 +107,8 @@ export function SoloHealthStack() {
   const problems = useSoloProblems();
   if (problems.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed top-[73px] right-4 z-30 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2">
+    <Toast>
       <SoloHealthToast problems={problems} />
-    </div>
+    </Toast>
   );
 }

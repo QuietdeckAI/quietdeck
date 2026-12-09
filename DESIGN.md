@@ -103,7 +103,7 @@ reason in its commit and a row here.
 | `Select` | Picking one value of several | Never a native `<select>` (`scripts/lint select`). `size="sm"` beside small buttons |
 | `Switch` | A setting that's on or off | Takes effect at once, with no Save button |
 | `DropdownMenu` | A menu of actions on one thing (a card's, a session's) | Not for choosing a value: that's `Select` |
-| Toast (`notify` in `web/src/lib/notes.ts`) | Every notice, error and "Sent." | A timed toast never claims more than happened. Sticky ones (a lasting condition, with its one action) top right under the header; timed ones bottom right, under the sticky ones on a phone. At most 4 |
+| Toast (`notify` in `web/src/lib/notes.ts`) | Every notice, error and "Sent." | A timed toast never claims more than happened. One stack on every screen, at the reading column's top right under the header (`Toasts` in `web/src/components/Toasts.tsx`): sticky ones (a lasting condition, with its one action) first, timed ones under them. At most 4 |
 | Card | One thing to approve or answer | Rule border, `--radius-md`, no shadow. One that acts as the person shows exactly what it will send (below) |
 
 ## Feedback, honesty and trust
