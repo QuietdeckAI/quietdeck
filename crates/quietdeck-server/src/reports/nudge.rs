@@ -54,7 +54,7 @@ pub async fn nudge_waiting_answers(state: &AppState, now: i64) -> AppResult<usiz
 }
 
 const NUDGE_AFTER_MS: i64 = 60_000;
-const NUDGE_WITHIN_MS: i64 = 24 * 3_600_000;
+pub(super) const NUDGE_WITHIN_MS: i64 = 24 * 3_600_000;
 
 /// Retries telling agents about his waiting messages, every minute.
 pub async fn nudge_ticker(state: AppState) {

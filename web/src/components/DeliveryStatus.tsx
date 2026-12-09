@@ -22,7 +22,22 @@ function InlineSpinner() {
   return <Loader2 aria-hidden className="ml-1.5 inline-block size-3 animate-spin align-[-1px]" />;
 }
 
-/** A message that hasn't reached its agent: the deck tries again every minute, and Send again tries now (sc-11156). */
+/**
+ * What the line under a message of his says while the agent doesn't have it (sc-11569). The deck tries again every
+ * minute until the agent is told, and for a day at most. The phone says the same (`Delivery.kt`).
+ */
+function notDeliveredLine(answer: ReportAnswer, tab: string): string {
+  switch (answer.delivery) {
+    case "told":
+      return `Delivered to ${tab}, not read yet.`;
+    case "gave_up":
+      return "Not delivered. Stopped trying after a day.";
+    default:
+      return "Not delivered yet, trying again…";
+  }
+}
+
+/** A message that hasn't reached its agent, and Send again, which tries now (sc-11156). */
 function NotDelivered({ answer, by }: { answer: ReportAnswer; by: SessionRef }) {
   const qc = useQueryClient();
   const again = useMutation({
@@ -35,7 +50,7 @@ function NotDelivered({ answer, by }: { answer: ReportAnswer; by: SessionRef }) 
   });
   return (
     <>
-      Not delivered yet, trying again…{" "}
+      {notDeliveredLine(answer, by.tab)}{" "}
       <button
         type="button"
         disabled={again.isPending}
@@ -61,7 +76,7 @@ export function SentStatus({ answer, by }: { answer: ReportAnswer; by: SessionRe
           <InlineSpinner />
         </>
       ) : (
-        `Sent to ${by.tab}.`
+        `${by.tab} has read it.`
       )}
     </span>
   );
@@ -80,7 +95,7 @@ export function ChatStatus({ answer, by }: { answer: ReportAnswer; by: SessionRe
           <InlineSpinner />
         </>
       ) : (
-        `Sent to ${by.tab}.`
+        `${by.tab} has read it.`
       )}
     </span>
   );

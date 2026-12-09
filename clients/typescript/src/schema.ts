@@ -2176,6 +2176,8 @@ export interface components {
          * @enum {string}
          */
         AgentStatus: "idle" | "done" | "working" | "blocked" | "unknown";
+        /** @description Where a message of his stands while the agent hasn't read it. */
+        AnswerDelivery: "retrying" | "told" | "gave_up";
         AnswerKind: "choice" | "change" | "reply";
         /** @description Every error the REST API returns, with an HTTP status. */
         ApiError: {
@@ -3536,6 +3538,11 @@ export interface components {
             cards?: string | null;
             /** @description The `<Ask>`'s id, or for a `<Default>` its id or `cards` value. */
             control: string;
+            /**
+             * @description For a message of his that hasn't reached the agent: whether the deck is still trying (sc-11569). Absent once
+             *     the agent has it, and on the agent's own replies.
+             */
+            delivery?: components["schemas"]["AnswerDelivery"] | null;
             /** Format: int64 */
             id: number;
             kind: components["schemas"]["AnswerKind"];

@@ -950,6 +950,26 @@
         ],
         "type": "string"
       },
+      "AnswerDelivery": {
+        "description": "Where a message of his stands while the agent hasn't read it.",
+        "oneOf": [
+          {
+            "const": "retrying",
+            "description": "The deck tries again every minute, for a day.",
+            "type": "string"
+          },
+          {
+            "const": "told",
+            "description": "The agent was told it's waiting, and hasn't run `quietdeck report answers` yet.",
+            "type": "string"
+          },
+          {
+            "const": "gave_up",
+            "description": "A day of tries didn't reach the agent, so the deck stopped.",
+            "type": "string"
+          }
+        ]
+      },
       "AnswerKind": {
         "oneOf": [
           {
@@ -4568,6 +4588,17 @@
             "description": "The `<Ask>`'s id, or for a `<Default>` its id or `cards` value.",
             "type": "string"
           },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a message of his that hasn't reached the agent: whether the deck is still trying (sc-11569). Absent once\nthe agent has it, and on the agent's own replies."
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -6815,7 +6846,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.27.0"
+    "version": "1.28.0"
   },
   "openapi": "3.1.0",
   "paths": {

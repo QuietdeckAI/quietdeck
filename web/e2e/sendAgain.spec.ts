@@ -1,11 +1,15 @@
 // A message of his that hasn't reached its agent (sc-11156): the thread says so plainly, Send again tries at once,
-// and the line turns to "Sent to …" once the agent has it. The API is answered here, as in screens.spec.ts.
+// and the line turns to "… has read it" once the agent has it. Once the deck stops trying (the agent was told, or a day
+// passed), the line says that instead (sc-11569). The API is answered here, as in screens.spec.ts.
 import { expect, type Page, test } from "@playwright/test";
 import * as f from "./screens.fixtures";
+import type { AnswerDelivery } from "../src/types/AnswerDelivery";
 import type { Inbox } from "../src/types/Inbox";
 
+type Deck = { picked_up: boolean; delivery?: AnswerDelivery; sendAgain: number };
+
 /** The Inbox, with one message of his on the coffee default; `picked_up` says whether triage has it. */
-function inboxWith(picked_up: boolean): Inbox {
+function inboxWith({ picked_up, delivery }: Deck): Inbox {
   const report = f.inboxDoc.report;
   if (!report) throw new Error("the fixture Inbox has a report");
   const answer = {
@@ -17,11 +21,12 @@ function inboxWith(picked_up: boolean): Inbox {
     value: "Make it 11 instead",
     answered_at: new Date(f.NOW - 120_000).toISOString(),
     picked_up,
+    delivery: picked_up ? undefined : delivery,
   };
   return { ...f.inboxDoc, report: { ...report, answers: [answer] } };
 }
 
-async function fakeDeck(page: Page, state: { picked_up: boolean; sendAgain: number }) {
+async function fakeDeck(page: Page, state: Deck) {
   await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/report/answers/41/send-again") {
@@ -35,7 +40,7 @@ async function fakeDeck(page: Page, state: { picked_up: boolean; sendAgain: numb
       "/api/settings": f.settings,
       "/api/documents": f.documents,
       "/api/mail/badges": f.badges,
-      "/api/inbox": inboxWith(state.picked_up),
+      "/api/inbox": inboxWith(state),
       "/api/sessions": f.runningSessions,
     };
     if (url.pathname === "/api/events") {
@@ -53,7 +58,7 @@ for (const [width, viewport] of Object.entries(sizes)) {
     await page.setViewportSize(viewport);
     await page.clock.setFixedTime(f.NOW);
     await page.addInitScript(() => localStorage.setItem("quietdeck.theme", "light"));
-    const state = { picked_up: false, sendAgain: 0 };
+    const state: Deck = { picked_up: false, delivery: "retrying", sendAgain: 0 };
     await fakeDeck(page, state);
     await page.goto("/");
     await page.getByRole("button", { name: "Conversation: Reply that Thursday at 10 works" }).click();
@@ -63,7 +68,24 @@ for (const [width, viewport] of Object.entries(sizes)) {
       await page.screenshot({ animations: "disabled", caret: "hide", path: `${shots}/after-${width}-light.png` });
     await page.getByRole("button", { name: "Send again" }).click();
     await expect.poll(() => state.sendAgain).toBe(1);
-    await expect(page.getByText("Sent to triage.")).toBeVisible();
+    await expect(page.getByText("triage has read it.")).toBeVisible();
     await expect(line).toBeHidden();
+  });
+}
+
+const lines: [AnswerDelivery, string][] = [
+  ["told", "Delivered to triage, not read yet."],
+  ["gave_up", "Not delivered. Stopped trying after a day."],
+];
+
+for (const [delivery, text] of lines) {
+  test(`once the deck stops trying, the line says why: ${delivery}`, async ({ page }) => {
+    await page.clock.setFixedTime(f.NOW);
+    await fakeDeck(page, { picked_up: false, delivery, sendAgain: 0 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Conversation: Reply that Thursday at 10 works" }).click();
+    await expect(page.getByText(text)).toBeVisible();
+    await expect(page.getByText("trying again")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Send again" })).toBeVisible();
   });
 }

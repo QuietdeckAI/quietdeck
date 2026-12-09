@@ -171,7 +171,7 @@ object DemoDeck {
                 "/decisions/stop" -> ok(StopResult.serializer(), StopResult())
                 "/report/answers" -> {
                     val add = DeckJson.decodeFromString(ReportAnswerAdd.serializer(), body())
-                    val answer = ReportAnswer(++state.nextAnswer, add.report_version, add.control, add.kind, add.about, add.value, AT, cards = add.cards)
+                    val answer = ReportAnswer(++state.nextAnswer, add.report_version, add.control, add.kind, add.about, add.value, AT, picked_up = true, cards = add.cards)
                     val which = state.inbox
                     val report = which.report!!.copy(answers = which.report.answers + answer)
                     state.inbox = which.copy(report = report)

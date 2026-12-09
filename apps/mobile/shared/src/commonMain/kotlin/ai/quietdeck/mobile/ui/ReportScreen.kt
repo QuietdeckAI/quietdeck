@@ -4,6 +4,7 @@ import ai.quietdeck.mobile.app.AppModel
 import ai.quietdeck.mobile.app.Loaded
 import ai.quietdeck.mobile.app.Pending
 import ai.quietdeck.mobile.core.Block
+import ai.quietdeck.mobile.core.Delivery
 import ai.quietdeck.mobile.core.Inbox
 import ai.quietdeck.mobile.core.Report
 import ai.quietdeck.mobile.core.ReportAnswer
@@ -361,9 +362,9 @@ private fun Panel(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** A thread under a control: what the person said, and the agent's replies. */
+/** A thread under a control: what the person said, the agent's replies, and whether his newest reached the agent. */
 @Composable
-private fun Thread(answers: List<ReportAnswer>, agent: String?) {
+private fun Thread(answers: List<ReportAnswer>, agent: String?, status: Boolean) {
     val colours = Deck.colours
     for (answer in answers) {
         val mine = answer.kind != "reply"
@@ -372,6 +373,14 @@ private fun Thread(answers: List<ReportAnswer>, agent: String?) {
             style = Type.small.copy(color = if (mine) colours.muted else colours.ink, fontStyle = if (mine) FontStyle.Italic else FontStyle.Normal),
         )
     }
+    if (status) StatusLine(answers.lastOrNull(), agent)
+}
+
+/** Under his newest answer while the agent hasn't replied: sent, or why not yet. */
+@Composable
+private fun StatusLine(answer: ReportAnswer?, agent: String?) {
+    val line = answer?.let { Delivery.line(it, agent ?: "the agent") } ?: return
+    BasicText(line, style = Type.small)
 }
 
 /** A message waiting out its undo window, with Undo. */
@@ -434,7 +443,7 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
                 Pill("Approve", onClick = { actions.approve(approvable, "Approved: ${tag.about}") })
             }
         }
-        if (thread.isNotEmpty()) Column(Modifier.padding(start = 20.dp)) { Thread(thread, actions.report.posted_by?.tab) }
+        if (thread.isNotEmpty()) Column(Modifier.padding(start = 20.dp)) { Thread(thread, actions.report.posted_by?.tab, waiting == null) }
         if (waiting != null) {
             Waiting(waiting, actions.queued(key)) {
                 draft = actions.takeBack(key).orEmpty()
@@ -483,7 +492,8 @@ private fun AskView(tag: Tag.Ask, actions: Actions) {
                 if (tag.other) Pill("Other", strong = other, onClick = { other = !other })
             }
         }
-        if (words) Thread(thread, actions.report.posted_by?.tab)
+        if (words) Thread(thread, actions.report.posted_by?.tab, waiting == null)
+        else if (waiting == null) StatusLine(thread.lastOrNull { it.kind == "choice" }, actions.report.posted_by?.tab)
         if (waiting != null && (words || waiting !in tag.options)) {
             Waiting(waiting, actions.queued(control)) {
                 val back = actions.takeBack(control).orEmpty()
