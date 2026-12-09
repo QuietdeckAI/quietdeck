@@ -181,12 +181,6 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         ),
         _ => {}
     }
-    if env.fleetlayer_delegate_token.is_some() {
-        tracing::warn!(
-            "QUIETDECK_FLEETLAYER_DELEGATE_TOKEN is no longer used (the deck doesn't type Work answers into sessions any \
-             more): remove it, and revoke the Fleetlayer token"
-        );
-    }
     tokio::spawn(reports::nudge_ticker(state.clone()));
     ready.store(true, Ordering::SeqCst);
 

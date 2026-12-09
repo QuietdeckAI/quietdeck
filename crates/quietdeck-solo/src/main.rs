@@ -207,7 +207,6 @@ fn solo_env(
         fleetlayer_dashboard_url: None,
         fleetlayer_token: None,
         fleetlayer_send_token: None,
-        fleetlayer_delegate_token: None,
         fleetlayer_approve_token: None,
         fleetlayer_signin_url: None,
         fleetlayer_room_channels: None,

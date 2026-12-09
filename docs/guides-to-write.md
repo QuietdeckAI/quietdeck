@@ -664,8 +664,8 @@ build works again (4 December, sc-9230).
   day the panels went. The fix was an explicit, non-interactive marker, `<Session name="tab@node"/>`, that the deck
   shows as the session's name with its menu. Lesson: when a document's controls go, look for anything else that was
   reading their attributes. Tested: the watch's test on a `<Session>` line, the types' parser test, the phone's parser
-  test, the Work screenshots. Now: docs/work.md, skills/overseer/SKILL.md. Open: removing
-  `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` and revoking its token (deprecated, a no-op for one release).
+  test, the Work screenshots. Now: docs/work.md, skills/overseer/SKILL.md. Removed since:
+  `QUIETDECK_FLEETLAYER_DELEGATE_TOKEN` and its token (revoked 9 December, setting removed in sc-11269).
 
 **A web app on a phone's Home Screen that zooms and bounces** (sc-11158, 9 December). Nathan: it "zooms in and out a
 bit, look and feel is a bit off". iOS zooms the page into any text box under 16 px when it takes focus (the deck's are
