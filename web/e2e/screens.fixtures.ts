@@ -8,8 +8,13 @@ import type { DeckInfo } from "../src/types/DeckInfo";
 import type { Document } from "../src/types/Document";
 import type { Inbox } from "../src/types/Inbox";
 import type { MailBadges } from "../src/types/MailBadges";
+import type { PingsView } from "../src/types/PingsView";
+import type { ReadingRule } from "../src/types/ReadingRule";
+import type { Rule } from "../src/types/Rule";
+import type { RulesView } from "../src/types/RulesView";
 import type { Settings } from "../src/types/Settings";
 import type { SessionRow } from "../src/types/SessionRow";
+import type { ThreadWatch } from "../src/types/ThreadWatch";
 
 /** The browser's clock in every shot: Tuesday 1 December 2026, 10:30 UTC. */
 export const NOW = Date.parse("2026-12-01T10:30:00Z");
@@ -393,4 +398,119 @@ export const soloHealth = {
     "Agent's last turn failed 3 min ago: the turn ended in an error: Not logged in · Please run /login",
   ],
   runner: null,
+};
+
+function rule(id: number, over: Partial<Rule>): Rule {
+  return {
+    id,
+    mode: "strict",
+    instruction: null,
+    criteria: { account: null, from_address: null, from_domain: null, subject_contains: null, list_id: null },
+    action_template: { types: ["archive"], target: null },
+    session_ref: null,
+    project: null,
+    topic: null,
+    known_sender_domains: [],
+    status: "active",
+    archived_reason: null,
+    match_count: 0,
+    last_matched_at: null,
+    created_from_card_id: null,
+    builtin: false,
+    ...over,
+  };
+}
+
+/** The Rules screen: two rules in use, one archived, and the projects' policies from deck.yaml (sc-11706). */
+export const rulesView: RulesView = {
+  rules: [
+    rule(1, {
+      mode: "fuzzy",
+      instruction: "Archive receipts that were paid by direct debit",
+      known_sender_domains: ["water.example.com"],
+      match_count: 12,
+      last_matched_at: ago(60 * 26),
+    }),
+    rule(2, {
+      criteria: {
+        account: "personal",
+        from_address: null,
+        from_domain: null,
+        subject_contains: null,
+        list_id: "news.rust.example.com",
+      },
+      action_template: { types: ["archive", "mark_read"], target: null },
+      match_count: 40,
+      last_matched_at: ago(90),
+    }),
+    rule(3, {
+      criteria: {
+        account: null,
+        from_address: "alerts@uptime.example.com",
+        from_domain: null,
+        subject_contains: "is down",
+        list_id: null,
+      },
+      action_template: { types: ["forward"], target: { node: "agents", tab: "onboarding", session_id: null } },
+      status: "archived",
+      archived_reason: "the uptime checks moved to the status page",
+    }),
+  ],
+  policies: [
+    {
+      name: "home",
+      dirs: ["/home/sam/code/home"],
+      accounts: ["personal"],
+      automatic: ["archive", "mark_read", "label"],
+    },
+    { name: "billing", dirs: ["/home/sam/code/billing"], accounts: [], automatic: [] },
+  ],
+  session_starts_per_day: 6,
+};
+
+export const readingRules: ReadingRule[] = [
+  {
+    id: 1,
+    enabled: true,
+    match_count: 3,
+    last_matched_at: ago(60 * 5),
+    name: "Critical alerts",
+    source: "matrix",
+    account: "Infrastructure Alerts",
+    from: null,
+    text_regex: "(?i)\\(critical\\)",
+    label: null,
+  },
+];
+
+export const watches: ThreadWatch[] = [
+  {
+    id: 1,
+    account: "personal",
+    thread_key: "thread-101",
+    subject: "Coffee on Thursday?",
+    created_at: ago(45),
+    active: true,
+  },
+];
+
+export const pings: PingsView = {
+  weekly_budget: 5,
+  last_week: 1,
+  pings: [
+    {
+      id: 1,
+      sent_by: { node: "agents", tab: "onboarding", session_id: null },
+      title: "Sending key needed",
+      body: "Welcome emails are blocked until the email provider's sending key is in the password manager.",
+      link: null,
+      reason: "New accounts get no welcome email until it's there.",
+      account: null,
+      sent_at: ago(60 * 3),
+      result: "Delivered to 1 device",
+      feedback: null,
+      feedback_at: null,
+      feedback_picked_up_at: null,
+    },
+  ],
 };
