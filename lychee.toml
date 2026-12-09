@@ -8,6 +8,9 @@ max_retries = 2
 exclude = [
   # The team's search site: behind DocSpring's sign-in, so it answers a redirect to it.
   '^https://rag\.docspring\.io/',
+  # Google Cloud's console: a signed-in app that answers checkers inconsistently (an HTTP/2 error on 9 Dec
+  # 2026 for one of five links in docs/solo.md), so a failure there says nothing about the link.
+  '^https://console\.cloud\.google\.com/',
   # Hosts on the home LAN or a tailnet, and examples: CI can't reach them.
   '\.home\.ndbroadbent\.com',
   '\.ts\.net',
