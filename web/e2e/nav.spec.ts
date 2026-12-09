@@ -51,6 +51,23 @@ test("a folded screen that's current names the menu's button, and the menu marks
   await expect(button).toBeFocused();
 });
 
+test("the row keeps the same tabs, in the same places, on every screen; only the button's name changes", async ({
+  page,
+}) => {
+  const row = async () => {
+    const tabs = nav(page).getByRole("link");
+    const names = (await tabs.allInnerTexts()).map((t) => t.trim());
+    const xs = await tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    return { names, xs };
+  };
+  await open(page, "/");
+  const inbox = await row();
+  await expect(more(page)).toHaveText("More");
+  await page.goto("/settings");
+  await expect(more(page)).toHaveText("Settings");
+  expect(await row()).toEqual(inbox);
+});
+
 test("at desktop width every screen is in the row, with no menu", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "/");
