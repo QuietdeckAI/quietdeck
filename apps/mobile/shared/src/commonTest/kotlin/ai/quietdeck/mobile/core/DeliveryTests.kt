@@ -11,9 +11,9 @@ class DeliveryTests {
     @Test
     fun eachStateReadsAsTheWebAppSaysIt() {
         assertEquals("Not delivered yet, trying again…", Delivery.line(mine(delivery = "retrying"), "triage"))
-        assertEquals("Told triage; it hasn't read it yet.", Delivery.line(mine(delivery = "told"), "triage"))
-        assertEquals("Not delivered after a day.", Delivery.line(mine(delivery = "gave_up"), "triage"))
-        assertEquals("Sent to triage.", Delivery.line(mine(pickedUp = true), "triage"))
+        assertEquals("Delivered to triage, not read yet.", Delivery.line(mine(delivery = "told"), "triage"))
+        assertEquals("Not delivered. Stopped trying after a day.", Delivery.line(mine(delivery = "gave_up"), "triage"))
+        assertEquals("triage has read it.", Delivery.line(mine(pickedUp = true), "triage"))
     }
 
     @Test

@@ -29,9 +29,9 @@ function InlineSpinner() {
 function notDeliveredLine(answer: ReportAnswer, tab: string): string {
   switch (answer.delivery) {
     case "told":
-      return `Told ${tab}; it hasn't read it yet.`;
+      return `Delivered to ${tab}, not read yet.`;
     case "gave_up":
-      return "Not delivered after a day.";
+      return "Not delivered. Stopped trying after a day.";
     default:
       return "Not delivered yet, trying again…";
   }
@@ -76,7 +76,7 @@ export function SentStatus({ answer, by }: { answer: ReportAnswer; by: SessionRe
           <InlineSpinner />
         </>
       ) : (
-        `Sent to ${by.tab}.`
+        `${by.tab} has read it.`
       )}
     </span>
   );
@@ -95,7 +95,7 @@ export function ChatStatus({ answer, by }: { answer: ReportAnswer; by: SessionRe
           <InlineSpinner />
         </>
       ) : (
-        `Sent to ${by.tab}.`
+        `${by.tab} has read it.`
       )}
     </span>
   );

@@ -1,5 +1,5 @@
 // A message of his that hasn't reached its agent (sc-11156): the thread says so plainly, Send again tries at once,
-// and the line turns to "Sent to …" once the agent has it. Once the deck stops trying (the agent was told, or a day
+// and the line turns to "… has read it" once the agent has it. Once the deck stops trying (the agent was told, or a day
 // passed), the line says that instead (sc-11569). The API is answered here, as in screens.spec.ts.
 import { expect, type Page, test } from "@playwright/test";
 import * as f from "./screens.fixtures";
@@ -68,14 +68,14 @@ for (const [width, viewport] of Object.entries(sizes)) {
       await page.screenshot({ animations: "disabled", caret: "hide", path: `${shots}/after-${width}-light.png` });
     await page.getByRole("button", { name: "Send again" }).click();
     await expect.poll(() => state.sendAgain).toBe(1);
-    await expect(page.getByText("Sent to triage.")).toBeVisible();
+    await expect(page.getByText("triage has read it.")).toBeVisible();
     await expect(line).toBeHidden();
   });
 }
 
 const lines: [AnswerDelivery, string][] = [
-  ["told", "Told triage; it hasn't read it yet."],
-  ["gave_up", "Not delivered after a day."],
+  ["told", "Delivered to triage, not read yet."],
+  ["gave_up", "Not delivered. Stopped trying after a day."],
 ];
 
 for (const [delivery, text] of lines) {
