@@ -38,6 +38,11 @@ for (const width of [1440, 390]) {
     expect(box.y).toBeCloseTo(header.y + header.height + 16, 0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     if (width === 1440) expect(col.right).toBe(1088);
+    // On a phone it spans the column, 16px in from each edge.
+    if (width === 390) {
+      expect(box.x).toBeCloseTo(16, 0);
+      expect(box.x + box.width).toBeCloseTo(374, 0);
+    }
 
     // A timed toast from elsewhere (a session's Park that fails, on Work) goes in the same place.
     screen = "work";
@@ -54,3 +59,16 @@ for (const width of [1440, 390]) {
     expect(noteBox.x).toBeGreaterThanOrEqual(0);
   });
 }
+
+test("a sticky toast's × hides it until the page reloads", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(f.NOW);
+  await fakeDeck(page, () => "setup");
+  await page.goto("/");
+  const sticky = page.getByRole("alert").filter({ hasText: "Details" });
+  await expect(sticky).toBeVisible();
+  await sticky.getByRole("button", { name: "Dismiss" }).click();
+  await expect(sticky).toBeHidden();
+  await page.reload();
+  await expect(sticky).toBeVisible();
+});

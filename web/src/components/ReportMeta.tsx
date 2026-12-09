@@ -4,8 +4,8 @@ import { Link } from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { agoShort, stampWithZone } from "@/lib/format";
-import { SoloHealthToast, useSoloProblems } from "@/components/SoloHealth";
-import { DismissButton, Toast, toastClass } from "@/components/Toasts";
+import { SoloHealthToast, useSoloDismiss, useSoloProblems } from "@/components/SoloHealth";
+import { DismissButton, Toast, toastClass, useStickyDismiss } from "@/components/Toasts";
 import { cn } from "@/lib/utils";
 import type { Presence } from "@/types/Presence";
 import type { Report } from "@/types/Report";
@@ -42,12 +42,8 @@ export function ReportMeta({ report }: { report: Report }) {
   );
 }
 
-/**
- * While the person reads: a sticky toast until what's held comes in, saying what waits, with
- * Triage now.
- */
 /** While open cards are missing from the report: a toast that stays until the agent adds them, with Threads. */
-function MissingToast({ ids }: { ids: number[] }) {
+function MissingToast({ ids, onDismiss }: { ids: number[]; onDismiss: () => void }) {
   const count = ids.length;
   return (
     <div role="status" className={cn(toastClass, "pr-2.5")}>
@@ -58,12 +54,14 @@ function MissingToast({ ids }: { ids: number[] }) {
         <Button size="sm" variant="secondary" className="shrink-0" asChild>
           <Link to="/threads">Threads</Link>
         </Button>
+        <DismissButton onClick={onDismiss} />
       </div>
     </div>
   );
 }
 
-function HeldToast({ presence }: { presence: Presence }) {
+/** While the person reads: a sticky toast until what's held comes in, saying what waits, with Triage now. */
+function HeldToast({ presence, onDismiss }: { presence: Presence; onDismiss: () => void }) {
   // Triage now hides the toast at once, as the deck will once the held items go: no "Triaging" in between. It comes
   // back only if more arrive while it's still holding, or if the deck refused.
   const [hiddenAt, setHiddenAt] = useState<number | null>(null);
@@ -92,6 +90,7 @@ function HeldToast({ presence }: { presence: Presence }) {
         >
           Triage now
         </Button>
+        <DismissButton onClick={onDismiss} />
       </div>
     </div>
   );
@@ -149,11 +148,17 @@ export function ReportToasts({ report, presence }: { report: Report; presence: P
   const missing = report.cards_not_in_report.length;
   // Quietdeck solo: the runner or its agent failing. Always empty on other decks.
   const solo = useSoloProblems();
+  const soloX = useSoloDismiss(solo);
+  // More held, or other threads missing, is a new problem: its toast comes back.
+  const heldX = useStickyDismiss("held", presence.held_count > 0 ? String(presence.held_count) : null);
+  const missingX = useStickyDismiss("missing", missing > 0 ? report.cards_not_in_report.join(",") : null);
   return (
     <Toast>
-      {solo.length > 0 && <SoloHealthToast problems={solo} />}
-      {presence.held_count > 0 && <HeldToast presence={presence} />}
-      {missing > 0 && <MissingToast ids={report.cards_not_in_report} />}
+      {solo.length > 0 && !soloX.hidden && <SoloHealthToast problems={solo} onDismiss={soloX.dismiss} />}
+      {presence.held_count > 0 && !heldX.hidden && <HeldToast presence={presence} onDismiss={heldX.dismiss} />}
+      {missing > 0 && !missingX.hidden && (
+        <MissingToast ids={report.cards_not_in_report} onDismiss={missingX.dismiss} />
+      )}
       {toasts.length > 1 && (
         <div className="pointer-events-auto flex justify-end">
           <button

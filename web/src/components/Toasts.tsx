@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useReducer, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { dismissNote, useNotes } from "@/lib/notes";
 import { cn } from "@/lib/utils";
@@ -60,9 +60,37 @@ export function Toast({ children }: { children: ReactNode }) {
   return el ? createPortal(children, el) : null;
 }
 
+// The sticky toast each kind (a setup problem, held mail, missing threads) last dismissed, by its problem's key. Kept
+// for this page load only.
+const dismissed = new Map<string, string>();
+
+/**
+ * A sticky toast's ×: hides it while its problem stays the same (`key`), for this page load. A different problem, or
+ * the same one again after it cleared (`key` null), shows it again; so does a reload. A problem is never hidden for good.
+ */
+export function useStickyDismiss(kind: string, key: string | null): { hidden: boolean; dismiss: () => void } {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (key === null) dismissed.delete(kind);
+  }, [kind, key]);
+  return {
+    hidden: key !== null && dismissed.get(kind) === key,
+    dismiss: () => {
+      if (key === null) return;
+      dismissed.set(kind, key);
+      rerender();
+    },
+  };
+}
+
 export function DismissButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" aria-label="Dismiss" onClick={onClick} className="rounded p-1 text-neutral hover:text-ink">
+    <button
+      type="button"
+      aria-label="Dismiss"
+      onClick={onClick}
+      className="shrink-0 rounded p-1 text-neutral hover:text-ink"
+    >
       <X className="size-4" aria-hidden />
     </button>
   );
