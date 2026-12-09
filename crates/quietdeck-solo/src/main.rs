@@ -212,6 +212,7 @@ fn solo_env(
         fleetlayer_signin_url: None,
         fleetlayer_room_channels: None,
         fleetlayer_handled_channels: None,
+        fleetlayer_pr_channels: None,
         alert_heartbeat_channel: None,
         alert_heartbeat_url: None,
         alert_heartbeat_token: None,

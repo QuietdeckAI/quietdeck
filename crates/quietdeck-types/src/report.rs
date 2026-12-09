@@ -579,7 +579,7 @@ fn numbered_item_width(line: &str) -> Option<usize> {
 }
 
 /// One attribute's value from a tag's attribute text: `name="value"`.
-fn attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
     let mut rest = attrs;
     while let Some(at) = rest.find(name) {
         let before_ok = at == 0 || rest[..at].ends_with(char::is_whitespace);

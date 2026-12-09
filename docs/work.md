@@ -57,6 +57,15 @@ Most entries are about one agent session: its title names the session, and a lin
 ("on laptop"), which opens the session's menu. The menu shows Fleetlayer's summary of what the session is doing, with **Open transcript**, **Park**, **Snooze
 until…** and **Ignore this session**. The overseer writes that line as `<Session name="tab@machine"/>` under the entry.
 
+## Entries that clear themselves
+
+An entry that waits on a pull request or a Shortcut story names it: `pr="owner/repo#N"` or `story="sc-N"` on its
+`<Session/>` or `<Question/>` line (on the Inbox, on its `<Ask>`), several separated by spaces. When the pull request
+is merged or closed, or the story reaches Done, the deck answers for you (Done, where an Ask offers it) and tells the
+writer why, and the writer takes the entry off. The deck hears pull requests from Fleetlayer's GitHub events
+(`QUIETDECK_FLEETLAYER_PR_CHANNELS`). A story's Done, or a pull request on a deck without them, comes from whichever
+agent sees it: `quietdeck report resolve sc-N` (or `owner/repo#N`, with `--closed` when it wasn't merged).
+
 ## Parking
 
 Not everything needs doing this week. **Park** a session to put it away indefinitely, or **Snooze until…** a date.

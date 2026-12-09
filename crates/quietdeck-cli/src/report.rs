@@ -2,6 +2,7 @@
 
 use clap::Subcommand;
 use quietdeck_types::report::{Report, ReportAnswer, ReportReply, ReportSet};
+use quietdeck_types::waits::{Happened, ReportResolve, ReportResolved};
 
 use crate::client::Client;
 use crate::{doc_query, print, read_arg, read_file_arg};
@@ -45,6 +46,17 @@ pub enum ReportCommand {
     },
     /// Answers you haven't had yet (they normally arrive as messages); taking them marks them.
     Answers,
+    /// A pull request was merged (or closed, with --closed) or a story reached Done: every Inbox or Work entry that
+    /// waits on it (`pr="owner/repo#N"` or `story="sc-N"` on its <Ask>, <Session/> or <Question/>) is answered for
+    /// the person, and its writer is told why, so the entry leaves without his click. The deck hears GitHub's pull
+    /// requests itself where it's set up to; a story's Done comes from whoever sees it.
+    Resolve {
+        /// `owner/repo#N` or the PR's URL; `sc-N` or the story's URL.
+        target: String,
+        /// The pull request was closed without merging.
+        #[arg(long)]
+        closed: bool,
+    },
     /// Answer the person in a default's thread, which the Inbox shows under the default: what you did about his
     /// change, or a question. `to` is the [key] his message carried (`cards:c_12`, `archive-all`) or a card (`c_12`).
     Reply {
@@ -88,6 +100,27 @@ pub async fn run(doc: &Option<String>, command: ReportCommand, json: bool) -> an
             let req = ReportReply { to, text: read_arg(&text)? };
             let r: Report = c.post(&format!("/api/report/replies{q}"), &req).await?;
             print::out(json, &r, |_| "Replied in the thread.".to_string())
+        }
+        ReportCommand::Resolve { target, closed } => {
+            let story = target.trim().to_ascii_lowercase().starts_with("sc-") || target.contains("/story/");
+            let happened = match (story, closed) {
+                (true, false) => Happened::Done,
+                (true, true) => anyhow::bail!("a story is done, not closed: leave out --closed"),
+                (false, closed) => {
+                    if closed {
+                        Happened::Closed
+                    } else {
+                        Happened::Merged
+                    }
+                }
+            };
+            let r: ReportResolved =
+                c.post("/api/report/resolve", &ReportResolve { target: target.clone(), happened }).await?;
+            print::out(json, &r, |r| match r.answered {
+                0 => format!("Nothing on the Inbox or Work waits on {target}."),
+                1 => format!("Answered the entry waiting on {target}; its writer is told."),
+                n => format!("Answered {n} entries waiting on {target}; their writers are told."),
+            })
         }
         ReportCommand::Answers => {
             let r: Vec<ReportAnswer> = c.post(&format!("/api/report/answers/take{q}"), &serde_json::json!({})).await?;

@@ -297,6 +297,12 @@ async fn store(
     let mut beats = 0;
     let mut counts: Vec<ChannelCount> = Vec::new();
     for e in events {
+        // A closed pull request, on whichever channel: what waits on it on the Inbox or Work is answered (sc-11153).
+        if let Some((pr, happened)) = crate::reports::waits::closed_pr(&e.kind, &e.body)
+            && let Err(e) = crate::reports::waits::resolve(state, &pr, happened).await
+        {
+            tracing::warn!(%pr, error = %e, "answering the entries waiting on a closed pull request");
+        }
         if heartbeat.is_some_and(|h| h.channel == e.channel) {
             beats += 1;
             continue;
@@ -373,10 +379,29 @@ fn channels(rooms: Option<&str>, heartbeat: Option<&str>, handled: &Handled) -> 
     all.join(",")
 }
 
+/// The channels with the ones carrying GitHub's pull requests (QUIETDECK_FLEETLAYER_PR_CHANNELS, `ci`) added, once
+/// each: their events are only read for closed pull requests.
+fn with_prs(channels: String, prs: Option<&str>) -> String {
+    let mut all: Vec<&str> = channels.split(',').collect();
+    for c in prs.unwrap_or_default().split(',').map(str::trim).filter(|c| !c.is_empty()) {
+        if !all.contains(&c) {
+            all.push(c);
+        }
+    }
+    all.join(",")
+}
+
 /// Runs for as long as the deck does, when it has a Fleetlayer address and token.
-pub async fn ticker(state: AppState, rooms: Option<String>, heartbeat: Option<Heartbeat>, handled: Handled) {
+pub async fn ticker(
+    state: AppState,
+    rooms: Option<String>,
+    prs: Option<String>,
+    heartbeat: Option<Heartbeat>,
+    handled: Handled,
+) {
     let Some(client) = state.fleetlayer.clone() else { return };
     let channels = channels(rooms.as_deref(), heartbeat.as_ref().map(|h| h.channel.as_str()), &handled);
+    let channels = with_prs(channels, prs.as_deref());
     tracing::info!(%channels, "reading Fleetlayer's event log");
     let mut failing = false;
     loop {
@@ -573,6 +598,41 @@ mod tests {
         assert_eq!(
             channels(Some("infrastructure-alerts"), Some("alert-heartbeat"), &Handled::default()),
             "session.status,alert-heartbeat,infrastructure-alerts"
+        );
+    }
+
+    #[test]
+    fn the_pull_request_channels_are_read_once_each() {
+        assert_eq!(with_prs("session.status".into(), None), "session.status");
+        assert_eq!(with_prs("session.status,ci".into(), Some(" ci, github ,")), "session.status,ci,github");
+    }
+
+    #[tokio::test]
+    async fn a_closed_pull_request_answers_what_waits_on_it() {
+        let state = AppState::for_tests().await;
+        let set = quietdeck_types::report::ReportSet {
+            markdown: "- <Ask id=\"m\" options=\"Done\" pr=\"QuietdeckAI/quietdeck#16\">Done when merged</Ask>\n"
+                .into(),
+            new: true,
+            ..Default::default()
+        };
+        let me =
+            quietdeck_types::action::SessionRef { node: "n1".into(), tab: "email triage".into(), session_id: None };
+        let inbox = crate::reports::inbox(&state.db).await.unwrap();
+        crate::reports::set(&state, &me, &inbox, set).await.unwrap();
+        let pr: Event = serde_json::from_value(serde_json::json!({
+            "id": 7, "channel": "ci", "kind": "github.pull_request", "subject": "QuietdeckAI/quietdeck@phone",
+            "summary": "PR #16 merged", "source": "endpoint:github", "at": 1764300000000i64,
+            "body": {"event": "pull_request", "action": "closed", "repository": "QuietdeckAI/quietdeck", "number": 16,
+                     "pr": true, "merged": true}
+        }))
+        .unwrap();
+        let stored = store(&state, &[pr], None, &Handled::default()).await.unwrap();
+        assert_eq!(stored, Stored::default(), "nothing kept from it");
+        let r = crate::reports::current(&state.db, inbox.id).await.unwrap().unwrap();
+        assert_eq!(
+            r.answers.iter().map(|a| (a.control.as_str(), a.value.as_str())).collect::<Vec<_>>(),
+            [("m", "Done")]
         );
     }
 

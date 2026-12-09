@@ -1,14 +1,28 @@
 //! Clearing a Work document's FYI list, and telling its writer so.
 
+use axum::Json;
+use axum::extract::{Query, State};
 use quietdeck_types::api::Changed;
 use quietdeck_types::document::{Document, DocumentKind};
 use quietdeck_types::relay::DeliveryKind;
 use quietdeck_types::report::Report;
 
 use super::{current, keep_version, open_row, track_items};
+use crate::api::DocQuery;
+use crate::auth::Owner;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+
+/// `POST /report/fyi/clear`.
+pub async fn report_fyi_clear(
+    State(state): State<AppState>,
+    _owner: Owner,
+    Query(q): Query<DocQuery>,
+) -> AppResult<Json<Option<Report>>> {
+    let doc = crate::documents::resolve(&state.db, q.doc.as_deref(), None).await?;
+    Ok(Json(fyi_clear(&state, &doc).await?))
+}
 
 /// A Work document's "Archive all" on its FYI part (and Approve All there): the FYI items go, as a new version, and
 /// the document's writer is told. Answers nothing when there was nothing to clear.

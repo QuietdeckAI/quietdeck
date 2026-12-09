@@ -1504,6 +1504,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/report/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A PR merged or closed, or a story done: answer every entry waiting on it */
+        post: operations["report_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/report/snapshots/{id}": {
         parameters: {
             query?: never;
@@ -2943,6 +2960,8 @@ export interface components {
             requested_by?: string | null;
             role: string;
         };
+        /** @description What happened to it. */
+        Happened: "merged" | "closed" | "done";
         /** @description `quietdeck history --since`: what happened since the calling session last looked. */
         History: {
             /** @description Cards whose state or actions changed in that time. */
@@ -3569,6 +3588,20 @@ export interface components {
              *     (`c_12`).
              */
             to: string;
+        };
+        /**
+         * @description `POST /report/resolve`: a PR or story an entry may wait on is finished. Whoever hears it first says so (the deck
+         *     hears GitHub's pull requests itself when QUIETDECK_FLEETLAYER_PR_CHANNELS is set).
+         */
+        ReportResolve: {
+            happened: components["schemas"]["Happened"];
+            /** @description `owner/repo#N` or its URL for a pull request (merged or closed), `sc-N` or its URL for a story (done). */
+            target: string;
+        };
+        /** @description How many entries it answered. */
+        ReportResolved: {
+            /** Format: uint32 */
+            answered: number;
         };
         /**
          * @description Type one of his answers into its session again as his own words, after typing it in failed (within a day of it,
@@ -7303,6 +7336,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description An error, with its message. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    report_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description `POST /report/resolve`: a PR or story an entry may wait on is finished. Whoever hears it first says so (the deck
+         *     hears GitHub's pull requests itself when QUIETDECK_FLEETLAYER_PR_CHANNELS is set).
+         */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportResolve"];
+            };
+        };
+        responses: {
+            /** @description How many entries it answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResolved"];
                 };
             };
             /** @description An error, with its message. */
