@@ -6,3 +6,10 @@ vulnerabilities:
       libssl3 in the distroless base (DTLS handshake). The deck doesn't link OpenSSL: its TLS is rustls, and
       Cargo.lock has no openssl-sys. Gone once distroless ships libssl3 3.0.22.
     expired_at: 2027-03-01
+  - id: CVE-2026-136270
+    statement: >-
+      libc6 2.36-9+deb12u14 in the distroless base: OUTPUT_CHARSET isn't sanitized for privileged programs. The
+      deck runs as nonroot in distroless, with no shell and no setuid binaries, and Kubernetes sets its
+      environment. The fix (deb12u15) wasn't in distroless's cc-debian12:nonroot on 9 Dec 2026 (still digest
+      9dac0a79…); move the pinned digest once it is, and drop this.
+    expired_at: 2026-12-30
