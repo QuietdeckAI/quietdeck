@@ -1,5 +1,12 @@
-import { Settings } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useMailBadges } from "@/screens/Mail";
 import type { MailBadges } from "@/types/MailBadges";
@@ -68,61 +75,155 @@ export function Header() {
   ];
   const qc = useQueryClient();
   const clearBadge = (k: "sent") => qc.setQueryData<MailBadges>(["mail-badges"], (b) => (b ? { ...b, [k]: 0 } : b));
+  const counted = links.map((l) => ({
+    ...l,
+    count: l.to === "/" ? badges?.inbox : l.to === "/drafts" ? badges?.drafts : l.to === "/sent" ? badges?.sent : 0,
+    current: l.match(path),
+    // Sent's count of new mail goes the moment it's opened, not when the deck answers. (Drafts counts the drafts
+    // there are, so it stays.)
+    onClick: l.to === "/sent" ? () => clearBadge("sent") : undefined,
+  }));
   return (
     // Stays at the top while the page scrolls.
     <header className="sticky top-0 z-20 border-b border-rule bg-paper/95 backdrop-blur-sm">
       <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 px-4 sm:gap-4">
         <Link to="/" className="flex shrink-0 items-center font-display text-xl font-medium tracking-tight text-ink">
-          {/* Six screens leave no room for the wordmark on a phone: the app's icon stands in for it, and below 360px
-              not even that (Inbox goes home too). */}
-          <img src="/icon.svg" alt="" className="size-7 rounded-md max-[359px]:hidden sm:hidden" />
+          {/* On a phone the app's icon stands in for the wordmark, leaving the width to the screens. */}
+          <img src="/icon.svg" alt="" className="size-7 rounded-md sm:hidden" />
           <span className="max-sm:sr-only">Quietdeck</span>
         </Link>
-        {/* Eight screens don't fit a phone's width: the row scrolls sideways there, with no scrollbar. */}
-        <nav
-          className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          aria-label="Screens"
-        >
-          {links.map((l) => {
-            const count =
-              l.to === "/" ? badges?.inbox : l.to === "/drafts" ? badges?.drafts : l.to === "/sent" ? badges?.sent : 0;
-            return (
-              <Link
-                key={l.to}
-                to={l.to}
-                aria-label={count ? `${l.label}, ${count} new` : l.label}
-                aria-current={l.match(path) ? "page" : undefined}
-                onClick={() => {
-                  // Sent's count of new mail goes the moment it's opened, not when the deck answers. (Drafts counts
-                  // the drafts there are, so it stays.)
-                  if (l.to === "/sent") clearBadge("sent");
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap text-neutral transition-colors max-[359px]:px-1 sm:px-2.5 " +
-                    "duration-(--dur-quick) hover:text-ink",
-                  l.match(path) && "text-ink",
-                )}
-              >
-                {/* The current screen's line is under its name only, not its count. */}
-                {l.to === "/settings" ? (
-                  <>
-                    <Settings aria-hidden className="size-4 sm:hidden" />
-                    <span className={cn("max-sm:sr-only", l.match(path) && underline)}>{l.label}</span>
-                  </>
-                ) : (
-                  <span className={cn(l.match(path) && underline)}>{l.label}</span>
-                )}
-                {!!count && (
-                  <span className="min-w-4 rounded-full bg-paper-3 px-1 text-center text-[11px] leading-4 tabular-nums text-muted">
-                    {count}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
+        <Screens links={counted} />
       </div>
     </header>
+  );
+}
+
+type Screen = { to: string; label: string; count?: number; current: boolean; onClick?: () => void };
+
+const tab =
+  "inline-flex items-center gap-1 rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap text-neutral transition-colors " +
+  "duration-(--dur-quick) hover:text-ink sm:px-2.5";
+const GAP = 4; // gap-1, between the tabs
+
+function Count({ n }: { n?: number }) {
+  if (!n) return null;
+  return (
+    <span className="min-w-4 rounded-full bg-paper-3 px-1 text-center text-[11px] leading-4 tabular-nums text-muted">
+      {n}
+    </span>
+  );
+}
+
+/** What a tab shows: its name, underlined when it's the current screen (the line is under the name only, not its
+ * count), then its count. */
+function TabFace({ s, chevron }: { s: Pick<Screen, "label" | "count" | "current">; chevron?: boolean }) {
+  return (
+    <>
+      <span className={cn(s.current && underline)}>{s.label}</span>
+      <Count n={s.count} />
+      {chevron && <ChevronDown aria-hidden className="size-3.5" />}
+    </>
+  );
+}
+
+/**
+ * How many tabs fit in `room`, given the ruler's widths: each tab's, then the menu's button with each tab's name (for
+ * when that one is current and folded), then with "More".
+ */
+function fit(links: Screen[], room: number, w: number[]): number {
+  const n = links.length;
+  if (w.length !== 2 * n + 1) return n;
+  const row = (k: number) => w.slice(0, k).reduce((a, b) => a + b, 0) + GAP * Math.max(k - 1, 0);
+  if (row(n) <= room) return n;
+  let k = n - 1;
+  for (; k > 0; k--) {
+    const current = links.slice(k).findIndex((l) => l.current);
+    const button = current === -1 ? w[2 * n] : w[n + k + current];
+    if (row(k) + GAP + button <= room) break;
+  }
+  return k;
+}
+
+/**
+ * The screens, as many as fit in a row; the rest fold into a menu at the row's end (sc-11481: on a phone History,
+ * Rules and Settings sat off the edge of a row that scrolled with nothing to say so). When the current screen is one
+ * of the folded ones, the menu's button takes its name, underlined, so the current screen always shows.
+ */
+function Screens({ links }: { links: Screen[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ room: number; widths: number[] } | null>(null);
+  useLayoutEffect(() => {
+    // A new name or count changes the ruler's width, and the window the box's: either measures again.
+    const measure = () => {
+      if (!box.current || !ruler.current) return;
+      const widths = [...ruler.current.children].map((c) => (c as HTMLElement).offsetWidth);
+      setSize({ room: box.current.clientWidth, widths });
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (box.current) watch.observe(box.current);
+    if (ruler.current) watch.observe(ruler.current);
+    return () => watch.disconnect();
+  }, []);
+  const shown = size ? fit(links, size.room, size.widths) : links.length;
+  const folded = links.slice(shown);
+  const current = folded.find((l) => l.current);
+  const foldedCount = folded.reduce((a, l) => a + (l.count ?? 0), 0);
+  return (
+    <div ref={box} className="relative flex min-w-0 flex-1 justify-end">
+      {/* Measures the tabs off-screen, so the row knows how many fit before it paints. */}
+      <div ref={ruler} aria-hidden className="invisible absolute top-0 right-0 flex gap-1">
+        {links.map((l) => (
+          <span key={l.to} className={tab}>
+            <TabFace s={l} />
+          </span>
+        ))}
+        {[...links, { label: "More", count: 0, current: false }].map((l) => (
+          <span key={l.label} className={tab}>
+            <TabFace s={{ ...l, count: foldedCount }} chevron />
+          </span>
+        ))}
+      </div>
+      <nav className="flex min-w-0 items-center gap-1" aria-label="Screens">
+        {links.slice(0, shown).map((l) => (
+          <Link
+            key={l.to}
+            to={l.to}
+            aria-label={l.count ? `${l.label}, ${l.count} new` : l.label}
+            aria-current={l.current ? "page" : undefined}
+            onClick={l.onClick}
+            className={cn(tab, l.current && "text-ink")}
+          >
+            <TabFace s={l} />
+          </Link>
+        ))}
+        {folded.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={current ? `More screens, now on ${current.label}` : "More screens"}
+              className={cn(tab, "cursor-pointer data-[state=open]:text-ink", current && "text-ink")}
+            >
+              <TabFace s={{ label: current?.label ?? "More", count: foldedCount, current: !!current }} chevron />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {folded.map((l) => (
+                <DropdownMenuItem key={l.to} asChild>
+                  <Link
+                    to={l.to}
+                    aria-current={l.current ? "page" : undefined}
+                    onClick={l.onClick}
+                    className={cn("justify-between", l.current ? "text-ink" : "text-muted")}
+                  >
+                    <TabFace s={l} />
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </nav>
+    </div>
   );
 }
 
