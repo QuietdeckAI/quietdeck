@@ -3011,6 +3011,26 @@
         ],
         "type": "object"
       },
+      "Happened": {
+        "description": "What happened to it.",
+        "oneOf": [
+          {
+            "const": "merged",
+            "description": "The pull request was merged.",
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "The pull request was closed without merging.",
+            "type": "string"
+          },
+          {
+            "const": "done",
+            "description": "The story reached a done state.",
+            "type": "string"
+          }
+        ]
+      },
       "History": {
         "description": "`quietdeck history --since`: what happened since the calling session last looked.",
         "properties": {
@@ -4711,6 +4731,40 @@
         "required": [
           "to",
           "text"
+        ],
+        "type": "object"
+      },
+      "ReportResolve": {
+        "additionalProperties": false,
+        "description": "`POST /report/resolve`: a PR or story an entry may wait on is finished. Whoever hears it first says so (the deck\nhears GitHub's pull requests itself when QUIETDECK_FLEETLAYER_PR_CHANNELS is set).",
+        "properties": {
+          "happened": {
+            "$ref": "#/components/schemas/Happened"
+          },
+          "target": {
+            "description": "`owner/repo#N` or its URL for a pull request (merged or closed), `sc-N` or its URL for a story (done).",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "happened"
+        ],
+        "type": "object"
+      },
+      "ReportResolved": {
+        "description": "How many entries it answered.",
+        "properties": {
+          "answered": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answered"
         ],
         "type": "object"
       },
@@ -6752,7 +6806,7 @@
     },
     "summary": "Quietdeck's core: cards, decisions, actions, rules, sessions and the timeline.",
     "title": "Quietdeck API",
-    "version": "1.25.0"
+    "version": "1.26.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -11504,6 +11558,63 @@
           }
         ],
         "summary": "The triage agent replies in the report",
+        "tags": [
+          "report"
+        ],
+        "x-quietdeck-ui": "report"
+      }
+    },
+    "/api/v1/report/resolve": {
+      "post": {
+        "operationId": "report_resolve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportResolve"
+              }
+            }
+          },
+          "description": "`POST /report/resolve`: a PR or story an entry may wait on is finished. Whoever hears it first says so (the deck\nhears GitHub's pull requests itself when QUIETDECK_FLEETLAYER_PR_CHANNELS is set).",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResolved"
+                }
+              }
+            },
+            "description": "How many entries it answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "An error, with its message."
+          }
+        },
+        "security": [
+          {
+            "owner": []
+          },
+          {
+            "phone": []
+          },
+          {
+            "session": []
+          },
+          {
+            "node": []
+          }
+        ],
+        "summary": "A PR merged or closed, or a story done: answer every entry waiting on it",
         "tags": [
           "report"
         ],

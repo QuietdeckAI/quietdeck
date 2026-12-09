@@ -64,6 +64,11 @@ pub struct Env {
     /// nothing, and counts each event into the triage agent's next wake-up as handled, for the report's archive line.
     #[arg(long, env = "QUIETDECK_FLEETLAYER_HANDLED_CHANNELS")]
     pub fleetlayer_handled_channels: Option<String>,
+    /// Fleetlayer channels that carry GitHub's pull request events (`ci`), comma-separated: read with the rooms, and a
+    /// pull request merged or closed there answers every Inbox or Work entry waiting on it (`pr="owner/repo#N"`,
+    /// sc-11153). Nothing else on them is kept.
+    #[arg(long, env = "QUIETDECK_FLEETLAYER_PR_CHANNELS")]
+    pub fleetlayer_pr_channels: Option<String>,
     /// A Fleetlayer channel that carries Alertmanager's Watchdog (`alert-heartbeat`): read with the rooms but never
     /// stored or handed to triage. Each message pushes the alert-path heartbeat (QUIETDECK_ALERT_HEARTBEAT_URL), failing
     /// when `/healthz/runners` has a problem, so a broken path from Alertmanager to triage alerts.

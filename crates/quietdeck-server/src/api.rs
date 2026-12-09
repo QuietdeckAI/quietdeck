@@ -111,7 +111,8 @@ pub fn router() -> ApiRouter<AppState> {
         .api_route("/report/chat", post(report_chat))
         .api_route("/report/replies", post(report_reply))
         .api_route("/report/snapshots/{id}", get(report_snapshot))
-        .api_route("/report/fyi/clear", post(report_fyi_clear))
+        .api_route("/report/fyi/clear", post(crate::reports::report_fyi_clear))
+        .api_route("/report/resolve", post(crate::reports::waits::report_resolve))
         .api_route("/fleetlayer/approvals", get(fleet_approvals))
         .api_route("/fleetlayer/approvals/{id}", post(fleet_decide))
         .api_route("/fleetlayer/windows/{id}/close", post(fleet_close))
@@ -263,15 +264,6 @@ async fn report_show(
 ) -> AppResult<Json<Option<quietdeck_types::report::Report>>> {
     let doc = doc_for(&state, &DocQuery { doc: q.doc }, &caller).await?;
     Ok(Json(crate::reports::show(&state.db, doc.id, q.version).await?))
-}
-
-async fn report_fyi_clear(
-    State(state): State<AppState>,
-    _owner: Owner,
-    Query(q): Query<DocQuery>,
-) -> AppResult<Json<Option<quietdeck_types::report::Report>>> {
-    let doc = crate::documents::resolve(&state.db, q.doc.as_deref(), None).await?;
-    Ok(Json(crate::reports::fyi_clear(&state, &doc).await?))
 }
 
 async fn fleet_approvals(_owner: Owner) -> Json<quietdeck_types::approvals::FleetApprovals> {

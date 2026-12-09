@@ -144,7 +144,8 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         env.alert_heartbeat_token.as_deref(),
     );
     let handled = fleetlayer_events::Handled::from_env(env.fleetlayer_handled_channels.as_deref());
-    tokio::spawn(fleetlayer_events::ticker(state.clone(), env.fleetlayer_room_channels.clone(), heartbeat, handled));
+    let (rooms, prs) = (env.fleetlayer_room_channels.clone(), env.fleetlayer_pr_channels.clone());
+    tokio::spawn(fleetlayer_events::ticker(state.clone(), rooms, prs, heartbeat, handled));
     tokio::spawn(overseer::ticker(state.clone()));
     tokio::spawn(board::ticker(state.clone()));
     let presence_target = env.fleetlayer_presence.as_deref().and_then(presence::target);

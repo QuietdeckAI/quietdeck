@@ -23,6 +23,7 @@ pub mod summary;
 pub mod timeline;
 pub mod transcript;
 pub mod usage;
+pub mod waits;
 
 pub use action::{Action, ActionType, Compose, MessageRef, SessionRef};
 pub use session::{AgentKind, AgentStatus, SessionKey};
