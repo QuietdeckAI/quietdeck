@@ -34,7 +34,7 @@ import { api } from "@/lib/api";
 import { agoWords, clock, stampWithZone } from "@/lib/format";
 import { useNow } from "@/components/ReportMeta";
 import { cn, enterSends } from "@/lib/utils";
-import { allResolved, defaultMark } from "@/lib/marks";
+import { allResolved, type DefaultMark, defaultMark } from "@/lib/marks";
 import type { Approving } from "@/types/Approving";
 import type { Card } from "@/types/Card";
 import { notify } from "@/lib/notes";
@@ -403,16 +403,6 @@ function ThreadMessages({
 }
 
 /**
- * `<Default cards="c_1 c_2">forward, then archive</Default>`: the text in a compact box of its own, which marks it as
- * the default without a label. The chat button at its right edge opens the default's conversation inside the box: his
- * messages on the right, the agent's replies on the left, and a box to say more. Closed, the box shows the newest
- * message. The item's headline stays the only bold text in it.
- */
-/**
- * Left of a default's text, for the cards the last Approve All sent: a spinner while they're carried out, a green
- * check once all are done, red if one failed. Above the busy darkening, so it stays bright.
- */
-/**
  * Approve this default's cards on their own, at the right end of its panel; Approve All still takes everything
  * that's left. Gone once nothing in it waits for approval; greyed out while a change to it is typed or with the
  * agent, since then the agent rewrites it first.
@@ -477,10 +467,8 @@ function ApproveOne({
   );
 }
 
-function ApprovedMark({ cards }: { cards: string | undefined }) {
-  const { cards: byId, approved, finished, closed } = useReport();
-  const ids = cardIds(cards);
-  const mark = defaultMark(ids, byId, approved, finished, closed);
+/** Left of a default's text, as `defaultMark` decides (`fresh`: approved here, so the check arrives), each labelled. */
+function ApprovedMark({ mark, fresh }: { mark: DefaultMark; fresh: boolean }) {
   const base = "relative z-10 mt-1 mr-1.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full";
   if (mark === "failed")
     return (
@@ -493,11 +481,10 @@ function ApprovedMark({ cards }: { cards: string | undefined }) {
         !
       </span>
     );
-  // Carried out, as the deck records it. It arrives with a small entrance when it was approved here.
   if (mark === "done")
     return (
       <span
-        className={cn(base, ids.some((id) => approved?.has(id)) && "check-in", "bg-[oklch(52%_0.1_150)] text-white")}
+        className={cn(base, fresh && "check-in", "bg-[oklch(52%_0.1_150)] text-white")}
         title="Done"
         role="img"
         aria-label="Done"
@@ -505,7 +492,6 @@ function ApprovedMark({ cards }: { cards: string | undefined }) {
         <Check className="size-2.5" strokeWidth={4} aria-hidden />
       </span>
     );
-  // Resolved without Quietdeck doing it (archived or answered in Gmail, dismissed): no check, which means done here.
   if (mark === "closed")
     return (
       <span
@@ -564,8 +550,17 @@ function ChatShortcuts({
   );
 }
 
+/**
+ * `<Default cards="c_1 c_2">forward, then archive</Default>`: the text in a compact box of its own, which marks it as
+ * the default without a label. The chat button at its right edge opens the default's conversation inside the box: his
+ * messages on the right, the agent's replies on the left, and a box to say more. Closed, the box shows the newest
+ * message. The item's headline stays the only bold text in it.
+ */
 function Default({ id, cards, children }: { id?: string; cards?: string; children?: ReactNode }) {
-  const { report, cards: byId, drafts, setDraft, kept, approveOne, undoBatch, changed } = useReport();
+  const { report, cards: byId, drafts, setDraft, kept, approveOne, undoBatch, changed, ...marks } = useReport();
+  const mark = defaultMark(cardIds(cards), byId, marks.approved, marks.finished, marks.closed);
+  // Finished or closed, it no longer asks for anything: its item goes quiet (app.css), its actions faint.
+  const resolved = mark === "done" || mark === "closed";
   const key = defaultKey(id, cards);
   const open = kept.open.has(key);
   const setOpen = (on: boolean) => kept.setOpen(key, on);
@@ -637,12 +632,17 @@ function Default({ id, cards, children }: { id?: string; cards?: string; childre
     <span
       className="report-default relative rounded-lg border border-rule bg-paper-2 py-1.5 pr-1.5 pl-3.5"
       data-card-ids={cardIds(cards).join(" ")}
+      data-resolved={resolved || undefined}
     >
       <span className="-my-0.5 flex items-start gap-0.5">
-        <ApprovedMark cards={cards} />
-        <span className="min-w-0 flex-1 py-0.5 text-ink">{children}</span>
-        {!report.sample && chatButton}
-        {!report.sample && <EmailMenu about={about} cards={namedCards(cards, byId)} />}
+        <ApprovedMark mark={mark} fresh={cardIds(cards).some((id) => marks.approved?.has(id))} />
+        <span className={cn("min-w-0 flex-1 py-0.5", resolved ? "text-muted" : "text-ink")}>{children}</span>
+        <span
+          className={cn("flex gap-0.5", resolved && !open && "opacity-40 hover:opacity-100 focus-within:opacity-100")}
+        >
+          {!report.sample && chatButton}
+          {!report.sample && <EmailMenu about={about} cards={namedCards(cards, byId)} />}
+        </span>
         {approveOne && (
           <ApproveOne
             about={about}

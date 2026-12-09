@@ -52,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -333,7 +335,10 @@ internal fun ItemView(item: Block.Item, inbox: Inbox, actions: Actions) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp + indent, end = 20.dp, top = 7.dp, bottom = 7.dp)) {
         if (!item.bare) BasicText(item.ordered?.let { "$it." } ?: "•", style = Type.body.copy(color = colours.neutral), modifier = Modifier.width(18.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (item.text.isNotEmpty()) BasicText(spans(item.text), style = Type.body)
+            // Finished or closed, it no longer asks for anything: its words go quiet, its number stays (sc-11157).
+            val defaults = item.tags.filterIsInstance<Tag.Default>()
+            val quiet = defaults.isNotEmpty() && defaults.all { resolved(it.cards, inbox) }
+            if (item.text.isNotEmpty()) BasicText(spans(item.text), style = Type.body.copy(color = if (quiet) colours.muted else colours.ink))
             item.question?.let { QuestionLink(it, actions.model) }
             item.session?.let { SessionName(it) }
             for (tag in item.tags) {
@@ -379,6 +384,10 @@ private fun Waiting(value: String, queued: Boolean, undo: () -> Unit) {
     }
 }
 
+/** Every one of these cards was carried out or closed: nothing in them waits for the person. */
+private fun resolved(cards: List<Long>, inbox: Inbox): Boolean =
+    cards.isNotEmpty() && cards.all { it in inbox.finished_cards || it in inbox.closed_cards }
+
 /**
  * What the agent will do, and whether it's done. Approve All approves its cards unless the person changed it: Change
  * tells the agent what to do instead (an answer of kind `change`, after the undo window).
@@ -388,7 +397,7 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
     val colours = Deck.colours
     val done = tag.cards.isNotEmpty() && tag.cards.all { it in inbox.finished_cards }
     // Resolved without being carried out (archived or answered in Gmail, dismissed): a neutral mark, never the check.
-    val closed = !done && tag.cards.isNotEmpty() && tag.cards.all { it in inbox.finished_cards || it in inbox.closed_cards }
+    val closed = !done && resolved(tag.cards, inbox)
     val key = tag.id ?: "cards:${tag.cards.joinToString(" ") { "c_$it" }}"
     val thread = actions.report.answers.filter {
         it.control == key || (it.cards != null && ReportText.cardIds(it.cards).any { c -> c in tag.cards })
@@ -400,10 +409,12 @@ private fun DefaultView(tag: Tag.Default, inbox: Inbox, actions: Actions) {
         Row(verticalAlignment = Alignment.Top) {
             val mark = if (done) "✓" else if (closed) "–" else "→"
             val markColour = if (done) colours.ok else if (closed) colours.neutral else colours.accentText
-            BasicText(mark, style = Type.body.copy(color = markColour), modifier = Modifier.width(20.dp))
+            // A screen reader hears what the mark means, not "check mark" or "dash".
+            val said = if (done) "Done" else if (closed) "Closed" else "To do"
+            BasicText(mark, style = Type.body.copy(color = markColour), modifier = Modifier.width(20.dp).semantics { contentDescription = said })
             BasicText(
                 inline(tag.about),
-                style = Type.body.copy(color = if (done || closed) colours.neutral else colours.ink),
+                style = Type.body.copy(color = if (done || closed) colours.muted else colours.ink),
                 modifier = Modifier.weight(1f),
             )
             if (!done && !closed && !open && waiting == null) {
