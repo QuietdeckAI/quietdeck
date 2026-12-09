@@ -8,18 +8,63 @@
 #   applied it, and sqlx refuses to start when an applied migration's checksum changed), and every new one is numbered
 #   after all of them (a lower one would run after higher ones already applied).
 #
+# - nothing dropped or renamed (sc-11369): during a rolling deploy the old deck keeps serving on the migrated database
+#   for a few seconds, so a migration may only add. Split one that removes (add now, remove in a later deploy), or,
+#   when the running deck no longer uses what it removes, say so with "[allow-destructive-migration]" and the reason
+#   in a commit message. Against a base, the migrations the branch adds since its merge base are checked, and the
+#   marker counts in the branch's commits or in $MIGRATIONS_PR_BODY (CI's Lint gives the pull request's body). The
+#   deploy job runs the same check with --destructive, from the commit production runs to the one it deploys, and
+#   reads only commit messages: a squash merge's message is made of the commits', so put the marker in a commit.
+#
 #   scripts/check-migrations [<base commit>]   an empty or all-zero base only checks the numbering; a missing one fails
+#   scripts/check-migrations --destructive <from> <to>   only the drop and rename check, for CI's deploy job
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 dir=crates/quietdeck-server/migrations
-base=${1-origin/main}
 pattern='^[0-9]{4}_[a-z0-9_]+\.sql$'
+marker='[allow-destructive-migration]'
 
 fail() {
   echo "check-migrations: $*" >&2
   exit 1
 }
 num() { echo $((10#${1:0:4})); }
+
+# The migrations added or changed from <from> to <to> (the working tree when empty) that drop or rename, allowed only
+# by the marker in a commit message from <from> to HEAD or <to>, or in $MIGRATIONS_PR_BODY.
+destructive() {
+  local from=$1 to=$2 found
+  found=$(git diff --name-only --diff-filter=AM -z "$from" ${to:+"$to"} -- "$dir" |
+    xargs -0 -r grep -l -i -E '\b(DROP|RENAME)\b' || true)
+  [ -n "$found" ] || return 0
+  # Read whole before grep: grep -q stops at the first match, and under pipefail git log's SIGPIPE would fail the test.
+  if grep -qF -- "$marker" <<<"$(git log --format=%B "$from..${to:-HEAD}")"; then
+    echo "check-migrations: $(paste -sd " " <<<"$found") drops or renames, allowed by $marker in a commit message."
+    return 0
+  fi
+  if grep -qF -- "$marker" <<<"${MIGRATIONS_PR_BODY-}"; then
+    echo "check-migrations: $(paste -sd " " <<<"$found") drops or renames, allowed by $marker in the pull request."
+    local warn="the deploy reads only commit messages: put $marker and the reason in a commit too, or main's deploy stops it"
+    [ -z "${GITHUB_ACTIONS-}" ] || warn="::warning::$warn"
+    echo "$warn"
+    return 0
+  fi
+  echo "$found"
+  local msg="A migration drops or renames something the running deck may still use: split it (add now, remove in a later deploy)"
+  if [ -n "${GITHUB_ACTIONS-}" ]; then
+    echo "::error::$msg"
+  else
+    echo "check-migrations: $msg, or, when the running deck no longer uses it, put $marker and the reason in a commit message" >&2
+  fi
+  exit 1
+}
+
+if [ "${1-}" = --destructive ]; then
+  [ $# -eq 3 ] || fail "usage: scripts/check-migrations --destructive <from> <to>"
+  destructive "$2" "$3"
+  exit 0
+fi
+base=${1-origin/main}
 
 now=$(git ls-files -- "$dir" | xargs -rn1 basename | sort)
 bad=$(grep -vE "$pattern" <<<"$now" || true)
@@ -57,3 +102,5 @@ for f in $now; do
   new=$((new + 1))
 done
 echo "check-migrations: $count migrations, numbered in order, $new new since $base."
+from=$(git merge-base "$base" HEAD) || fail "$base and HEAD have no merge base, so new migrations can't be checked for drops and renames"
+destructive "$from" ""
