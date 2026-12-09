@@ -68,6 +68,8 @@ data class ReportAnswer(
     val answered_at: String = "",
     val picked_up: Boolean = false,
     val cards: String? = null,
+    /** Until the agent has it: `retrying`, `told` or `gave_up` (`Delivery.line` says each). */
+    val delivery: String? = null,
 )
 
 @Serializable

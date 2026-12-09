@@ -18,12 +18,14 @@ use crate::db::{Db, now_ms, ts};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
+mod answers;
 #[cfg(test)]
 mod approve_tests;
 mod fyi;
 mod history;
 mod nudge;
 pub mod waits;
+use answers::{AnswerRow, KIND_CHOICE, KIND_REPLY, kind_str};
 pub use fyi::{fyi_clear, report_fyi_clear};
 pub use history::{ShowQuery, show};
 use history::{changes, keep_version, shrink_problem};
@@ -42,51 +44,6 @@ struct ReportRow {
     finished_at: Option<i64>,
     document_id: i64,
     sample: bool,
-}
-
-#[derive(sqlx::FromRow)]
-struct AnswerRow {
-    id: i64,
-    report_version: i64,
-    control: String,
-    kind: String,
-    about: String,
-    value: String,
-    answered_at: i64,
-    picked_up_at: Option<i64>,
-    cards: Option<String>,
-}
-
-impl From<AnswerRow> for ReportAnswer {
-    fn from(r: AnswerRow) -> ReportAnswer {
-        ReportAnswer {
-            id: r.id,
-            report_version: r.report_version,
-            control: r.control,
-            kind: match r.kind.as_str() {
-                KIND_CHANGE => AnswerKind::Change,
-                KIND_REPLY => AnswerKind::Reply,
-                _ => AnswerKind::Choice,
-            },
-            about: r.about,
-            value: r.value,
-            answered_at: ts(r.answered_at),
-            picked_up: r.picked_up_at.is_some(),
-            cards: r.cards,
-        }
-    }
-}
-
-const KIND_CHANGE: &str = "change";
-const KIND_CHOICE: &str = "choice";
-const KIND_REPLY: &str = "reply";
-
-fn kind_str(k: AnswerKind) -> &'static str {
-    match k {
-        AnswerKind::Change => KIND_CHANGE,
-        AnswerKind::Choice => KIND_CHOICE,
-        AnswerKind::Reply => KIND_REPLY,
-    }
 }
 
 const ROW: &str = "SELECT id, version, markdown, posted_node, posted_tab, posted_session_id, created_at, updated_at, \
@@ -159,7 +116,7 @@ async fn open_cards_of(db: &Db, doc: i64) -> AppResult<Vec<i64>> {
 
 async fn from_row(db: &Db, r: ReportRow) -> AppResult<Report> {
     let answers: Vec<AnswerRow> = sqlx::query_as(
-        "SELECT id, report_version, control, kind, about, value, answered_at, picked_up_at, cards \
+        "SELECT id, report_version, control, kind, about, value, answered_at, picked_up_at, nudged_at, cards \
          FROM report_answers WHERE report_id = ? ORDER BY id",
     )
     .bind(r.id)
@@ -718,7 +675,7 @@ pub async fn take_answers(state: &AppState, doc: &Document) -> AppResult<Vec<Rep
     let rows: Vec<AnswerRow> = sqlx::query_as(
         "UPDATE report_answers SET picked_up_at = ? WHERE picked_up_at IS NULL \
          AND report_id IN (SELECT id FROM reports WHERE document_id = ?) \
-         RETURNING id, report_version, control, kind, about, value, answered_at, picked_up_at, cards",
+         RETURNING id, report_version, control, kind, about, value, answered_at, picked_up_at, nudged_at, cards",
     )
     .bind(now_ms())
     .bind(doc.id)
