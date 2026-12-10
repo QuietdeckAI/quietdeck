@@ -123,6 +123,7 @@ pub async fn serve(env: Env) -> anyhow::Result<()> {
         signin: signin::Signin::from_env(&env)?.map(Arc::new),
         stopping: stop_rx.clone(),
         runner_health: Arc::default(),
+        mail_failing_since: Arc::default(),
         solo: local_only.is_some(),
         fleetlayer_dashboard_url: env
             .fleetlayer_dashboard_url
