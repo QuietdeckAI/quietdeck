@@ -110,9 +110,13 @@ fn start_params(spec: &SessionStart) -> serde_json::Value {
     })
 }
 
-fn resume_params(node: &str, session_id: &str, tab: &str, cwd: &str) -> serde_json::Value {
+/// A resume through Fleetlayer names no tab, so the session comes back in its own. Since Fleetlayer's sc-11233 a
+/// resume that keeps the session's tab needs only `start`, while one under another tab needs `read` and `close` on
+/// the session as well, which the runner isn't granted: on 10 Dec 2026 a card's resume of tab "emreach" was refused
+/// ("plugin:runner@agents-triage-runner may not read …") because it named the card's tab.
+fn resume_params(node: &str, session_id: &str, cwd: &str) -> serde_json::Value {
     serde_json::json!({
-        "on": node, "resume": session_id, "tab": tab, "cwd": cwd, "notify": "off",
+        "on": node, "resume": session_id, "cwd": cwd, "notify": "off",
         "why": "an approved action on Quietdeck's deck",
     })
 }
@@ -210,7 +214,7 @@ impl DeckApi for LinkDeck {
         tab: String,
         cwd: String,
     ) -> Result<SessionStarted, String> {
-        let params = resume_params(&node, &session_id, &tab, &cwd);
+        let params = resume_params(&node, &session_id, &cwd);
         if let Some(started) = start_via_fleetlayer(&crate::fleetlayer::bridge_socket(), params).await {
             return started;
         }
@@ -375,8 +379,9 @@ mod tests {
 
     #[test]
     fn a_resume_names_the_session() {
-        let p = resume_params("laptop", "s9", "api", "~/code/api");
+        let p = resume_params("laptop", "s9", "~/code/api");
         assert_eq!((p["on"].as_str(), p["resume"].as_str()), (Some("laptop"), Some("s9")));
+        assert!(p.get("tab").is_none(), "the session keeps its own tab: another needs read and close on it");
         assert_eq!(p["notify"], "off", "the runner reads no child_done events");
     }
 }
