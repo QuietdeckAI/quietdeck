@@ -175,11 +175,7 @@ async fn handle(state: &AppState, node: &str, reg: &crate::hub::Registration, fr
     let result = match frame {
         NodeFrame::Hello { .. } => Ok(()),
         NodeFrame::RunnerHealth { health } => {
-            state
-                .runner_health
-                .lock()
-                .expect("runner health")
-                .insert(node.to_string(), (health, jiff::Timestamp::now()));
+            crate::health::record(state, node, health, jiff::Timestamp::now());
             Ok(())
         }
         NodeFrame::Prompt { session_id, prompt } => {

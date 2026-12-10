@@ -35,6 +35,8 @@ pub struct AppState {
     pub stopping: tokio::sync::watch::Receiver<bool>,
     /// Each node's last [`quietdeck_types::node::RunnerHealth`], and when it came. In memory only.
     pub runner_health: Arc<std::sync::Mutex<RunnerHealthByNode>>,
+    /// Since when each node's mail checks have reported an error, without a check in between that reported none.
+    pub mail_failing_since: Arc<std::sync::Mutex<std::collections::HashMap<String, jiff::Timestamp>>>,
     /// Quietdeck solo's deck (QUIETDECK_LOCAL_ONLY).
     pub solo: bool,
     /// Fleetlayer's dashboard, for Work's links to its Questions page (QUIETDECK_FLEETLAYER_DASHBOARD_URL).
@@ -76,6 +78,7 @@ impl AppState {
             signin: None,
             stopping: tokio::sync::watch::channel(false).1,
             runner_health: Arc::default(),
+            mail_failing_since: Arc::default(),
             solo: false,
             fleetlayer_dashboard_url: None,
         }

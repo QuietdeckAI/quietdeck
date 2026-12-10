@@ -726,3 +726,13 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   nodes stay online, a fleet over 5 minutes old isn't served) and a send through Fleetlayer to a node the deck's hub
   doesn't have. Open: messages between sessions still go only through the node's own link. Now:
   `crates/quietdeck-server/src/fleetlayer.rs` (`recent_fleet`), `relay.rs`.
+
+- **A planned restart shouldn't page anyone (11 Dec 2026).** Executor's nightly backup stops it for about a minute at
+  14:30 UTC. The runner's mail check failed with a 503 for both accounts, and the deck pushed a failed alert-path
+  heartbeat on that single error. Gatus alerted 10 minutes later, though the next check worked. Solved: the deck
+  remembers since when a node's mail checks have reported an error. That error becomes a problem in
+  `/healthz/runners`, and so in the heartbeat, only once it has lasted 5 minutes with no clean check between. The
+  problem then says since when. The general lesson: a health check that reads through another service should outlast
+  that service's planned restarts before it fails, and still fail at its next run when the outage is real. Tested: the
+  deck's health test, which covers an error 2 minutes old (not a problem), 5 minutes old (a problem), and a clean
+  check that resets the clock. Now: `crates/quietdeck-server/src/health.rs` (`record`, `MAIL_ERROR_GRACE_MS`).

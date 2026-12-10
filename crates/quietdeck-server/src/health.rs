@@ -21,8 +21,25 @@ const MAIL_STALE_MS: i64 = 10 * 60_000;
 const STARTUP_GRACE_MS: i64 = 15 * 60_000;
 /// An approved action may wait this long for its runner.
 const ACTION_STALE_MS: i64 = 15 * 60_000;
+/// A runner's mail checks may report an error this long before it's a problem: a service it reads through restarting
+/// on purpose (11 Dec 2026: Executor's nightly backup takes it down for about a minute, and both accounts' 503s failed
+/// the alert-path heartbeat) clears at the next check, while a real outage still fails the next heartbeat.
+const MAIL_ERROR_GRACE_MS: i64 = 5 * 60_000;
 /// The runner's wake-ups may fail to reach its agent this long (an alert not handed over) before it's a problem.
 const WAKE_STALE_MS: i64 = 15 * 60_000;
+
+/// Keeps a node's health report, and since when its mail checks have been reporting an error.
+pub fn record(state: &AppState, node: &str, health: quietdeck_types::node::RunnerHealth, at: Timestamp) {
+    {
+        let mut since = state.mail_failing_since.lock().expect("mail failing since");
+        if health.mail_error.is_some() {
+            since.entry(node.to_string()).or_insert(at);
+        } else {
+            since.remove(node);
+        }
+    }
+    state.runner_health.lock().expect("runner health").insert(node.to_string(), (health, at));
+}
 
 /// The oldest release of an action still waiting for the runner of `agent` (node, tab), in epoch ms.
 async fn oldest_waiting(db: &Db, node: &str, tab: &str) -> anyhow::Result<Option<i64>> {
@@ -55,6 +72,7 @@ pub async fn report(state: &AppState, now: i64) -> anyhow::Result<(bool, Value)>
         return Ok((false, json!({"ok": false, "problems": ["no node has its runner switched on"], "runners": []})));
     }
     let health = state.runner_health.lock().map(|h| h.clone()).unwrap_or_default();
+    let failing_since = state.mail_failing_since.lock().map(|s| s.clone()).unwrap_or_default();
     let mut all_ok = true;
     let mut runners = vec![];
     for (name, info) in rows {
@@ -76,8 +94,12 @@ pub async fn report(state: &AppState, now: i64) -> anyhow::Result<(bool, Value)>
         }
         // What went wrong in its last check: an account, the support inbox, the lease filters. Each clears on the
         // next check that works (28 Nov 2026: the lease filters failed for 11 minutes and nothing here said so).
+        // A failure that has lasted past the grace, so a service restarting for a minute doesn't page anyone.
         if let Some(e) = health.get(&name).and_then(|(h, _)| h.mail_error.clone()) {
-            problems.push(format!("its last check failed: {e}"));
+            let since = failing_since.get(&name).map_or(now, |t| t.as_millisecond());
+            if now - since >= MAIL_ERROR_GRACE_MS {
+                problems.push(format!("its last check failed: {e} (failing since {})", iso(since)));
+            }
         }
         // Its wake-ups to the agent: new mail and alerts that aren't reaching it.
         if let Some((h, _)) = health.get(&name)
@@ -171,9 +193,19 @@ mod tests {
             mail_error: Some("Lease filters: no leases authority found".into()),
             ..Default::default()
         };
-        state.runner_health.lock().unwrap().insert("box-runner".into(), (failing, Timestamp::now()));
+        // It's fine at first (a service restarting on purpose clears at the next check), a problem after 5 minutes,
+        // and a check that works starts the clock again.
+        let at = Timestamp::from_millisecond(now - 2 * 60_000).unwrap();
+        record(&state, "box-runner", failing.clone(), at);
         let (_, body) = report(&state, now).await.unwrap();
+        assert!(!body["runners"][0]["problems"].to_string().contains("Lease filters"), "{body}");
+        record(&state, "box-runner", failing.clone(), Timestamp::now());
+        let (_, body) = report(&state, now + 3 * 60_000).await.unwrap();
         assert!(body["runners"][0]["problems"].to_string().contains("Lease filters: no leases"), "{body}");
+        record(&state, "box-runner", RunnerHealth { mail_error: None, ..failing.clone() }, Timestamp::now());
+        record(&state, "box-runner", failing, Timestamp::now());
+        let (_, body) = report(&state, now + 3 * 60_000).await.unwrap();
+        assert!(!body["runners"][0]["problems"].to_string().contains("Lease filters"), "{body}");
 
         // Wake-ups that don't reach the agent: fine for a while (it retries), a problem after 15 minutes.
         let undelivered = |mins: i64| RunnerHealth {
