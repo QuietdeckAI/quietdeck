@@ -9,3 +9,7 @@ rules:
     ignore:
       - release.yml  # It calls ci.yml and lint.yml as ./.github/workflows/…: the `$/` form zizmor prefers fails
                      # actionlint 1.7 (mise.toml), and both resolve to this repository at the release's own commit
+  ref-version-mismatch:
+    ignore:
+      - lint.yml:36     # dtolnay/rust-toolchain has no releases, only branches: it's pinned to a reviewed commit of
+      - release.yml:77  # master, and every new commit there (d915a31d3cb6, 10 Dec 2026) would fail the comment's check
