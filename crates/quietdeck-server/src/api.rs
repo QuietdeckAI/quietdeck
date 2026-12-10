@@ -748,10 +748,10 @@ async fn list_sessions(
     Authed(_): Authed,
     Query(f): Query<sessions::ListFilter>,
 ) -> AppResult<Json<Vec<SessionRow>>> {
-    // Fleetlayer's registry where the deck reads it (every machine in the fleet); the deck's own table otherwise, and
-    // whenever Fleetlayer can't answer.
+    // Fleetlayer's registry where the deck reads it (every machine in the fleet), or its last answer while it's slow;
+    // the deck's own table otherwise, and when Fleetlayer hasn't answered for minutes.
     if let Some(fl) = &state.fleetlayer {
-        match fl.fleet().await {
+        match fl.recent_fleet().await {
             Ok(fleet) => return Ok(Json(crate::fleet_sessions::list(&state, fleet, &f).await?)),
             Err(e) => tracing::warn!(error = %e, "Fleetlayer's fleet: showing the deck's own sessions"),
         }

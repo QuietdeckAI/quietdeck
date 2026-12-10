@@ -39,13 +39,9 @@ pub async fn find_target(db: &Db, hub: &Hub, address: &str) -> Result<SessionRow
             Err(DeliveryError::Ambiguous { candidates: rows.iter().map(SessionRow::address).collect() })
         }
         // Several sessions in one node's tabs with the same name: the most recently active one (rows are sorted).
-        _ => {
-            let row = rows.into_iter().next().expect("checked non-empty");
-            if !hub.is_connected(&row.node).await {
-                return Err(DeliveryError::NodeOffline { address: row.address() });
-            }
-            Ok(row)
-        }
+        // Whether its node is reachable is the delivery's to say: Fleetlayer may hold a link the deck's hub doesn't
+        // (sc-12054), and the hub answers NodeOffline at once when neither does.
+        _ => Ok(rows.into_iter().next().expect("checked non-empty")),
     }
 }
 
@@ -105,7 +101,8 @@ pub async fn deliver_to(
     let address = row.address();
     let result = match hub.request(&row.node, DeckRequest::Deliver { delivery }, DELIVERY_TIMEOUT).await {
         Ok(reply) => reply.into_result::<Delivered>().map_err(|error| classify(&address, error)),
-        Err(HubError::Offline(_)) => Err(DeliveryError::NodeOffline { address: address.clone() }),
+        // Not counted as a failed delivery: nothing was handed over.
+        Err(HubError::Offline(_)) => return Err(DeliveryError::NodeOffline { address }),
         Err(HubError::Timeout(_)) => {
             Err(DeliveryError::Failed { address: address.clone(), error: "the node didn't answer in time".into() })
         }
@@ -167,6 +164,38 @@ mod tests {
             open_url: None,
             opens_in: None,
         }
+    }
+
+    #[tokio::test]
+    async fn a_node_the_hub_lacks_but_fleetlayer_has_gets_the_decks_words_through_fleetlayer() {
+        use axum::http::StatusCode;
+        let app = axum::Router::new().route(
+            "/v1/messages",
+            axum::routing::post(|axum::Json(m): axum::Json<serde_json::Value>| async move {
+                // Every other test's sessions are unknown to this Fleetlayer, so they still go to their node. No
+                // pooled connection outlives this test's runtime: a later test's send gets a refusal, also Unknown.
+                let (status, body) = match m["to"].as_str() {
+                    Some("ci@agents-box-2") => (StatusCode::OK, serde_json::json!({"via": "harness_channel"})),
+                    _ => (StatusCode::NOT_FOUND, serde_json::json!({"message": "no such session"})),
+                };
+                (status, [(axum::http::header::CONNECTION, "close")], axum::Json(body))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        assert!(FLEETLAYER.set(crate::fleetlayer::Sender::new(&url, "send-token").unwrap()).is_ok());
+
+        let state = crate::state::AppState::for_tests().await;
+        let config = crate::config::DeckConfig::default();
+        sessions::upsert(&state.db, &config, "agents-box-2", &info("s1", "ci", true)).await.unwrap();
+        assert!(!state.hub.is_connected("agents-box-2").await);
+        let sent = send(&state.db, &state.hub, "ci@agents-box-2", DeliveryKind::Deck, "hi".into()).await;
+        assert_eq!(sent, Ok(Delivered::Socket));
+        // A message between sessions never goes as the deck's: the node's own link decides, and there's none.
+        let from = quietdeck_types::action::SessionRef { node: "agents".into(), tab: "api".into(), session_id: None };
+        let sent = send(&state.db, &state.hub, "ci@agents-box-2", DeliveryKind::Message { from }, "hi".into()).await;
+        assert_eq!(sent, Err(DeliveryError::NodeOffline { address: "ci@agents-box-2".into() }));
     }
 
     #[tokio::test]
