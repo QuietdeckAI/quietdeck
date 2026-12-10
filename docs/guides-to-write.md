@@ -715,3 +715,14 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   without the marker and passed with it in a commit, main's migrations pass, and the deploy mode fails 0034 from f833b59 to 6bdd203 and
   passes it to 1a3dc03, as the deploy job did. Now: `scripts/check-migrations`, `.github/workflows/lint.yml`, ci.yml's
   deploy job. The general lesson: give every check that can only be fixed before a merge a run on the pull request.
+
+- **A slow dependency isn't a down one (9 Dec 2026, sc-12054).** For four minutes the home server's disk was saturated,
+  Fleetlayer's `GET /v1/fleet` overran the deck's 3-second limit, and the Sessions screen fell back to the deck's own
+  table, which marked all ten sessions of a node the deck had no link to "[node offline]"; sends to them were refused
+  the same way, though Fleetlayer held the node's link throughout. Solved: the deck keeps Fleetlayer's last good fleet
+  and serves it, up to 5 minutes old, while Fleetlayer is slow or failing; and a send no longer checks the deck's own
+  link before Fleetlayer has had its say. The general lesson: when a dependency times out, show its last answer and how
+  old it is, rather than a fallback that answers a different question. Tested: the deck's tests for a slow fleet (its
+  nodes stay online, a fleet over 5 minutes old isn't served) and a send through Fleetlayer to a node the deck's hub
+  doesn't have. Open: messages between sessions still go only through the node's own link. Now:
+  `crates/quietdeck-server/src/fleetlayer.rs` (`recent_fleet`), `relay.rs`.

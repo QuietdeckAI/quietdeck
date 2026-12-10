@@ -22,12 +22,19 @@ const PAGE: usize = 500;
 /// The `settings` row that holds the feed's position.
 const CURSOR: &str = "fleetlayer.summaries_cursor";
 
+/// How old a fleet the Sessions screen still shows while Fleetlayer is slow to answer (sc-12054).
+const RECENT_FLEET: Duration = Duration::from_secs(5 * 60);
+
+/// Fleetlayer's last good `GET /v1/fleet`, and when it came.
+type LastFleet = std::sync::Arc<std::sync::Mutex<Option<(std::time::Instant, crate::fleet_sessions::Fleet)>>>;
+
 /// The control plane's address and a read-scoped token (`fleetlayer-control token add … --scope read`).
 #[derive(Debug, Clone)]
 pub struct Client {
     http: reqwest::Client,
     base: String,
     token: String,
+    last_fleet: LastFleet,
 }
 
 impl Client {
@@ -36,7 +43,8 @@ impl Client {
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(30))
             .build()?;
-        Ok(Client { http, base: base.trim_end_matches('/').to_string(), token: token.to_string() })
+        let (base, token) = (base.trim_end_matches('/').to_string(), token.to_string());
+        Ok(Client { http, base, token, last_fleet: LastFleet::default() })
     }
 
     /// Records written after `cursor`, oldest first. The cursor is the feed's own `<writtenAt>:<rowid>` (exact, from
@@ -127,6 +135,27 @@ impl Client {
             anyhow::bail!("GET /v1/fleet answered {status}: {}", res.text().await.unwrap_or_default());
         }
         Ok(res.json().await?)
+    }
+
+    /// The fleet for the Sessions screen: Fleetlayer's answer, or while it's slow or failing (a saturated disk on
+    /// its host, 9 Dec 2026), its last good answer up to [`RECENT_FLEET`] old. A slow Fleetlayer isn't a fleet gone
+    /// offline: falling back to the deck's own table marked every node without a deck link offline.
+    pub async fn recent_fleet(&self) -> anyhow::Result<crate::fleet_sessions::Fleet> {
+        let error = match self.fleet().await {
+            Ok(fleet) => {
+                *self.last_fleet.lock().expect("fleet lock") = Some((std::time::Instant::now(), fleet.clone()));
+                return Ok(fleet);
+            }
+            Err(e) => e,
+        };
+        match self.last_fleet.lock().expect("fleet lock").as_ref() {
+            Some((at, fleet)) if at.elapsed() < RECENT_FLEET => {
+                tracing::warn!(error = %error, age_secs = at.elapsed().as_secs(), "Fleetlayer's fleet is slow to \
+                    answer: showing its last answer");
+                Ok(fleet.clone())
+            }
+            _ => Err(error),
+        }
     }
 
     /// "Since your last message", written by the session's node through Fleetlayer. Waits while one is written.
@@ -489,6 +518,53 @@ mod tests {
             fl.send("api@agents", "x", "deck").await,
             Sent::Failed { status: 403, message: "service:quietdeck may not message that session".into() }
         );
+    }
+
+    #[tokio::test]
+    async fn a_slow_fleetlayer_serves_its_last_fleet_with_its_nodes_still_online() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let seen = std::sync::Arc::new(AtomicUsize::new(0));
+        let app = axum::Router::new().route(
+            "/v1/fleet",
+            axum::routing::get(move || {
+                let n = seen.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    use axum::http::StatusCode;
+                    match n {
+                        0 => {}
+                        // Slower than the 3 seconds the deck waits, as on 9 Dec 2026.
+                        1 => tokio::time::sleep(Duration::from_secs(5)).await,
+                        _ => return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({}))),
+                    }
+                    (
+                        StatusCode::OK,
+                        axum::Json(serde_json::json!({
+                            "nodes": [{"name": "agents-box-2", "online": true}],
+                            "sessions": [{"node": "agents-box-2", "sessionId": "s1", "ended": null,
+                                          "meta": {"harness": "claude", "named": true, "tab": "ci", "running": true}}]
+                        })),
+                    )
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let fl = Client::new(&url, "read-token").unwrap();
+        let state = AppState::for_tests().await;
+        let filter = crate::store::sessions::ListFilter::default();
+
+        fl.recent_fleet().await.unwrap();
+        // The second answer is slow: the first is served, its node online.
+        let rows = crate::fleet_sessions::list(&state, fl.recent_fleet().await.unwrap(), &filter).await.unwrap();
+        assert_eq!(
+            rows.iter().map(|r| (r.address(), r.node_online)).collect::<Vec<_>>(),
+            [("ci@agents-box-2".into(), true)]
+        );
+        // Too old a fleet isn't shown: the deck's own table answers then.
+        let old = std::time::Instant::now().checked_sub(RECENT_FLEET + Duration::from_secs(1)).unwrap();
+        fl.last_fleet.lock().unwrap().as_mut().unwrap().0 = old;
+        assert!(fl.recent_fleet().await.is_err());
     }
 
     #[tokio::test]

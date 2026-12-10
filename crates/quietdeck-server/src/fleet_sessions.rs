@@ -14,7 +14,7 @@ use crate::state::AppState;
 use crate::store::sessions::{self, ListFilter};
 
 /// `GET /v1/fleet`. Unknown fields are ignored: Fleetlayer only adds fields.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Fleet {
     #[serde(default)]
     nodes: Vec<FleetNode>,
@@ -22,14 +22,14 @@ pub struct Fleet {
     sessions: Vec<FleetSession>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct FleetNode {
     name: String,
     #[serde(default)]
     online: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FleetSession {
     node: String,
@@ -42,7 +42,7 @@ struct FleetSession {
     summary: Option<Summary>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Meta {
     harness: Option<String>,
@@ -82,13 +82,13 @@ impl Turn {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct Ended {
     at: Timestamp,
     how: How,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum How {
     TabClosed,
@@ -100,7 +100,7 @@ enum How {
     },
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary {
     sentence: Option<String>,
