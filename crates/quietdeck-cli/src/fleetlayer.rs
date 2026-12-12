@@ -23,11 +23,11 @@ pub fn node_socket() -> PathBuf {
     }
 }
 
-/// The calling session, as Fleetlayer's CLI names it.
+/// The calling session, as Fleetlayer's CLI names it: Claude Code's session ID, else Codex's thread ID.
 fn caller() -> Value {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     json!({
-        "sessionId": env("CLAUDE_CODE_SESSION_ID"),
+        "sessionId": env("CLAUDE_CODE_SESSION_ID").or_else(|| env("CODEX_THREAD_ID")),
         "address": env("FLEETLAYER_SESSION_ADDRESS").or_else(|| env("HERDR_PANE_ID")),
     })
 }

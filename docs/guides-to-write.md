@@ -736,3 +736,17 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   that service's planned restarts before it fails, and still fail at its next run when the outage is real. Tested: the
   deck's health test, which covers an error 2 minutes old (not a problem), 5 minutes old (a problem), and a clean
   check that resets the clock. Now: `crates/quietdeck-server/src/health.rs` (`record`, `MAIL_ERROR_GRACE_MS`).
+
+- **A Codex session couldn't say who it was (12 Dec 2026).** `quietdeck status` in a Codex TUI on a Mac answered "the
+  deck doesn't know a session running in shell@nathans-mac", so the status board's check-in kept coming back. The node
+  named a calling session in two ways: a headless turn it started, or a `CLAUDE_PID` that is an ancestor of the caller.
+  Codex sets no `CLAUDE_PID`, and it runs every command from its app-server with `CODEX_THREAD_ID` set. So the TUI isn't
+  an ancestor, and the pane variables in the app-server's environment can belong to any tab. Solved: the CLI sends
+  `CODEX_THREAD_ID`. The node accepts it when its session list (from Fleetlayer) has that thread as a running Codex
+  session and a process called `codex` is an ancestor of the caller. The tab and address come from the list, never
+  from the caller. Still open: this proves the caller runs under Codex, not which of the app-server's threads it
+  belongs to. Fleetlayer's sc-12618 does the same for its own CLI and MCP calls. A side lesson for test suites: a test
+  that binds a socket, closes it and binds again can fail when another test spawns a process at that moment, because the child
+  holds the listener's descriptor between its fork and exec. Tested: the node's tests, which cover the list match and
+  the `codex` ancestor check (with a copy of `sh` named `codex`). Now: `crates/quietdeck-node/src/local.rs`
+  (`verify_codex`, `has_ancestor_named`).
