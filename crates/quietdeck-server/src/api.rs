@@ -412,7 +412,7 @@ async fn handoff_add(
     Agent(me): Agent,
     Json(req): Json<quietdeck_types::handoff::SessionHandoffAdd>,
 ) -> AppResult<Json<quietdeck_types::handoff::SessionHandoff>> {
-    Ok(Json(crate::handoffs::add(&state.db, &me, req).await?))
+    Ok(Json(crate::handoffs::add_here(&state, &me, req).await?))
 }
 
 async fn handoff_show(
@@ -428,7 +428,7 @@ async fn handoff_claim(
     Agent(me): Agent,
     Path(Id { id }): Path<Id>,
 ) -> AppResult<Json<quietdeck_types::handoff::SessionHandoff>> {
-    let h = crate::handoffs::claim(&state.db, id, &me).await?;
+    let h = crate::handoffs::claim_here(&state, id, &me).await?;
     state.changed(Changed::Cards);
     Ok(Json(h))
 }

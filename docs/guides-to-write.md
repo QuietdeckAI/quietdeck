@@ -760,3 +760,14 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   lesson: a nudge about how a session is getting on needs the session to have got on first. Tested: the board's
   tests, where a working session gets nothing in its first window and one check-in after it. Now:
   `crates/quietdeck-server/src/board.rs` (`tick`), migration `0038_board_watch_first_seen.sql`.
+
+- **Retire a fallback only after a week of logs says nobody used it (13 Dec 2026).** Two of Quietdeck's paths had a
+  Fleetlayer equivalent: the deck's own handoff add/claim, and the node's own transcript search. From 5 Dec each
+  fallback logged one info line per use. After the week, the deck had no handoff fallbacks (Loki, every pod), so on a
+  deck set up with Fleetlayer, `quietdeck handoff add` and `claim` now answer 410 and point at
+  `fleetlayer session handoff`. Solo keeps both. The transcript search fell back 25 times: twice on the agents VM
+  during Ansible runs, and 23 times on the Mac, 22 of them in one five-minute stretch on 7 Dec when Fleetlayer's
+  node stopped answering and searches queued. So it stays, and Fleetlayer's sc-12752 looks at the slow path. The
+  general lesson: give a fallback a log line before you plan its removal, read every machine's log, and note which
+  logs don't cover the whole window. Tested: the deck's handoff test (refused with Fleetlayer, taken without). Now:
+  `crates/quietdeck-server/src/handoffs.rs` (`not_on_fleetlayer`), sc-8238.

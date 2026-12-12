@@ -42,7 +42,9 @@ Fleetlayer starts the new `billing` tab on `build-server`, keeps the note, and p
 at it (`fleetlayer session handoff-note h…`) and at the old transcript. The deck reads Fleetlayer's handoffs every
 minute, records the link both ways and moves the old session's open cards and open report to the new one, as below.
 There's no claim step: a start that fails closes its tab and drops the handoff. Preparing the destination, checking,
-and closing the old session work the same.
+and closing the old session work the same. A deck set up with Fleetlayer refuses `quietdeck handoff add` and
+`quietdeck handoff claim`, and points at `fleetlayer session handoff`. The steps below are for a deck without
+Fleetlayer, such as Quietdeck solo.
 
 ## 1. The old session writes its handoff
 
