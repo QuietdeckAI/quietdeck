@@ -435,6 +435,11 @@ pub enum LocalRequest {
         session_id: Option<String>,
         /// `CLAUDE_PID`
         claude_pid: Option<u32>,
+        /// `CODEX_THREAD_ID`: Codex runs each command from its app-server with the thread's ID set, and sets no
+        /// `CLAUDE_PID`. The node names the session only if its orchestrator lists that thread as a running Codex
+        /// session and a `codex` process is an ancestor of the caller.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        codex_thread_id: Option<String>,
         /// The session's address, from the environment variable its orchestrator sets
         /// ([`crate::SESSION_ADDRESS_ENV`]).
         #[serde(alias = "pane")]

@@ -5,6 +5,12 @@
 //! connecting process, and that process's registry entry must carry the claimed session ID. A caller that doesn't
 //! pass gets a token for a plain shell on this machine.
 //!
+//! Codex sets no `CLAUDE_PID`: it runs each command from its app-server with `CODEX_THREAD_ID` set, so the session's
+//! terminal isn't an ancestor and the pane variables in the app-server's environment can belong to any tab. A caller
+//! claiming a Codex thread gets it when the node's session list has that thread as a running Codex session and a
+//! `codex` process is an ancestor of the connecting process. The tab and address come from the list, never the
+//! caller. That proves the caller runs under Codex, not under which of its threads: one app-server can serve several.
+//!
 //! A headless turn of the runner's agent (`claude -p`, see `runner::headless`) has no tab and no registry entry that
 //! names one, so the node keeps its own record of the turns running now ([`HeadlessTurns`]): a caller descended from
 //! one is that turn, with the agent's tab and the turn's session ID. Only the runner inside this process fills it.
@@ -15,7 +21,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
+use quietdeck_types::directory::SessionInfo;
 use quietdeck_types::node::{LocalRequest, LocalResponse, MintedToken, NodeRequest, NodeStatus, TokenSession};
+use quietdeck_types::session::AgentKind;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::Mutex;
@@ -179,8 +187,11 @@ async fn respond(node: &Node, req: LocalRequest, peer_pid: Option<u32>) -> Local
         LocalRequest::ImportSummaries { .. } => LocalResponse::Err {
             error: "the node's summaries module is gone: Fleetlayer's summaries plugin writes them".into(),
         },
-        LocalRequest::Token { session_id, claude_pid, address } => {
-            let session = verify_session(node, peer_pid, session_id, claude_pid, address).await;
+        LocalRequest::Token { session_id, claude_pid, codex_thread_id, address } => {
+            let session = match (claude_pid, codex_thread_id) {
+                (None, Some(thread)) => verify_codex(node, peer_pid, &thread).await,
+                _ => verify_session(node, peer_pid, session_id, claude_pid, address).await,
+            };
             match token_for(node, session).await {
                 Ok(t) => LocalResponse::Token {
                     token: t.token,
@@ -221,6 +232,29 @@ async fn verify_session(
     Some(TokenSession { session_id: Some(reg.session_id), tab, address })
 }
 
+/// The Codex session a caller claiming `thread` really is, or None for a plain shell. A headless turn still wins.
+async fn verify_codex(node: &Node, peer_pid: Option<u32>, thread: &str) -> Option<TokenSession> {
+    let peer = peer_pid?;
+    if let Some(turn) = node.headless_turns.caller(peer).await {
+        return Some(turn);
+    }
+    let Some(session) = codex_session(&node.sessions.lock().await, thread) else {
+        tracing::debug!(thread, "a caller claimed a Codex thread the node doesn't list as a running Codex session");
+        return None;
+    };
+    if !has_ancestor_named(peer, "codex").await {
+        tracing::warn!(peer, thread, "a caller claimed a Codex thread but doesn't run under a codex process");
+        return None;
+    }
+    Some(session)
+}
+
+/// The running Codex session with this thread ID, named as the list names it.
+fn codex_session(sessions: &[SessionInfo], thread: &str) -> Option<TokenSession> {
+    let s = sessions.iter().find(|s| s.session_id == thread && s.agent == AgentKind::Codex && s.running)?;
+    Some(TokenSession { session_id: Some(s.session_id.clone()), tab: s.tab.clone(), address: s.address.clone() })
+}
+
 async fn token_for(node: &Node, session: Option<TokenSession>) -> Result<MintedToken, String> {
     let key = match &session {
         Some(s) => format!("{}|{}", s.session_id.as_deref().unwrap_or(""), s.tab.as_deref().unwrap_or("")),
@@ -251,6 +285,35 @@ pub async fn is_ancestor(ancestor: u32, pid: u32) -> bool {
         }
     }
     false
+}
+
+/// Whether `pid` or one of its parents is a process called `name`.
+async fn has_ancestor_named(pid: u32, name: &str) -> bool {
+    let mut current = pid;
+    for _ in 0..64 {
+        if process_name(current).await.as_deref() == Some(name) {
+            return true;
+        }
+        match parent_of(current).await {
+            Some(p) if p > 1 && p != current => current = p,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// A process's executable name, without its directory.
+async fn process_name(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    let name = tokio::fs::read_to_string(format!("/proc/{pid}/comm")).await.ok()?;
+    #[cfg(not(target_os = "linux"))]
+    let name = {
+        let out =
+            tokio::process::Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().await.ok()?;
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let name = name.trim();
+    Some(name.rsplit('/').next().unwrap_or(name).to_string()).filter(|n| !n.is_empty())
 }
 
 async fn parent_of(pid: u32) -> Option<u32> {
@@ -335,7 +398,61 @@ mod tests {
         let err = bind_unless_taken(&path).await.unwrap_err().to_string();
         assert!(err.contains("already listening"), "{err}");
         drop(first);
-        // Nothing answers now: the leftover file is replaced.
-        bind_unless_taken(&path).await.unwrap();
+        // Nothing answers now: the leftover file is replaced. A process another test is spawning can hold the
+        // listener's descriptor between its fork and exec, so the socket may answer for a moment longer.
+        let mut tries = 0;
+        while let Err(e) = bind_unless_taken(&path).await {
+            tries += 1;
+            assert!(tries < 50, "{e}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    fn listed(id: &str, agent: AgentKind, running: bool) -> SessionInfo {
+        SessionInfo {
+            session_id: id.into(),
+            agent,
+            workspace: None,
+            tab: Some("factgraph".into()),
+            address: Some("w1:p3".into()),
+            cwd: None,
+            status: quietdeck_types::session::AgentStatus::Idle,
+            status_changed_at: Timestamp::now(),
+            resume_command: None,
+            running,
+            open_url: None,
+            opens_in: None,
+        }
+    }
+
+    #[test]
+    fn a_codex_thread_is_named_only_by_a_running_codex_session() {
+        let thread = "01a26768-c5cc-7b63-a396-ced6cd26f82f";
+        let got = codex_session(&[listed(thread, AgentKind::Codex, true)], thread).unwrap();
+        assert_eq!(got.session_id.as_deref(), Some(thread));
+        assert_eq!(got.tab.as_deref(), Some("factgraph"));
+        assert_eq!(got.address.as_deref(), Some("w1:p3"), "the address is the list's, not the caller's");
+        assert_eq!(codex_session(&[listed(thread, AgentKind::Claude, true)], thread), None);
+        assert_eq!(codex_session(&[listed(thread, AgentKind::Codex, false)], thread), None);
+        assert_eq!(codex_session(&[listed("other", AgentKind::Codex, true)], thread), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn only_a_process_under_codex_runs_under_codex() {
+        let d = tempfile::tempdir().unwrap();
+        let codex = d.path().join("codex");
+        std::fs::copy("/bin/sh", &codex).unwrap();
+        let mut child = tokio::process::Command::new(&codex)
+            .args(["-c", "sleep 5 & echo $!; wait"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap()).lines();
+        let grandchild: u32 = out.next_line().await.unwrap().unwrap().trim().parse().unwrap();
+        assert!(has_ancestor_named(grandchild, "codex").await);
+        assert!(!has_ancestor_named(std::process::id(), "codex").await);
+        let _ = std::process::Command::new("kill").arg(grandchild.to_string()).status();
+        let _ = child.kill().await;
     }
 }
