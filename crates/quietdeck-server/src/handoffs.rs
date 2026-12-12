@@ -7,6 +7,7 @@ use quietdeck_types::handoff::{MoveLink, SessionHandoff, SessionHandoffAdd};
 
 use crate::db::{Db, now_ms, ts};
 use crate::error::{AppError, AppResult};
+use crate::state::AppState;
 
 #[derive(sqlx::FromRow)]
 struct Row {
@@ -44,11 +45,36 @@ impl From<Row> for SessionHandoff {
     }
 }
 
+/// A deck set up with Fleetlayer leaves moving sessions to it: its machines run `fleetlayer session handoff`, and
+/// the deck copies those handoffs (`fleetlayer_handoffs.rs`). In a week of logging, no session on Nathan's fleet used
+/// the deck's own add or claim (sc-8238). A deck without Fleetlayer, Quietdeck solo included, keeps both.
+fn not_on_fleetlayer(state: &AppState) -> AppResult<()> {
+    match state.fleetlayer {
+        Some(_) => Err(AppError::Gone(
+            "this deck's machines move sessions with Fleetlayer: write the handoff and the manifest as one note and \
+             run `fleetlayer session handoff --to <machine> --cwd <dir> --note-file note.md`. The deck copies \
+             Fleetlayer's handoffs within a minute"
+                .into(),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// `POST /handoffs`: [`add`], where the deck has no Fleetlayer.
+pub async fn add_here(state: &AppState, me: &SessionRef, req: SessionHandoffAdd) -> AppResult<SessionHandoff> {
+    not_on_fleetlayer(state)?;
+    add(&state.db, me, req).await
+}
+
+/// `POST /handoffs/{id}/claim`: [`claim`], where the deck has no Fleetlayer.
+pub async fn claim_here(state: &AppState, id: i64, me: &SessionRef) -> AppResult<SessionHandoff> {
+    not_on_fleetlayer(state)?;
+    claim(&state.db, id, me).await
+}
+
 /// `quietdeck handoff add`: the calling session's handoff about itself.
 pub async fn add(db: &Db, me: &SessionRef, req: SessionHandoffAdd) -> AppResult<SessionHandoff> {
     req.validate().map_err(|e| AppError::BadRequest(e.to_string()))?;
-    // "handoff fallback": the deck's own handoffs, which go once a week passes without one (sc-8238).
-    tracing::info!(node = %me.node, tab = %me.tab, "handoff fallback: the deck's own handoff add");
     let id: (i64,) = sqlx::query_as(
         "INSERT INTO handoffs (from_node, from_tab, from_session_id, handoff, manifest, created_at) \
          VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
@@ -136,7 +162,6 @@ pub async fn continued(db: &Db, id: i64, by: &SessionRef) -> AppResult<()> {
 /// the deck could record it (a prompt in the new tab while the agent started): the new session claims it once it's
 /// running. Claiming again is fine; a handoff someone else continues, or your own, isn't yours to claim.
 pub async fn claim(db: &Db, id: i64, me: &SessionRef) -> AppResult<SessionHandoff> {
-    tracing::info!(node = %me.node, tab = %me.tab, id, "handoff fallback: the deck's own handoff claim");
     let h = get(db, id).await?;
     if let Some(by) = &h.continued_by {
         if by.node == me.node && by.tab == me.tab {
@@ -200,7 +225,6 @@ pub async fn links(db: &Db, node: &str, session_id: &str) -> AppResult<(Option<M
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::AppState;
 
     fn old() -> SessionRef {
         SessionRef { node: "laptop".into(), tab: "infra".into(), session_id: Some("s-old".into()) }
@@ -301,5 +325,18 @@ mod tests {
         assert!(matches!(err, AppError::BadRequest(_)), "{err}");
         let err = get(&state.db, 99).await.unwrap_err();
         assert!(err.to_string().contains("no handoff h_99"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_deck_with_fleetlayer_leaves_moving_sessions_to_it() {
+        let mut state = AppState::for_tests().await;
+        let me = SessionRef { node: "box".into(), tab: "billing".into(), session_id: Some("s1".into()) };
+        let req = || SessionHandoffAdd { handoff: "h".into(), manifest: "m".into() };
+        let h = add_here(&state, &me, req()).await.expect("no Fleetlayer: the deck's own handoffs");
+        state.fleetlayer = Some(std::sync::Arc::new(crate::fleetlayer::Client::new("http://fl.test", "t").unwrap()));
+        let e = add_here(&state, &me, req()).await.unwrap_err();
+        assert!(matches!(e, AppError::Gone(ref m) if m.contains("fleetlayer session handoff")), "{e:?}");
+        let other = SessionRef { node: "server".into(), tab: "billing".into(), session_id: Some("s2".into()) };
+        assert!(matches!(claim_here(&state, h.id, &other).await, Err(AppError::Gone(_))));
     }
 }

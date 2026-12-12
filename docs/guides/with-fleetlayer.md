@@ -243,8 +243,9 @@ On Fleetlayer, a session moves with `fleetlayer session handoff` (see
 [Move a session](move-a-session.md#with-fleetlayer)). The deck reads the control plane's handoffs every minute
 (`GET /v1/handoffs?since=`, with the same read token as summaries) and copies each one into its own handoffs once:
 `quietdeck sessions show` names both ends, and the old session's open cards and open Inbox report move to the new
-session. A handoff whose new session is still starting is read again on the next minute. `quietdeck handoff add` keeps
-working for machines without Fleetlayer.
+session. A handoff whose new session is still starting is read again on the next minute. A deck set up with
+Fleetlayer answers `quietdeck handoff add` and `quietdeck handoff claim` with an error that points at
+`fleetlayer session handoff`. A deck without Fleetlayer, Quietdeck solo included, still takes both.
 
 ## Who has this ID?
 

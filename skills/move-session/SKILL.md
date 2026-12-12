@@ -31,7 +31,8 @@ open Inbox report to it, and `quietdeck sessions show` on either one names the o
 start that fails closes its tab and drops the handoff, so deal with the cause and run it again. Steps 5 and 6 are the
 same, reading the note with `fleetlayer session handoff-note` instead of `quietdeck handoff show`.
 
-Without Fleetlayer (Quietdeck solo, or a machine without it), follow the steps below.
+On a deck without Fleetlayer (Quietdeck solo), follow the steps below. A deck set up with Fleetlayer refuses
+`quietdeck handoff add` and `claim`, and its error points at `fleetlayer session handoff`.
 
 ## 1. Write the handoff
 
