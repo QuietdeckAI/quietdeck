@@ -7,7 +7,6 @@
 1548 crates/quietdeck-node/src/runner/mod.rs
 1372 crates/quietdeck-node/src/runner/tests.rs
 1050 crates/quietdeck-server/src/api.rs
-849 crates/quietdeck-server/src/board.rs
 961 crates/quietdeck-server/src/openapi.rs
 819 crates/quietdeck-server/src/ops.rs
 882 crates/quietdeck-server/src/passkeys.rs
