@@ -750,3 +750,13 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   holds the listener's descriptor between its fork and exec. Tested: the node's tests, which cover the list match and
   the `codex` ancestor check (with a copy of `sh` named `codex`). Now: `crates/quietdeck-node/src/local.rs`
   (`verify_codex`, `has_ancestor_named`).
+
+- **A new session's first message was a status nudge (12 Dec 2026).** The status board's check-in ("you have no row
+  yet") reached brand-new Codex sessions seconds after they started. An empty session on agents-box-3 ran a turn
+  before Nathan had typed anything, and a test session on the Mac had the nudge steered into its first turn. Cause:
+  the first time the board saw an idle session, it took the session's start as its last work, so the session looked
+  busy with no row. A session started with a prompt was working at once, which is busy too. Solved: the board notes
+  when it first saw each session, and asks nothing until a full check-in window (30 minutes) has passed. The general
+  lesson: a nudge about how a session is getting on needs the session to have got on first. Tested: the board's
+  tests, where a working session gets nothing in its first window and one check-in after it. Now:
+  `crates/quietdeck-server/src/board.rs` (`tick`), migration `0038_board_watch_first_seen.sql`.
