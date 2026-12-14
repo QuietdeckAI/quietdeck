@@ -771,3 +771,15 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   general lesson: give a fallback a log line before you plan its removal, read every machine's log, and note which
   logs don't cover the whole window. Tested: the deck's handoff test (refused with Fleetlayer, taken without). Now:
   `crates/quietdeck-server/src/handoffs.rs` (`not_on_fleetlayer`), sc-8238.
+
+- **A session with a status row was told it had none (14 Dec 2026).** factgraph codex set its row, and six minutes
+  later got "you have no row yet". Its row was under its Codex thread, as it should be. The check-in was for a
+  second, short-lived entry under the same tab: Fleetlayer had listed the thread's pane as its own session for a
+  while, as on 13 Dec with `@w5:pBS`. The deck sends a check-in to `<tab>@<machine>`, so the message for the
+  placeholder reached the thread. How it was found: the board showed the thread's row updated and its last check-in
+  a day old, and the message's Fleetlayer client ID gave the time it was sent. Solved: an entry with no row gets no
+  check-in while another running session in its tab has a row. The general lesson: when you address by a name that
+  two records can share, check the other record before saying something about this one. Tested: the board's test
+  with a thread and its pane placeholder in one tab, where only the thread and an unrelated session are asked.
+  Still open: why Fleetlayer listed the entry twice (given to orca). Now: `crates/quietdeck-server/src/board.rs`
+  (`tick`).
