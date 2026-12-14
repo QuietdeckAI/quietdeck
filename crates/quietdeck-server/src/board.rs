@@ -484,6 +484,7 @@ type TickLine = (
     Option<i64>,
     Option<i64>,
     Option<i64>,
+    bool,
 );
 
 /// One round: notes each running session's last real work, then sends the check-ins that are due.
@@ -495,7 +496,10 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
         "SELECT s.node, s.session_id, s.tab, s.status, s.status_changed_at, w.last_work_at, w.checkin_at, \
            r.title, r.progress, r.updated_at, r.ongoing, \
            (SELECT MAX(h.at) FROM board_history h WHERE h.node = s.node AND h.session_id = s.session_id \
-              AND h.source = 'clear') \
+              AND h.source = 'clear'), \
+           EXISTS (SELECT 1 FROM sessions o JOIN board_rows ro ON ro.node = o.node AND ro.session_id = o.session_id \
+              WHERE o.node = s.node AND o.tab = s.tab AND o.session_id <> s.session_id AND o.running = 1 \
+                AND o.closed_at IS NULL) \
          FROM sessions s LEFT JOIN board_watch w ON w.node = s.node AND w.session_id = s.session_id \
            LEFT JOIN board_rows r ON r.node = s.node AND r.session_id = s.session_id \
          WHERE s.running = 1 AND s.closed_at IS NULL",
@@ -504,7 +508,21 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
     .await?;
     let live = live(state).await;
     let mut sent = 0;
-    for (node, session_id, tab, status, since, last_work, checkin, title, progress, updated, ongoing, cleared) in lines
+    for (
+        node,
+        session_id,
+        tab,
+        status,
+        since,
+        last_work,
+        checkin,
+        title,
+        progress,
+        updated,
+        ongoing,
+        cleared,
+        tab_on_board,
+    ) in lines
     {
         if live.as_ref().is_some_and(|l| !l.keeps(&node, &session_id)) {
             continue;
@@ -540,6 +558,9 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<usize> {
             // A session the board saw start gets a window first: its start isn't work, and its first message
             // should be the person's or its prompt, not "you have no row yet".
             || first_seen.is_some_and(|f| now - f < window)
+            // A check-in goes to the tab. When another of the tab's sessions has a row (a Codex thread and a
+            // placeholder for its pane, listed twice for a while), "you have no row yet" would reach that one.
+            || (title.is_none() && tab_on_board)
         {
             continue;
         }

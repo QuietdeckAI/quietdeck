@@ -196,6 +196,32 @@ async fn a_stale_working_session_is_checked_in_with_once() {
 }
 
 #[tokio::test]
+async fn a_second_entry_for_a_tab_on_the_board_gets_no_check_in() {
+    let mut state = AppState::for_tests().await;
+    let mut config = (*state.config).clone();
+    config.status.checkins = true;
+    state.config = std::sync::Arc::new(config);
+    let now = now_ms();
+    // A Codex thread with a row, and a placeholder for its pane under the same tab: the check-in would reach the
+    // thread and tell it it has no row (14 Dec 2026).
+    session(&state, "thread", "factgraph", "working", now - 5 * MINUTE).await;
+    session(&state, "@w5:pBS", "factgraph", "working", now - 5 * MINUTE).await;
+    session(&state, "other", "talira", "working", now - 5 * MINUTE).await;
+    let me = SessionRef { node: "box".into(), tab: "factgraph".into(), session_id: Some("thread".into()) };
+    set(&state, &me, &BoardSet { title: Some("Launch video".into()), progress: Some(60), ..Default::default() })
+        .await
+        .unwrap();
+    tick(&state, now - W).await.unwrap();
+    tick(&state, now + 2 * W).await.unwrap();
+    let asked: Vec<(String,)> =
+        sqlx::query_as("SELECT session_id FROM board_watch WHERE checkin_at IS NOT NULL ORDER BY session_id")
+            .fetch_all(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(asked, vec![("other".into(),), ("thread".into(),)], "the placeholder isn't asked");
+}
+
+#[tokio::test]
 async fn ongoing_and_cleared_rows_get_no_check_in() {
     let mut state = AppState::for_tests().await;
     let mut config = (*state.config).clone();
