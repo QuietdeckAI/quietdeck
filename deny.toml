@@ -11,12 +11,7 @@ all-features = true
 unmaintained = "workspace"
 yanked = "warn"
 unused-ignored-advisory = "deny"
-ignore = [
-  # p256 0.13 (crates/quietdeck-server/src/push.rs) signs VAPID tokens with ES256 on the deck, and no fixed release
-  # exists yet in the RustCrypto 0.13 line it pins. The 0.14 curves remove it, and this list then fails until it goes.
-  # Look again by 2027-03-01. (RUSTSEC-2023-0071, rsa through jwt-simple, went with web-push-native 0.6 and rsa 0.10.)
-  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 under p256/k256 0.13; no fix in that line, and the VAPID key's signing is server-side only" },
-]
+ignore = []
 
 [licenses]
 # Permissive licences, plus weak copyleft (MPL) used unmodified as a dependency (AGENTS.md, "Code from other

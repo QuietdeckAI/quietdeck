@@ -117,7 +117,7 @@ impl Pusher {
         let builder = WebPushBuilder::new(
             endpoint.parse().map_err(|e: http::uri::InvalidUri| e.to_string())?,
             PublicKey::from_sec1_bytes(&public).map_err(|e| e.to_string())?,
-            Auth::clone_from_slice(&auth),
+            Auth::try_from(auth.as_slice()).map_err(|_| "the subscription's auth secret isn't 16 bytes".to_string())?,
         )
         .with_valid_duration(TTL)
         .with_vapid(&self.key, &self.contact);
@@ -280,9 +280,8 @@ mod tests {
         let (public, private) = keys();
         let pusher = Pusher::new(&public, &private, Some("mailto:me@example.com"), "https://deck.example.com").unwrap();
         // The browser's side: its key pair and auth secret.
-        let ua = p256::SecretKey::from_slice(&crate::auth::random_bytes::<32>()).unwrap();
-        let ua_public = B64
-            .encode(p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&ua.public_key(), false).as_bytes());
+        let ua = web_push_native::p256::SecretKey::from_slice(&crate::auth::random_bytes::<32>()).unwrap();
+        let ua_public = B64.encode(ua.public_key().to_sec1_bytes());
         let auth = [7u8; 16];
         for device in ["phone", "gone"] {
             // Subscriptions are https in the API; the store doesn't care, which lets the test use plain HTTP.
@@ -313,7 +312,7 @@ mod tests {
         assert_eq!(headers["urgency"], "high");
         assert_eq!(headers["topic"], topic("personal:t1").as_str());
         assert!(headers["authorization"].to_str().unwrap().starts_with("vapid t="));
-        let plain = web_push_native::decrypt(body.to_vec(), &ua, &Auth::clone_from_slice(&auth)).unwrap();
+        let plain = web_push_native::decrypt(body.to_vec(), &ua, &Auth::try_from(auth.as_slice()).unwrap()).unwrap();
         let v: serde_json::Value = serde_json::from_slice(&plain).unwrap();
         assert_eq!(v["web_push"], 8030);
         assert_eq!(v["notification"]["title"], "Reply from the bank");
