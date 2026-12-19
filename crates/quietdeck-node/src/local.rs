@@ -442,7 +442,10 @@ mod tests {
     async fn only_a_process_under_codex_runs_under_codex() {
         let d = tempfile::tempdir().unwrap();
         let codex = d.path().join("codex");
-        std::fs::copy("/bin/sh", &codex).unwrap();
+        // A link, not a copy: a copy is open for writing until it's closed, and a test forking at that moment
+        // keeps it open in the child, so running it fails with "Text file busy". The kernel names the process
+        // after the link.
+        std::os::unix::fs::symlink("/bin/sh", &codex).unwrap();
         let mut child = tokio::process::Command::new(&codex)
             .args(["-c", "sleep 5 & echo $!; wait"])
             .stdout(std::process::Stdio::piped())
