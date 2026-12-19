@@ -11,14 +11,14 @@
     "check:seo": "node scripts/check-seo.mjs"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.43.2",
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "@fontsource-variable/newsreader": "5.3.0",
-    "astro": "7.4.14",
+    "@astrojs/starlight": "0.43.3",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource-variable/newsreader": "5.3.1",
+    "astro": "7.5.1",
     "starlight-openapi": "0.27.2",
-    "visualci-astro-gallery": "0.5.0",
-    "visualci-gallery": "0.5.0"
+    "visualci-astro-gallery": "0.11.0",
+    "visualci-gallery": "0.11.0"
   },
   "overrides": {
     "form-data": "4.0.6",
