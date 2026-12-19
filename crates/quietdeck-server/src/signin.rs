@@ -21,7 +21,7 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-use fleetlayer_oidc::{Oidc, Person, continue_page};
+use fleetlayer_oidc::{Oidc, Person};
 use serde::Deserialize;
 
 use crate::auth::{random_bytes, sha256_hex};
@@ -195,6 +195,21 @@ async fn callback(State(state): State<AppState>, headers: HeaderMap, Query(q): Q
     h.append(SET_COOKIE, crate::passkeys::set_cookie(&state, &token));
     h.append(SET_COOKIE, s.state_cookie("", 0));
     res
+}
+
+/// A page that moves the browser on to `url`: after the callback, a `SameSite=Strict` session cookie isn't sent with a
+/// redirect that's still the issuer's cross-site navigation. (fleetlayer-oidc had this until v0.4.32, which moved a
+/// Fleetlayer-styled one to fleetlayer-web.)
+fn continue_page(url: &str, title: &str, link: &str) -> String {
+    fn esc(s: &str) -> String {
+        s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
+    }
+    format!(
+        r#"<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={0}"><title>{1}</title><p><a href="{0}">{2}</a></p>"#,
+        esc(url),
+        esc(title),
+        esc(link)
+    )
 }
 
 #[derive(Deserialize)]

@@ -11,14 +11,7 @@ all-features = true
 unmaintained = "workspace"
 yanked = "warn"
 unused-ignored-advisory = "deny"
-ignore = [
-  # Both come with browser push (web-push-native -> jwt-simple, and p256 0.13 in crates/quietdeck-server/src/push.rs),
-  # which signs VAPID tokens with ES256 on the deck: no RSA key is ever used, and no fixed release exists yet in the
-  # RustCrypto 0.13 line these crates pin. Dependabot's update to web-push-native and the 0.14 curves removes them,
-  # and this list then fails until they go. Look again by 2027-03-01.
-  { id = "RUSTSEC-2023-0071", reason = "rsa is compiled in through jwt-simple's superboring; push signs with ES256, never RSA" },
-  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 under p256/k256 0.13; no fix in that line, and the VAPID key's signing is server-side only" },
-]
+ignore = []
 
 [licenses]
 # Permissive licences, plus weak copyleft (MPL) used unmodified as a dependency (AGENTS.md, "Code from other

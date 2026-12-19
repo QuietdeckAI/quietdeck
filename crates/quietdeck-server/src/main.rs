@@ -133,9 +133,9 @@ async fn main() -> anyhow::Result<()> {
 fn vapid_keys() -> (String, String) {
     loop {
         // A random 32-byte scalar is a valid P-256 key unless it's zero or past the group order (vanishingly rare).
-        if let Ok(secret) = p256::SecretKey::from_slice(&auth::random_bytes::<32>()) {
-            let public = p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&secret.public_key(), false);
-            return (B64.encode(public.as_bytes()), B64.encode(secret.to_bytes()));
+        if let Ok(secret) = web_push_native::p256::SecretKey::from_slice(&auth::random_bytes::<32>()) {
+            // Uncompressed SEC1, as the Push API's applicationServerKey wants.
+            return (B64.encode(secret.public_key().to_sec1_bytes()), B64.encode(secret.to_bytes()));
         }
     }
 }
