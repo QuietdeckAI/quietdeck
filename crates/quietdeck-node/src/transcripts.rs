@@ -60,40 +60,34 @@ fn codex_session_id(stem: &str) -> Option<String> {
 }
 
 /// How long Fleetlayer's node gets to answer. It searches for up to 25 seconds before answering with what it found, but
-/// the CLI waits 30 for the deck, so a node whose Fleetlayer takes longer than this searches for itself instead.
+/// the CLI waits 30 for the deck, so a search that takes longer than this is an error.
 const FLEETLAYER_SEARCH_WITHIN: Duration = Duration::from_secs(20);
 
-/// The deck's search on this machine: Fleetlayer's (`node/transcript_search`: redacted, subagents and ended sessions
-/// included) when its node answers here, else this machine's own [`search`]. No Fleetlayer node, a refusal or no answer
-/// in time falls back to the node's own search.
-pub async fn search_here(home: PathBuf, query: String, limit: usize) -> TranscriptSearch {
+/// The deck's search on this machine. Where Fleetlayer's node runs, its search (`node/transcript_search`: redacted,
+/// subagents and ended sessions included) is the only one: a refusal or no answer in time is an error, and the deck
+/// lists the node as one it couldn't search. In a week of logging, no node fell back to its own search (sc-8238). A
+/// machine with no Fleetlayer node, Quietdeck solo included, searches its own transcripts with [`search`].
+pub async fn search_here(home: PathBuf, query: String, limit: usize) -> Result<TranscriptSearch, String> {
     match via_fleetlayer(&crate::fleetlayer::node_socket(), &query, limit).await {
         Some(found) => found,
-        None => search(home, query, limit).await,
+        None => Ok(search(home, query, limit).await),
     }
 }
 
-async fn via_fleetlayer(socket: &Path, query: &str, limit: usize) -> Option<TranscriptSearch> {
+/// Fleetlayer's search, or None where no Fleetlayer node listens on `socket` (or the query is blank).
+async fn via_fleetlayer(socket: &Path, query: &str, limit: usize) -> Option<Result<TranscriptSearch, String>> {
     if query.trim().is_empty() {
         return None;
     }
     let params =
         serde_json::json!({"text": query, "limit": limit, "perSession": 1, "why": "who has this, for the deck"});
-    // Each fallback is logged at info as "transcript search fallback", for sc-8238: the node's own search goes once a
-    // week passes with none on any node.
-    let Some(answer) =
-        crate::fleetlayer::node_call(socket, "node/transcript_search", params, FLEETLAYER_SEARCH_WITHIN).await
-    else {
-        tracing::info!(reason = "no Fleetlayer node here", "transcript search fallback: searching here");
-        return None;
-    };
-    match answer {
-        Ok(answer) => Some(from_fleetlayer(&answer, limit)),
-        Err(e) => {
-            tracing::info!(reason = %e.message, "transcript search fallback: searching here");
-            None
-        }
-    }
+    let answer =
+        crate::fleetlayer::node_call(socket, "node/transcript_search", params, FLEETLAYER_SEARCH_WITHIN).await?;
+    Some(
+        answer
+            .map(|answer| from_fleetlayer(&answer, limit))
+            .map_err(|e| format!("Fleetlayer's transcript search: {}", e.message)),
+    )
 }
 
 /// Fleetlayer's hits as the deck's: one per session (a subagent's hit counts for its session), with its newest
@@ -290,6 +284,23 @@ mod tests {
     async fn without_a_fleetlayer_node_the_search_runs_here() {
         let d = tempfile::tempdir().unwrap();
         assert!(via_fleetlayer(&d.path().join("none.sock"), "sc-1", 5).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_refusal_from_fleetlayers_node_is_an_error_not_a_search_here() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let d = tempfile::tempdir().unwrap();
+        let socket = d.path().join("node.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (r, mut w) = stream.into_split();
+            let _ = BufReader::new(r).lines().next_line().await;
+            let line = r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"refused by policy"}}"#;
+            w.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+        });
+        let e = via_fleetlayer(&socket, "sc-1", 5).await.expect("a Fleetlayer node answered").unwrap_err();
+        assert!(e.contains("refused by policy"), "{e}");
     }
 
     #[test]

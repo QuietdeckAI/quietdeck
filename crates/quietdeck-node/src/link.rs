@@ -244,7 +244,10 @@ async fn answer(node: &Node, request: DeckRequest) -> Reply {
             }
         }
         DeckRequest::SearchTranscripts { query, limit } => {
-            Reply::ok(&crate::transcripts::search_here(node.home.clone(), query, limit.min(500) as usize).await)
+            match crate::transcripts::search_here(node.home.clone(), query, limit.min(500) as usize).await {
+                Ok(found) => Reply::ok(&found),
+                Err(error) => Reply::Err { error },
+            }
         }
         // Catch-ups are Fleetlayer's summaries plugin's (the deck asks it next); the node's own module is gone.
         DeckRequest::Catchup { .. } => Reply::Err { error: "this node doesn't write catch-ups".into() },
