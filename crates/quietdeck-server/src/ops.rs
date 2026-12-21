@@ -222,8 +222,8 @@ pub async fn comment_add(state: &AppState, c: CommentAdd) -> AppResult<Comment> 
     Ok(comment)
 }
 
-/// How long the deck waits for each node's transcript search: a node gives Fleetlayer's search 20 seconds, then
-/// searches for 6 more itself when it hasn't answered. The CLI waits 30 for the deck.
+/// How long the deck waits for each node's transcript search: a node gives Fleetlayer's search 20 seconds, and a node
+/// without Fleetlayer searches for 6 itself. The CLI waits 30 for the deck.
 const WHO_HAS_WAITS: Duration = Duration::from_secs(28);
 
 /// "Who has this ID?": the summaries on the deck, and the raw transcripts on every connected node.

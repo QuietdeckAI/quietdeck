@@ -783,3 +783,16 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   with a thread and its pane placeholder in one tab, where only the thread and an unrelated session are asked.
   Still open: why Fleetlayer listed the entry twice (given to orca). Now: `crates/quietdeck-server/src/board.rs`
   (`tick`).
+
+- **Retire a fallback once the slow path is fixed and a second week stays clean (21 Dec 2026).** The node's own
+  transcript search stayed after the first week (above), because Fleetlayer's node ran one search at a time and missed
+  Quietdeck's 20-second wait after a restart. Fleetlayer fixed that in sc-12752 (eaa33ea88). A second week of logging
+  started once every node ran it (2026-12-13T03:07:21Z). On 21 Dec every node that ran that week had 0 fallback lines:
+  nathan, triage, the overseer, talira and talira-worker on the agents VM, agents-box-2, agents-box-3 and the Mac.
+  cigen-agents was paused all week, so the deck never asked it to search. The node now treats a refusal or a timeout
+  from Fleetlayer's node as an error, and `who-has` lists that machine as searched by summary only. A machine with no
+  Fleetlayer node, Quietdeck solo included, still searches its own transcripts. The general lesson: other users'
+  journals on a shared VM need each user's own session to read them. homeserver pve (no root, not in the journal
+  group) couldn't, and the overseer, triage and talira sessions each ran the grep on their own node. Tested: the
+  node's tests for a missing Fleetlayer node (search here) and a refusal (error). Now:
+  `crates/quietdeck-node/src/transcripts.rs` (`search_here`), docs/guides/with-fleetlayer.md, sc-8238.
