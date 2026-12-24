@@ -139,15 +139,49 @@ pub struct Client {
     token: String,
 }
 
-/// A failed call, saying when it was a limit that ran out.
+/// A failed call, saying when it was a limit that ran out, with every cause reqwest wraps: its own message names only
+/// the URL, so a refused connection, a DNS failure and a TLS failure all read the same without them.
 fn sent(e: reqwest::Error) -> anyhow::Error {
     if e.is_timeout() {
-        anyhow::anyhow!("the deck didn't answer in time: {e}")
+        anyhow::anyhow!("the deck didn't answer in time: {}", with_causes(&e))
     } else if e.is_connect() {
-        anyhow::anyhow!("couldn't reach the deck: {e}")
+        anyhow::anyhow!("couldn't reach the deck: {}{}", with_causes(&e), local_network_hint(&e))
     } else {
         e.into()
     }
+}
+
+/// On a Mac, "no route to host" for an address the machine can reach can be Local Network privacy refusing this
+/// program, or the app macOS holds responsible for it: curl, ssh and python3 from /usr/bin are exempt, so they still
+/// get through (23 Dec 2026: every herdr pane after a reboot, until herdr disclaimed responsibility for its panes).
+fn local_network_hint(e: &(dyn std::error::Error + 'static)) -> &'static str {
+    let mut source = Some(e);
+    while let Some(cause) = source {
+        if let Some(io) = cause.downcast_ref::<std::io::Error>()
+            && io.raw_os_error() == Some(65)
+            && cfg!(target_os = "macos")
+        {
+            return ". If the deck is up, macOS may be keeping this program off the local network: allow your \
+                    terminal app, or herdr, in System Settings > Privacy & Security > Local Network";
+        }
+        source = cause.source();
+    }
+    ""
+}
+
+/// An error's message followed by each of its sources', joined by ": ".
+fn with_causes(e: &dyn std::error::Error) -> String {
+    let mut text = e.to_string();
+    let mut source = e.source();
+    while let Some(cause) = source {
+        let line = cause.to_string();
+        if !text.ends_with(&line) {
+            text.push_str(": ");
+            text.push_str(&line);
+        }
+        source = cause.source();
+    }
+    text
 }
 
 /// Every answer the deck gave this run, as it came: `--json` prints it when the command made one request, so a
@@ -239,5 +273,32 @@ mod connect_error_tests {
         assert!(connect_error(p, &denied).to_string().contains("isn't allowed to reach"));
         let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
         assert!(connect_error(p, &missing).to_string().contains("isn't running"));
+    }
+
+    #[test]
+    fn a_wrapped_error_shows_each_cause_once() {
+        #[derive(Debug)]
+        struct Wrap(&'static str, std::io::Error);
+        impl std::fmt::Display for Wrap {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.0)
+            }
+        }
+        impl std::error::Error for Wrap {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.1)
+            }
+        }
+        let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        let text = with_causes(&Wrap("error sending request for url (https://deck.test/api/board)", refused));
+        assert_eq!(
+            text,
+            format!(
+                "error sending request for url (https://deck.test/api/board): {}",
+                std::io::Error::from(std::io::ErrorKind::ConnectionRefused)
+            )
+        );
+        let repeated = Wrap("connection refused", std::io::Error::other("connection refused"));
+        assert_eq!(with_causes(&repeated), "connection refused");
     }
 }

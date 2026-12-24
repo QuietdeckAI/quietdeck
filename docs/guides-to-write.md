@@ -796,3 +796,14 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   group) couldn't, and the overseer, triage and talira sessions each ran the grep on their own node. Tested: the
   node's tests for a missing Fleetlayer node (search here) and a refusal (error). Now:
   `crates/quietdeck-node/src/transcripts.rs` (`search_here`), docs/guides/with-fleetlayer.md, sc-8238.
+
+- **On a Mac, "couldn't reach the deck" while curl gets through: Local Network privacy (23 Dec 2026).** After a kernel
+  panic rebooted the Mac, every `quietdeck` command in a herdr pane failed with "couldn't reach the deck: error sending
+  request for url (…)", while curl from the same pane got 200. macOS charges a pane's programs to the app it holds
+  responsible for them. herdr's launcher had exited 40 ms after starting the server, so the Local Network grant could
+  neither prompt nor apply, and every non-Apple program got EHOSTUNREACH on LAN addresses. Apple's /usr/bin curl, ssh
+  and python3 are exempt, which hid it. Found by homeserver mac, comparing Homebrew and Apple binaries in the same pane.
+  Solved in herdr (its server now disclaims responsibility for its panes; existing panes need a fresh herdr). Quietdeck's
+  part: the CLI's connection errors now print every cause reqwest wraps, and on a Mac "no route to host" adds a pointer
+  to the Local Network setting. Tested: the CLI's test of a wrapped error's causes. Now:
+  `crates/quietdeck-cli/src/client.rs` (`sent`, `local_network_hint`).
