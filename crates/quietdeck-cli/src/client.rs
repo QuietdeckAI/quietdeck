@@ -161,8 +161,9 @@ fn local_network_hint(e: &(dyn std::error::Error + 'static)) -> &'static str {
             && io.raw_os_error() == Some(65)
             && cfg!(target_os = "macos")
         {
-            return ". If the deck is up, macOS may be keeping this program off the local network: allow your \
-                    terminal app, or herdr, in System Settings > Privacy & Security > Local Network";
+            return ". If the deck is up, macOS may be keeping this program off the local network. Allow your \
+                    terminal app in System Settings > Privacy & Security > Local Network. In a herdr pane, run herdr \
+                    restart --fresh from outside herdr. It stops every pane.";
         }
         source = cause.source();
     }
