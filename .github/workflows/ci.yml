@@ -93,7 +93,7 @@ jobs:
       - name: VisualCI
         if: ${{ !cancelled() }}
         continue-on-error: true # VisualCI being down never fails CI
-        uses: DocSpring/visualci/clients/github-action@8899439ac2fa23685c32dee8152bbc5c80e62f16 # 1 Dec 2026, CLI 0.2.5
+        uses: DocSpring/visualci/clients/github-action@8899439ac2fa23685c32dee8152bbc5c80e62f16 # 18 Dec 2026, CLI 0.2.103
         with:
           token: ${{ secrets.VISUALCI_TOKEN }}
           upload: web/screenshots --platform chromium-linux
