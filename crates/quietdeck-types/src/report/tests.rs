@@ -115,6 +115,14 @@ fn defaults_name_their_cards() {
     assert_eq!(bad, vec!["line 5: \"x9\" isn't a card ID (c_12)".to_string()]);
     assert_eq!(default_cards("<Default>x</Default>").1, vec!["line 1: a <Default> has no cards=\"…\"".to_string()]);
     assert_eq!(default_cards("# A\n\n<Default>x</Default>").1[0], "line 3: a <Default> has no cards=\"…\"");
+    assert_eq!(
+        default_cards("<Default id=\"a\" cards=\"\">x</Default>").1,
+        vec!["line 1: a <Default>'s cards=\"…\" is empty".to_string()]
+    );
+    assert_eq!(
+        default_cards("<Default cards=\" , \">x</Default>").1,
+        vec!["line 1: a <Default>'s cards=\"…\" is empty".to_string()]
+    );
 }
 
 #[test]

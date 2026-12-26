@@ -807,3 +807,10 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   part: the CLI's connection errors now print every cause reqwest wraps, and on a Mac "no route to host" adds a pointer
   to the Local Network setting. Tested: the CLI's test of a wrapped error's causes. Now:
   `crates/quietdeck-cli/src/client.rs` (`sent`, `local_network_hint`).
+
+- **A report's `<Default>` with an empty `cards=""` was accepted (26 Dec 2026).** Triage's script failed to add a card,
+  carried on, and saved a report whose "Forward and archive" Default named no cards. The deck already refused a card ID
+  that doesn't exist, but an empty list gave it no IDs to check, so Approve All had nothing behind that line. Lesson for
+  agents that write reports from a script: stop when a step fails, and let the deck refuse what doesn't add up. Fixed:
+  `report set` now refuses a Default whose `cards="…"` is empty (or only commas and spaces). Tested: the types crate's
+  `defaults_name_their_cards`. Now: `crates/quietdeck-types/src/report.rs` (`default_cards`).
