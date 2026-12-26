@@ -314,7 +314,7 @@ pub struct ReportChat {
 }
 
 /// The cards a report's text names: `c_12` and `12` in a `<Default cards="…">` both mean card 12. Malformed entries
-/// come back as errors, each quoted.
+/// and a `<Default>` that names no card come back as errors, each quoted.
 pub fn default_cards(markdown: &str) -> (Vec<i64>, Vec<String>) {
     let mut ids = vec![];
     let mut bad = vec![];
@@ -326,6 +326,10 @@ pub fn default_cards(markdown: &str) -> (Vec<i64>, Vec<String>) {
         let Some(end) = rest.find('>') else { break };
         let attrs = &rest[..end];
         if let Some(v) = attr(attrs, "cards") {
+            // An empty list would leave Approve All nothing to approve: triage's failed card add went in as one (26 Dec).
+            if v.split(|c: char| c.is_whitespace() || c == ',').all(|p| p.is_empty()) {
+                bad.push(format!("line {line}: a <Default>'s cards=\"…\" is empty"));
+            }
             for part in v.split(|c: char| c.is_whitespace() || c == ',').filter(|p| !p.is_empty()) {
                 let digits = part.strip_prefix("c_").unwrap_or(part);
                 match digits.parse::<i64>() {
