@@ -35,7 +35,7 @@ jobs:
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # cargo-llvm-cov (mise.toml) for the tests' coverage floor.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: github:taiki-e/cargo-llvm-cov
       - run: rustup component add llvm-tools
@@ -93,7 +93,7 @@ jobs:
       - name: VisualCI
         if: ${{ !cancelled() }}
         continue-on-error: true # VisualCI being down never fails CI
-        uses: DocSpring/visualci/clients/github-action@8899439ac2fa23685c32dee8152bbc5c80e62f16 # 18 Dec 2026, CLI 0.2.103
+        uses: DocSpring/visualci/clients/github-action@78d90b8e5708b4e5b385fe757693ba5674001dc9 # 18 Dec 2026, CLI 0.2.103
         with:
           token: ${{ secrets.VISUALCI_TOKEN }}
           upload: web/screenshots --platform chromium-linux
@@ -134,7 +134,7 @@ jobs:
           commit=$(curl -sf localhost:18090/api/info | jq -r .commit)
           docker rm -f deck >/dev/null
           [ "$commit" = "$short" ] || { echo "The image says commit '$commit', not $short" >&2; exit 1; }
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: aqua:aquasecurity/trivy
       # Known vulnerabilities with a fix, high or critical (exceptions in .trivyignore.yaml, each with a reason and an
