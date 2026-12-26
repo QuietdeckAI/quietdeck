@@ -814,3 +814,10 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   agents that write reports from a script: stop when a step fails, and let the deck refuse what doesn't add up. Fixed:
   `report set` now refuses a Default whose `cards="…"` is empty (or only commas and spaces). Tested: the types crate's
   `defaults_name_their_cards`. Now: `crates/quietdeck-types/src/report.rs` (`default_cards`).
+
+- **A jscpd upgrade fails the duplicate ratchet on code that hasn't changed (26 Dec 2026).** Dependabot's jscpd 5.4.3 →
+  5.4.4 failed Lint with "11 new clones not in the baseline". Running both versions on the same tree and comparing
+  their JSON reports showed nothing new had been copied: 5.4.4 finds 9 clones 5.4.3 missed, and measures 2 known ones a
+  line shorter, which changes their fingerprints (it also writes baseline format 2). Fix: rebaseline with the new
+  version in the same PR, after checking that every addition is old code. Tested: the full `scripts/lint`. Now:
+  `.jscpd-baseline.json`, PR 131. Open: the 9 newly found clones are worth removing, one at a time.
