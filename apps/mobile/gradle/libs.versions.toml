@@ -9,11 +9,11 @@ activity-compose = "1.13.0"
 # The fingerprint and face prompts (BiometricPrompt), and the sign-in sheet (Custom Tabs). Apache-2.0.
 biometric = "1.4.0"
 browser = "1.10.0"
-fragment = "1.9.1"
+fragment = "1.9.2"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 navigationevent = "1.1.0"
-ktor = "3.6.2"
+ktor = "3.6.3"
 # Opening push notifications on Android (ML-KEM-768, X25519, SHA-3, ChaCha20-Poly1305): MIT.
 bouncycastle = "1.87"
 
