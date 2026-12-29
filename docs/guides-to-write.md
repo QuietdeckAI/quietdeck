@@ -820,4 +820,7 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   their JSON reports showed nothing new had been copied: 5.4.4 finds 9 clones 5.4.3 missed, and measures 2 known ones a
   line shorter, which changes their fingerprints (it also writes baseline format 2). Fix: rebaseline with the new
   version in the same PR, after checking that every addition is old code. Tested: the full `scripts/lint`. Now:
-  `.jscpd-baseline.json`, PR 131. Open: the 9 newly found clones are worth removing, one at a time.
+  `.jscpd-baseline.json`, PR 131. Open: the 9 newly found clones are worth removing, one at a time (sc-13428).
+  Follow-on (29 Dec): any checkout whose `web/node_modules` predated the upgrade still ran 5.4.3 against the new
+  baseline and failed the same way. `scripts/lint` now runs the version `web/package.json` pins (through `pnpm dlx`)
+  when the installed one differs. Tested by forcing a mismatch.
