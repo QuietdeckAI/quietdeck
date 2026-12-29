@@ -77,12 +77,17 @@ run_migrations() { scripts/check-migrations "${MIGRATIONS_BASE-origin/main}"; }
 run_packages() { scripts/check-package-contents; }
 # Copy-paste (jscpd, .jscpd.json): no new duplicated block of 10 lines or more. The ones there when the check came in
 # are fingerprinted in .jscpd-baseline.json; one that goes away must leave it too (--update-baseline), so it can't
-# come back unnoticed. web/'s pinned jscpd, or the same version through pnpm dlx.
+# come back unnoticed. web/'s pinned jscpd, or the same version through pnpm dlx. Another version finds other clones
+# and fails on code nobody changed (a web/node_modules installed before 5.4.4 reported "11 new clones", 29 Dec 2026).
 run_dupes() {
   local bin=(web/node_modules/.bin/jscpd)
   local paths=(crates web/src web/e2e clients/typescript/src site/src apps/mobile/shared/src scripts)
-  if [ ! -x "${bin[0]}" ]; then
-    bin=(pnpm dlx "jscpd@$(sed -n 's/.*"jscpd": "\([^"]*\)".*/\1/p' web/package.json)")
+  local pinned installed=""
+  pinned=$(sed -n 's/.*"jscpd": "\([^"]*\)".*/\1/p' web/package.json)
+  [ -f web/node_modules/jscpd/package.json ] &&
+    installed=$(sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' web/node_modules/jscpd/package.json | head -1)
+  if [ ! -x "${bin[0]}" ] || [ "$installed" != "$pinned" ]; then
+    bin=(pnpm dlx "jscpd@$pinned")
   fi
   "${bin[@]}" -c .jscpd.json --silent --reporters console --baseline .jscpd-baseline.json --fail-on-new-clones=0 \
     "${paths[@]}" || return 1
