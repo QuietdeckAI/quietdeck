@@ -10,6 +10,6 @@ vulnerabilities:
     statement: >-
       libc6 2.36-9+deb12u14 in the distroless base: OUTPUT_CHARSET isn't sanitized for privileged programs. The
       deck runs as nonroot in distroless, with no shell and no setuid binaries, and Kubernetes sets its
-      environment. The fix (deb12u15) wasn't in distroless's cc-debian12:nonroot on 9 Dec 2026 (still digest
-      9dac0a79…); move the pinned digest once it is, and drop this.
-    expired_at: 2026-12-30
+      environment. The fix (deb12u15) wasn't in distroless's cc-debian12:nonroot on 9 or 29 Dec 2026 (still digest
+      9dac0a79…); move the pinned digest once it is, and drop this (sc-11729).
+    expired_at: 2027-01-20
