@@ -187,6 +187,7 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<()> {
              (`quietdeck marks`), and sessions that finished while the person was away. Then end your turn."
                 .to_string()
         } else {
+            clear_error_once_reachable(state, &to).await?;
             continue;
         };
         match crate::relay::send(&state.db, &state.hub, &to, DeliveryKind::Deck, body).await {
@@ -221,6 +222,25 @@ pub async fn tick(state: &AppState, now: i64) -> anyhow::Result<()> {
     }
     if let Err(e) = crate::due::check(state, now).await {
         tracing::warn!(error = %e, "checking the tasks due against Work");
+    }
+    Ok(())
+}
+
+/// A failed wake-up isn't lost: its sessions stay untold and the refresh stays due, so each goes again when it next
+/// counts. While nothing does (the person away, so idle sessions and the refresh wait), the health check would go on
+/// saying wake-ups fail long after the overseer is back: after pve's planned reboot on 30 Dec 2026 it said so for
+/// hours with the node reconnected. So with nothing to send, the error clears once the overseer's session is running
+/// on a node connected to the deck.
+async fn clear_error_once_reachable(state: &AppState, to: &str) -> anyhow::Result<()> {
+    let (error,): (Option<String>,) =
+        sqlx::query_as("SELECT error FROM overseer_watch WHERE id = 1").fetch_one(&state.db).await?;
+    if error.is_none() {
+        return Ok(());
+    }
+    let Ok(row) = crate::relay::find_target(&state.db, &state.hub, to).await else { return Ok(()) };
+    if state.hub.is_connected(&row.node).await {
+        tracing::info!(%to, "the overseer is reachable again: its last wake-up's error is cleared");
+        sqlx::query("UPDATE overseer_watch SET error = NULL, error_at = NULL WHERE id = 1").execute(&state.db).await?;
     }
     Ok(())
 }
@@ -736,5 +756,32 @@ mod tests {
         assert!(body["error"].as_str().is_some());
         sqlx::query("UPDATE overseer_watch SET error_at = ?").bind(now - 11 * 60_000).execute(&state.db).await.unwrap();
         assert!(!report(&state.db, now).await.unwrap().0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_wake_up_stops_failing_the_health_check_once_the_overseer_is_reachable() {
+        let state = AppState::for_tests().await;
+        let now = now_ms();
+        sqlx::query("INSERT INTO documents (slug, name, tab, kind, writer_node, writer_tab, created_at) VALUES ('work', 'Work', 'Work', 'work', 'laptop', 'overseer', 0)")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        session(&state, "o1", "overseer", "idle", now - 60_000).await;
+        // A wake-up failed eleven minutes ago (the node was offline), and nothing is due now: the refresh just went.
+        sqlx::query(
+            "INSERT INTO overseer_watch (id, ticked_at, refresh_at, error, error_at) VALUES (1, ?1, ?1, 'overseer@laptop: offline', ?2)",
+        )
+        .bind(now)
+        .bind(now - 11 * 60_000)
+        .execute(&state.db)
+        .await
+        .unwrap();
+        tick(&state, now).await.unwrap();
+        assert!(!report(&state.db, now).await.unwrap().0, "still failing while the node is away");
+        let _reg = state.hub.register("laptop").await;
+        tick(&state, now).await.unwrap();
+        let (ok, body) = report(&state.db, now).await.unwrap();
+        assert!(ok, "{body}");
+        assert!(body["error"].is_null(), "{body}");
     }
 }

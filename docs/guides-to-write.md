@@ -824,3 +824,14 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   Follow-on (29 Dec): any checkout whose `web/node_modules` predated the upgrade still ran 5.4.3 against the new
   baseline and failed the same way. `scripts/lint` now runs the version `web/package.json` pins (through `pnpm dlx`)
   when the installed one differs. Tested by forcing a mismatch.
+
+- **A health check that waits for the next attempt stays red after the cause is gone (30 Dec 2026).** pve's planned
+  reboot took the overseer's node offline, and two wake-ups failed. The node was back 6 minutes later, but
+  `/healthz/overseer` kept saying "wake-ups have failed since …" for hours, and Gatus alerted. The deck clears that error
+  only when a wake-up gets through, and with the person asleep it had nothing to send: idle sessions and the periodic
+  refresh wait until they're back. Nothing was lost (an untold session and a due refresh go again when they next count),
+  so the only bug was the stale flag. Fixed: with nothing to send, the error clears once the overseer's session is
+  running on a node connected to the deck. A pod restart wouldn't have helped: the error is kept in the database.
+  Tested: `a_failed_wake_up_stops_failing_the_health_check_once_the_overseer_is_reachable`. Now:
+  `crates/quietdeck-server/src/overseer.rs` (`clear_error_once_reachable`). Lesson: a check fed by "the last attempt
+  failed" needs a way to clear when there's nothing to attempt.
