@@ -835,3 +835,14 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   Tested: `a_failed_wake_up_stops_failing_the_health_check_once_the_overseer_is_reachable`. Now:
   `crates/quietdeck-server/src/overseer.rs` (`clear_error_once_reachable`). Lesson: a check fed by "the last attempt
   failed" needs a way to clear when there's nothing to attempt.
+
+- **An audit goes green when the vulnerable package leaves the lockfile (31 Dec 2026).** GHSA-2xrw-5p2q-h55j (js-yaml
+  up to 4.3.2, high) failed `scripts/lint`'s audit on main, which blocked every push. In `clients/typescript`,
+  `pnpm update --depth Infinity js-yaml` changed nothing: @redocly/openapi-core 1.34.24 (through openapi-typescript)
+  pins js-yaml at exactly 4.3.2. Deleting js-yaml's entries from `pnpm-lock.yaml` and reinstalling made the audit pass,
+  but only because js-yaml had dropped out of the lockfile; `grep js-yaml pnpm-lock.yaml` caught it before the commit.
+  Fix: update the parent that pins it (`npm view <parent>@<version> dependencies.<pkg>` finds the pin, and the
+  parent's later releases show which one moves). Redocly 1.34.25 pins 4.3.3. In `site/`, the parent asks for `^4.1.0`,
+  so `npm audit fix` was enough. Lesson: after a lockfile fix, check the package is still there at the fixed version,
+  and treat a lockfile diff with only deletions as a red flag. Tested: the full `scripts/lint` and the client's
+  `pnpm run check` (generated schema unchanged). Now: PR 135; blog idea sc-13474.
