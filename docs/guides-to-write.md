@@ -846,3 +846,11 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   so `npm audit fix` was enough. Lesson: after a lockfile fix, check the package is still there at the fixed version,
   and treat a lockfile diff with only deletions as a red flag. Tested: the full `scripts/lint` and the client's
   `pnpm run check` (generated schema unchanged). Now: PR 135; blog idea sc-13474.
+
+- **Two checks that watch the same thing must hear each other (31 Dec 2026, sc-11802).** When a PR merged, the deck
+  answered the Work entry waiting on it and the overseer took the entry off. Minutes later the due check told the
+  overseer the same story was "due soon and not on Work": the story was still open on the board, and the runner's
+  hourly list still had it. Fixed: an entry that clears itself marks its story's due task, and the due check leaves it
+  alone for a day or until the runner's list drops it. A story still open after a day is named again. The deck's
+  message to the writer now ends "and close sc-N if it's done". Tested: `a_task_whose_entry_cleared_itself_is_left_alone_for_a_day`
+  and the waits tests. Now: `crates/quietdeck-server/src/due.rs` (`cleared`), `reports/waits.rs`, migration 0039.

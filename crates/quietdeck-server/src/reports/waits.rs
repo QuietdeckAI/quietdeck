@@ -59,12 +59,22 @@ fn what(target: &Target, happened: Happened) -> String {
     }
 }
 
-/// The writer's message when the deck answered for him.
+/// The writer's message when the deck answered for him. An entry that named a story also says to close it (sc-11802:
+/// a story left open on his board came back as "due soon and not on Work").
 pub(super) fn told(why: &str, version: i64, about: &str, control: &str, value: &str) -> String {
+    let mut numbers = std::collections::HashSet::new();
+    crate::due::story_numbers(&format!("{why} {about}"), &mut numbers);
+    let mut stories: Vec<String> = numbers.into_iter().map(|n| format!("sc-{n}")).collect();
+    stories.sort();
+    let close = match stories.as_slice() {
+        [] => String::new(),
+        [one] => format!(", and close {one} if it's done"),
+        many => format!(", and close {} if they're done", many.join(", ")),
+    };
     format!(
         "From the deck: {why}, so it answered for him on the report (version {version}), \"{about}\" [{control}]: \
          {value}\n\nThe entry waited on that. Check it where that's cheap, then take the entry out (or rewrite it, if \
-         something is still left for him)."
+         something is still left for him){close}."
     )
 }
 
@@ -107,8 +117,14 @@ pub async fn resolve(state: &AppState, target: &Target, happened: Happened) -> A
                 value,
                 cards: None,
             };
+            let named = format!("{} {}", w.targets.iter().map(Target::to_string).collect::<Vec<_>>().join(" "), w.text);
             match answer_for(state, add, Some(why)).await {
-                Ok(_) => answered += 1,
+                Ok(_) => {
+                    answered += 1;
+                    if let Err(e) = crate::due::cleared(&state.db, &named, crate::db::now_ms()).await {
+                        tracing::warn!(report = r.id, entry = %w.key, error = %e, "noting its due tasks as cleared");
+                    }
+                }
                 Err(e) => tracing::warn!(report = r.id, entry = %w.key, error = %e, "answering an entry for {target}"),
             }
         }
@@ -175,6 +191,13 @@ mod tests {
              <Question id=\"q_203\" pr=\"https://github.com/QuietdeckAI/quietdeck/pull/16\"/>\n",
         )
         .await;
+        let due = |id: &str| quietdeck_types::node::DueTask {
+            id: id.into(),
+            title: "Pay it".into(),
+            deadline: None,
+            labels: vec![],
+        };
+        crate::due::listed(&state, "agents", &[due("sc-7"), due("sc-8")], 0).await.unwrap();
         let pr16 = Target::parse("QuietdeckAI/quietdeck#16").unwrap();
         assert_eq!(resolve(&state, &Target::parse("a/b#16").unwrap(), Happened::Merged).await.unwrap(), 0);
         assert_eq!(resolve(&state, &pr16, Happened::Merged).await.unwrap(), 2, "the Inbox's Ask and Work's line");
@@ -184,12 +207,22 @@ mod tests {
         assert_eq!(answers(&state, inbox.id).await, [("merge".to_string(), "Done".to_string()), story]);
         let merged = ("waits:quietdeckai/quietdeck#16".to_string(), "quietdeckai/quietdeck#16 was merged".to_string());
         assert_eq!(answers(&state, work.id).await, [merged]);
+        let cleared: Vec<(String, bool)> =
+            sqlx::query_as("SELECT id, cleared_at IS NOT NULL FROM due_tasks ORDER BY id")
+                .fetch_all(&state.db)
+                .await
+                .unwrap();
+        assert_eq!(cleared, [("sc-7".into(), true), ("sc-8".into(), false)], "the due check leaves sc-7 alone");
     }
 
     #[test]
     fn the_writer_hears_why() {
         let t = told("a/b#1 was merged", 3, "Done when merged", "merge", "Done");
         assert!(t.starts_with("From the deck: a/b#1 was merged, so it answered for him"), "{t}");
-        assert!(t.contains("[merge]: Done") && t.contains("take the entry out"), "{t}");
+        assert!(t.contains("[merge]: Done") && t.contains("take the entry out") && !t.contains("close"), "{t}");
+        let t = told("sc-9210 reached Done", 3, "Merge DocSpring#1473", "waits:sc-9210", "sc-9210 reached Done");
+        assert!(t.ends_with("left for him), and close sc-9210 if it's done."), "{t}");
+        let t = told("a/b#1 was merged", 3, "Ship it (sc-5, sc-4)", "waits:a/b#1", "Done");
+        assert!(t.ends_with("and close sc-4, sc-5 if they're done."), "{t}");
     }
 }

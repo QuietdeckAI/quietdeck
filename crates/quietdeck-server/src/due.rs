@@ -21,6 +21,8 @@ const RETELL_MS: i64 = 6 * HOUR;
 pub const MISSING_MS: i64 = 2 * HOUR;
 /// The runner lists hourly: a list this old means it stopped.
 pub const LIST_STALE_MS: i64 = 3 * HOUR;
+/// A task whose Work entry cleared itself is left alone this long, or until the runner's list drops it (sc-11802).
+const CLEARED_MS: i64 = 24 * HOUR;
 
 /// A runner's list, replacing the last.
 pub async fn listed(state: &AppState, node: &str, tasks: &[DueTask], now: i64) -> anyhow::Result<()> {
@@ -57,7 +59,7 @@ pub async fn listed(state: &AppState, node: &str, tasks: &[DueTask], now: i64) -
 }
 
 /// The story numbers named in some text: `sc-8697` and Shortcut links (`/story/8697`).
-fn story_numbers(text: &str, into: &mut std::collections::HashSet<String>) {
+pub(crate) fn story_numbers(text: &str, into: &mut std::collections::HashSet<String>) {
     let lower = text.to_ascii_lowercase();
     for marker in ["sc-", "/story/"] {
         let mut rest = lower.as_str();
@@ -104,6 +106,21 @@ fn number(id: &str) -> Option<&str> {
     (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).then_some(n)
 }
 
+/// An entry that named these stories cleared itself (`reports::waits`): the due check skips their tasks for a day.
+pub async fn cleared(db: &Db, named: &str, now: i64) -> anyhow::Result<()> {
+    let mut numbers = std::collections::HashSet::new();
+    story_numbers(named, &mut numbers);
+    let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM due_tasks").fetch_all(db).await?;
+    for (id,) in ids.into_iter().filter(|(id,)| number(id).is_some_and(|n| numbers.contains(n))) {
+        sqlx::query("UPDATE due_tasks SET cleared_at = ?, missing_since = NULL WHERE id = ?")
+            .bind(now)
+            .bind(&id)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Compare the list with Work and tell Work's writer what's missing. Run on the overseer watch's tick.
 pub async fn check(state: &AppState, now: i64) -> anyhow::Result<()> {
     let writer: Option<(String, String)> = sqlx::query_as(
@@ -113,9 +130,9 @@ pub async fn check(state: &AppState, now: i64) -> anyhow::Result<()> {
     .fetch_optional(&state.db)
     .await?;
     let Some((node, tab)) = writer else { return Ok(()) };
-    type Row = (String, String, Option<String>, Option<i64>, Option<i64>);
+    type Row = (String, String, Option<String>, Option<i64>, Option<i64>, Option<i64>);
     let tasks: Vec<Row> = sqlx::query_as(
-        "SELECT id, title, deadline, missing_since, told_at FROM due_tasks \
+        "SELECT id, title, deadline, missing_since, told_at, cleared_at FROM due_tasks \
          ORDER BY deadline IS NULL, deadline, id",
     )
     .fetch_all(&state.db)
@@ -125,8 +142,9 @@ pub async fn check(state: &AppState, now: i64) -> anyhow::Result<()> {
     }
     let work = on_work(&state.db, &node, &tab).await?;
     let mut tell = vec![];
-    for (id, title, deadline, missing_since, told_at) in tasks {
-        let present = number(&id).is_some_and(|n| work.contains(n));
+    for (id, title, deadline, missing_since, told_at, cleared_at) in tasks {
+        let cleared = cleared_at.is_some_and(|at| now - at < CLEARED_MS);
+        let present = cleared || number(&id).is_some_and(|n| work.contains(n));
         if present {
             if missing_since.is_some() {
                 sqlx::query("UPDATE due_tasks SET missing_since = NULL WHERE id = ?")
@@ -258,6 +276,36 @@ mod tests {
         listed(&state, "agents", &[task("sc-8696", Some("2026-12-29"))], later).await.unwrap();
         let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM due_tasks").fetch_one(&state.db).await.unwrap();
         assert_eq!(left, 1);
+    }
+
+    #[tokio::test]
+    async fn a_task_whose_entry_cleared_itself_is_left_alone_for_a_day() {
+        let state = AppState::for_tests().await;
+        let now = crate::db::now_ms();
+        sqlx::query("INSERT INTO documents (slug, name, tab, kind, writer_node, writer_tab, created_at) VALUES ('work', 'Work', 'Work', 'work', 'laptop', 'overseer', 0)")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        listed(&state, "agents", &[task("sc-9210", Some("2026-12-20")), task("sc-9211", None)], now).await.unwrap();
+        // The overseer took sc-9210 off Work when its PR merged; the runner's list still has it.
+        cleared(&state.db, "docspring/docspring#1473 Merge the fix (sc-9210)", now).await.unwrap();
+        check(&state, now).await.unwrap();
+        let rows = || async {
+            let r: Vec<(String, Option<i64>)> = sqlx::query_as("SELECT id, missing_since FROM due_tasks ORDER BY id")
+                .fetch_all(&state.db)
+                .await
+                .unwrap();
+            r
+        };
+        assert_eq!(rows().await, [("sc-9210".into(), None), ("sc-9211".into(), Some(now))], "only the other one");
+        // A new list that still has it doesn't undo that.
+        listed(&state, "agents", &[task("sc-9210", Some("2026-12-20"))], now + HOUR).await.unwrap();
+        check(&state, now + HOUR).await.unwrap();
+        assert_eq!(rows().await, [("sc-9210".into(), None)]);
+        // Still open a day later: named again.
+        let day = now + CLEARED_MS;
+        check(&state, day).await.unwrap();
+        assert_eq!(rows().await, [("sc-9210".into(), Some(day))]);
     }
 
     #[test]
