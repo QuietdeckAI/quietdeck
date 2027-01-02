@@ -854,3 +854,11 @@ iPhone. Where it lives: `web/src/app.css`, `web/index.html`.
   alone for a day or until the runner's list drops it. A story still open after a day is named again. The deck's
   message to the writer now ends "and close sc-N if it's done". Tested: `a_task_whose_entry_cleared_itself_is_left_alone_for_a_day`
   and the waits tests. Now: `crates/quietdeck-server/src/due.rs` (`cleared`), `reports/waits.rs`, migration 0039.
+
+- **A Dependabot PR's run has no secrets, so its visual check uploads nothing (2 Jan 2027).** GitHub gives runs that
+  Dependabot starts only Dependabot secrets, never the repository's Actions secrets. CI's VisualCI step got an empty
+  token, uploaded no screenshots and stayed green (it's `continue-on-error`). PR 141 moved Newsreader to 6.0.0, which
+  changed all 36 screens, and its first run showed no VisualCI build at all. Merging it then would have put the changes
+  on main unreviewed. Found because `list_builds` had nothing for the branch. Workaround: rebase the branch and push it
+  yourself, so a run with the token uploads (build 365), then review. Now: `AGENTS.md` (VisualCI). Open: adding the
+  upload token as a Dependabot secret would do it automatically, but dependency code in those runs could then read it.
