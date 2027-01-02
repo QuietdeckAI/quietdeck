@@ -109,7 +109,10 @@ from a made-up fleet at a fixed time (`web/e2e/screens.fixtures.ts`), so only a 
 A change never fails CI: the commit's VisualCI check waits (once the VisualCI GitHub App is installed on the repo; until then, read the build over MCP). After a push that touches `web/`, read the build over
 the VisualCI MCP server (`get_build`, then `get_snapshot` with `crop: changed` for each change), approve the changes
 you meant with `review`, and fix the code and push again when a change wasn't meant. Keep the fixtures' data and clock
-fixed, and never commit screenshots. Run the shots locally with `pnpm build && pnpm exec vite preview --port 4400`, then
+fixed, and never commit screenshots. A run Dependabot starts gets no Actions secrets, so its VisualCI step uploads
+nothing and the PR looks green with no build (#141's font update changed all 36 screens, 2 Jan 2027). Before merging
+a Dependabot PR that touches `web/` or its packages, rebase it and push it yourself, then review that run's build.
+Run the shots locally with `pnpm build && pnpm exec vite preview --port 4400`, then
 `QUIETDECK_E2E_BASE_URL=http://localhost:4400 pnpm exec playwright test e2e/screens.spec.ts`. Set up an agent with
 `claude plugin marketplace add DocSpring/visualci && claude plugin install visualci@visualci` (`/mcp` signs in once).
 
