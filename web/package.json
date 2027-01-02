@@ -10,15 +10,15 @@
   },
   "dependencies": {
     "@fleetlayer/tab-badge": "github:fleetlayer/fleetlayer#833323e7dd0a523bd944eba4041ce83127040292&path:crates/fleetlayer-tab-badge",
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/geist-mono": "5.3.1",
-    "@fontsource-variable/newsreader": "5.3.1",
-    "@tanstack/react-query": "5.108.9",
+    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/geist-mono": "6.0.0",
+    "@fontsource-variable/newsreader": "6.0.0",
+    "@tanstack/react-query": "5.108.10",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "lucide-react": "1.94.0",
+    "lucide-react": "1.96.0",
     "markdown-to-jsx": "9.12.0",
-    "radix-ui": "1.9.1",
+    "radix-ui": "1.10.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.3"
@@ -29,14 +29,14 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
-    "oxfmt": "0.83.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "oxfmt": "0.84.0",
     "jscpd": "5.4.4",
-    "knip": "6.56.2",
-    "oxlint": "1.98.0",
+    "knip": "6.58.0",
+    "oxlint": "1.99.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
-    "vite": "8.4.4"
+    "vite": "8.4.6"
   },
   "engines": {
     "node": ">=22.12"
